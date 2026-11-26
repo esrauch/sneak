@@ -145,7 +145,7 @@ everything downstream:
 | **Brambles (`B`, outdoor)** | **Fire** or **Laser** burns & spreads tile to tile | Permanent overworld route opener across **The Brambles** and **The Meadow**. |
 | **Ice block (`B`, indoor)** | **Fire** or **Laser** melts into a `1`-tile puddle of **shallow water (`;`)** | Melting leaves real meltwater (`;`)—creating a firebreak, dousing an adjacent burning crate, or priming a tile to be re-frozen into slick frost! |
 | **Sand pile** | **Wind** or **Fan** clears it; a **Bomb** only scatters it back | Hides switches, magnetic rails, spring pads, and sluice drains. |
-| **Suspended prop / hanging cage / brass bell** | **Fire** or **Laser** burns rope; thrown **Bomb** rings hanging **Brass Bell** | Drops a crate, stone block, iron sphere, or permanent bridge cage; ringing an outdoor Brass Bell emits a remote acoustic ring that pulls Wardens. |
+| **Suspended prop / hanging cage / overworld lure prop** | **Fire** or **Laser** burns rope; thrown **Bomb** rings hanging **Brass Bell** or knocks **Berry / Acorn** into water | Drops a crate, stone block, iron sphere, or permanent bridge cage; actuating an outdoor **Brass Bell / Berry Bush / Water Tap** emits an environmental lure that pulls Wardens *(plain **Bomb** blasts never lure creatures on their own!)*. |
 
 ### 2.2 Terrain, Asymmetric Filters, Elevation & Liquids
 
@@ -209,7 +209,7 @@ refinement as Nooks and overworld toybox vignettes are playtested.)*
 | **Crystal `C` / Sluice / Turntable** | `[P]` Flips / Rotates `90°` | `[O]` Flips / Rotates `90°` | — | — *(delivers item)* | `[S]` Flips Polarity `N ↔ S` | — | — |
 | **Brazier `T` / Fuse `,`** | — | `[P]` Lights / Ignites (+ outdoor smoke) | — | `[S]` Spins wind vanes | — | `[S]` Snuffs `T` / Cuts `,` | `[S]` Windbreak / Laser & Sight shield |
 | **Stone `P` / Mirror / Metal** | `[S]` Shoves `1` tile | — | — | — | `[P]` Pulls Metal `1–2` tiles | `[S]` Slides on frost/glaze | `[P]` Makes solid block (weight / stopper) |
-| **Clockwork Creature / Warden** | `[S]` Shoves / Acoustic boom | `[S]` Thaws frozen cube / Smoke screen | `[P]` Lures & `[O]` dazes (`5 s`) | `[O]` Slides frozen cube | `[S]` Stalls / Pulls Shell Tortoise & Iron Hulk | `[S]` Freezes `8 s` into ice cube | `[S]` Reverses / Sightline shadow |
+| **Clockwork Creature / Warden** | `[S]` Shoves | `[S]` Thaws frozen cube / Smoke screen | `[P]` Lures & `[O]` dazes (`5 s`) | `[O]` Slides frozen cube | `[S]` Stalls / Pulls Shell Tortoise & Iron Hulk | `[S]` Freezes `8 s` into ice cube | `[S]` Reverses / Sightline shadow |
 
 ---
 

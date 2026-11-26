@@ -6,44 +6,53 @@ Kingdom*'s seamless discovery and shrines, and *Untitled Goose Game*'s toybox
 stealth mischief—built with **PixiJS WebGL**, TypeScript, and Vite.
 
 You play **Sneak**, a small mouse whose **only active tools are bombs (`0`
-combat damage)**. Across **The Estate** (`484 × 728` surface tiles + a **`1:1`
-coordinate-registered `484 × 728` Underworld layer** of **The Grand Cistern**
-and **`8` Regional Bypass Caves & Inverted-Siphon Culverts**), **the overworld
-and its `1:1` under-layer *are* the macro-dungeon**: cave entrances, wells,
-sinkholes, and blowholes traverse directly between Surface and Underworld at the
-exact same `(x, y)` tile coordinate (letting players glimpse adjacent unreached
-caverns and skylight shafts as soft spatial hints). Blocking, unblocking, and
-redirecting **`8` Zone Streams** (across surface canals and underground siphons)
-into **`4` Great Aqueducts** spins **Waterwheel Gates** to unlock new
-territories, drains surface ponds to expose underground shortcuts, floats or
-grounds **Shell Tortoises** and **Drift-Rafts**, sweeps past **Immortal
-Wardens**, and feeds all four hydraulic streams into **The Clocktower Gate**.
-Stepping inside any of the **`60` Nooks** (`6` Bomb Nooks + `54` Trial Nooks) or
-the **`4`-floor Clocktower finale** leaves camera scrolling and stealth patrols
-at the door for **pure, single-screen `22 × 26` Rube Goldberg puzzle boxes (`0`
-scrolling inside Nooks or The Clocktower)**.
+combat damage)**:
+1. **Act 0 (`The Cellar` — `4`-Room Starter Dungeon):** Earn **The Bomb Satchel
+   (`Bomb`)** under Grandma's Mouse House.
+2. **Act 1 (`The Central Island` — Our *Great Plateau*):** Step outside onto a
+   moat-ringed central island housing the **`6` Bomb Nooks (`R1–R6`)** to unlock
+   the rest of the **7-Bomb Kit** (**Fire, Decoy, Wind, Magnet, Ice, Rock**).
+   Completing them reveals the surrounding world from the **Central Overlook**
+   and lowers the bridges into the wide Estate!
+3. **Act 2 (`The 6 Outer Biomes` + `1:1` Underworld → `The Clocktower`):** With
+   your full 7-Bomb kit in hand, explore the **`6` Outer Biomes** (**The
+   Brambles, The Shore, The Cliffs, The Quarry, The Marsh, The Mountain**—each
+   the dominant showcase for one of the `6` Special Bombs, arranged around **The
+   Central Island** across `484 × 728` surface tiles + a **`1:1` coordinate-
+   registered `484 × 728` Underworld layer** of **The Grand Cistern** and **`6`
+   Regional Bypass Caves & Siphons**). Blocking, unblocking, and redirecting the
+   **`6` Biome Streams (`N = 6`)** spins **Waterwheel Gates** to unlock
+   territories, floats or grounds **Shell Tortoises** and **Drift-Rafts**,
+   sweeps past **Immortal Wardens**, and feeds all **`6` Streams** into the
+   **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate**, while **`54`
+   Single-Screen `22 × 26` Trial Nooks** (`9` per biome + `6` Headwater
+   Automaton Dam Buttons = **`60` Grandma's Sewing Buttons**) unlock Satchel &
+   **Passive Tunic** upgrades.
 
 ## Documentation Suite
 
-- [`GAME.md`](GAME.md) — Core pillars, controls, story, the 7-Bomb active kit &
-  candidate passive Tunics, the `8`-Stream → `4`-Aqueduct hydraulic progression,
-  the Underworld connector layer, and the 60-Button economy.
+- [`GAME.md`](GAME.md) — Core pillars, controls, the `4`-room Cellar → Central
+  Island (`R1–R6` Bomb Nooks) → `6` Outer Biomes structure, the 7-Bomb active
+  kit, Grandma's 60-Button Satchel & Tunic stitching, and the `6`-Stream →
+  `Clocktower Gate` hydraulic progression.
 - [`TECHNICAL.md`](TECHNICAL.md) — Pure-2D orthographic PixiJS sprite & chunked
   `32 × 32` G-buffer architecture, sprite-Zelda pseudo-elevation (no stored
   `0/1/2` tile levels: directional one-way cliff tiles + relative traversal
-  `delta` tracking on thrown bombs), zoom camera & Grandma's Map (with live blue
-  aqueduct ink and dashed Underworld tunnels lit by Lantern Roots), and
-  deterministic `60 Hz` / Puzzle Lab simulation rules.
-- [`OVERWORLD.md`](OVERWORLD.md) — The seamless `484 × 728`-tile Estate +
-  **The Underworld (`The Grand Cistern` + `8` Regional Bypass Caves & Siphons)**,
-  the cascading **`8` Zone Streams → `4` Great Aqueducts → `The Clocktower
-  Gate`** hydrological machine, `4` outdoor **Headwater Automaton Dams**, toybox
-  stealth & Immortal Warden mechanics, all 10 zones, and `8` Lookouts (`▲1–▲8`).
-- [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md) — **0. The Cellar** (`5`
-  `11 × 13` tutorial rooms), all **`60` Single-Screen `22 × 26` Nooks** (`R1–R6`
-  Bomb Nooks + `T01–T54` Trial & Hidden Nooks), the **`4` Outdoor Headwater
-  Automaton Dams**, and **The Clocktower** finale (`4` single-screen `22 × 26`
-  floors, `1F–4F`).
+  `delta` tracking on thrown bombs), declarative `HydrologyGraph` wavefront
+  (`12 tiles/s`), modular 4-family sprite & procedural 2D animation budget, zoom
+  camera & Grandma's Map, and deterministic `60 Hz` / Puzzle Lab simulation.
+- [`OVERWORLD.md`](OVERWORLD.md) — **The Central Island** (*Great Plateau* hub
+  with `R1–R6` Bomb Nooks) + the **`6` Outer Biomes** (**The Brambles, The
+  Shore, The Cliffs, The Quarry, The Marsh, The Mountain**), **The `1:1`
+  Underworld (`The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**, the
+  **`6` Biome Streams → `The Clocktower Gate`** hydrological machine, `6`
+  outdoor **Headwater Automaton Dams (`★1–★6`)**, toybox stealth & Immortal
+  Warden mechanics, and `6` Lookouts (`▲1–▲6`).
+- [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md) — **0. The Cellar** (`4`
+  `11 × 13` starter rooms), all **`60` Single-Screen `22 × 26` Nooks** (`R1–R6`
+  Bomb Nooks on The Central Island + `T01–T54` Trial & Hidden Nooks across the
+  `6` Biomes, `9` per biome), the **`6` Outdoor Headwater Automaton Dams**, and
+  **The Clocktower** finale (`4` single-screen `22 × 26` floors, `1F–4F`).
 - [`PUZZLE_MECHANICS.md`](PUZZLE_MECHANICS.md) — Composable Rube Goldberg
   primitives, movers, scale/material filters, Clockwork Creatures, kit tiers
   (`[P]` / `[S]` / `[O]`), and interaction matrix.

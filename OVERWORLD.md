@@ -6,14 +6,16 @@ The companion to [`GAME.md`](GAME.md), [`TECHNICAL.md`](TECHNICAL.md),
 [`INSPIRATION.md`](INSPIRATION.md):
 one seamless **pure-2D orthographic sprite-based estate** (`zone: 'estate'`)
 measuring **`22 × 28` screen-equivalents (`484 × 728` tiles**, `16 × 23` cached
-`32 × 32` chunks, `~490` land screen-equivalents), containing **The Garden**
-tutorial plateau, all **9 outdoor estate zones**, **`8` Lookouts (`▲1–▲8`)**,
-**`60` Single-Screen `22 × 26` Nooks** (`6` Bomb Nooks `R1–R6` + `54` Trial
-Nooks `T01–T54`, including `~8–10` Hidden Nooks), open-ended **Clockwork /
-Toybox Stealth Vignettes**, **`4` Outdoor Headwater Automaton Dams**, and the
-cascading **`8` Zone Streams → `4` Great Aqueducts (`South`, `West`, `East`,
-`North`)** that spin **Waterwheel Gates** to unlock territories and converge on
-the **Four Hydraulic Waterwheel Latches** of **The Clocktower Gate**.
+`32 × 32` chunks, `~490` land screen-equivalents), containing **The Central
+Island (`The Garden`)** *Great Plateau* starter hub (`4`-room Cellar + all `6`
+Bomb Nooks `R1–R6`), the **`6` Outer Biomes** (**The Brambles, The Shore, The
+Cliffs, The Quarry, The Marsh, The Mountain**—each the dominant showcase for one
+of the `6` Special Bombs), **`6` Lookouts (`▲1–▲6`)**, **`54` Trial Nooks
+(`T01–T54`, `9` per biome)**, open-ended **Clockwork / Toybox Stealth
+Vignettes**, **`6` Outdoor Headwater Automaton Dams (`★1–★6`)**, and the **`6`
+Biome Streams (`N = 6`)** that spin **Waterwheel Gates** to unlock territories
+and all converge on the **Six Hydraulic Waterwheel Latches** of **The Clocktower
+Gate**.
 
 ---
 
@@ -95,14 +97,19 @@ Inspired by *Untitled Goose Game*, *Hitman*, *Ghost Trick*, *Shadow Tactics*,
 hardware" (`INSPIRATION.md` Part I), outdoor encounters never ask you to fight
 trash mobs on a touchscreen:
 
-### 2.1 Honest 2D Sensory Grammar
+### 2.1 Honest 2D Sensory Grammar & Overworld Lure Props
 - **Two-Tone Ground Sight Bands:** `1–2`-tile solid inner band (spots Sneak even
   in cover) + `3–5`-tile striped outer band (100% hidden inside tall grass,
   canopy shadow, `Rock` shadow pillars, or `5 s` **Fire** dry-grass smoke).
-- **Through-Wall Sound vs. Line-of-Sight Light/Smoke:** Acoustic rings (**Decoy
-  Bomb** `♪` chirp, **Bomb** `BOOM` startle, **Hanging Brass Bell** chime) pass
-  through walls, hedges, and closed gates, whereas **Fire** smoke curtains,
-  lit braziers, and **Rock** pillars obey strict line of sight.
+- **Through-Wall Sound vs. Line-of-Sight Light/Smoke (Plain Bombs Never Lure):**
+  **Plain `Bomb` blasts strictly break (`%`) and shove (`1` tile)—they do NOT
+  lure creatures.** Instead, acoustic lures come strictly from **Decoy Bomb**
+  (`♪`, `5 s` continuous chatter) and **Overworld Lure Props** (ringing a
+  **Hanging Brass Bell** by hitting it with a thrown bomb, shaking a **Berry /
+  Acorn Bush** into water, turning a **Water Tap**, or snuffing a courtyard
+  brazier with **Ice** to trigger a Gatekeeper's tidy compulsion). Acoustic
+  lures pass through walls, hedges, and closed gates, whereas **Fire** smoke
+  curtains, lit braziers, and **Rock** pillars obey strict line of sight.
 - **`1.5 s` `?` Curiosity Telegraph & `0.35 s` Non-Punitive Shoo-Back:** No
   instant failure or health loss; getting spotted simply startles/shoos Sneak
   back `0.35 s` to the nearest bush, `m` mousehole, or threshold.
@@ -152,38 +159,45 @@ environmental systems (`PUZZLE_MECHANICS.md` §2.1–2.5):
    crates across mouse-blocked `'g'` grates, **Thieving Pack-Otters / Magpies**
    that courier live bombs into sealed burrows, and **Light-Herded Cave Crabs**.
 
-### 2.4 Cascading Hydrological Progression: `8` Zone Streams → `4` Great Aqueducts → `The Clocktower Gate`
+### 2.4 Hydrological Progression: `6` Biome Streams (`N = 6`) → `The Clocktower Gate`
 
 Rather than collecting abstract dungeon keys, **blocking, unblocking, and
 redirecting water across The Estate is the primary territory-unlock and finale-
 unlock mechanism**:
-- **Local vs. Global Routing:** Inside each zone, you frequently **block or
-  divert** a stream temporarily (`~ → ;`)—felling a log, rolling a boulder, or
-  freezing a waterfall with **Ice** to ground respawning drift-rafts into a
-  bridge, expose a submerged Nook entrance, or strand a swimming Warden—and then
-  **unblock and align the zone's master sluice** so its water rushes forward!
-- **Territory Waterwheel Gates & Confluence Locks:** Each zone's restored stream
-  spins the **Waterwheel Gate** into the next territory *and* merges with its
-  partner stream at a regional **Confluence Lock** (guarded by one of Squeak's
-  **`4` Outdoor Headwater Automaton Dams**), forming one of the **`4` Great
-  Aqueducts (`South`, `West`, `East`, `North`)** that trace **live blue water
-  lines across Grandma's Map** into the **Four Hydraulic Waterwheel Latches** of
-  **The Clocktower Gate**:
+- **Y-Junction Bypass Sluices (Zero Local-vs-Global Conflict):** Every local
+  puzzle that dams or freezes water switches flow between **Channel A (the local
+  flooded hazard / swamp pond)** and **Channel B (the stone Aqueduct Trunk)**.
+  Diverting water *out* of the local obstacle (`~ → ;`, grounding drift-rafts
+  into bridges or exposing a submerged Nook/culvert) is literally what sends the
+  water *into* the stone Aqueduct Trunk toward **The Clocktower Gate**—so you
+  never have to undo a local shortcut to feed the Clocktower!
+- **Restored Aqueducts as High-Speed Transit (`~6.5 tiles/s`):** Once an
+  aqueduct channel is flowing, hopping onto a **Drift-Log / Raft** (or sliding
+  along a frozen flume / Mine-Cart line / Spool-line cable) lets Sneak travel
+  downstream at **`2×` walking speed (`~6.5 tiles/s`)**, turning the water
+  network you restore into the Estate's fast-transit highway.
+- **Six Biomes, Six Dominant Bombs, Six Streams (`N = 6`):** After solving the
+  **`6` Bomb Nooks (`R1–R6`)** on **The Central Island** in Act 1, the **`6`
+  Outer Biomes** (**The Brambles, The Shore, The Cliffs, The Quarry, The Marsh,
+  The Mountain**) can be tackled in any order. Each biome is the dominant
+  playground for one of the `6` Special Bombs (while mixing the rest of the
+  kit), and its master hydrological chain culminates at that biome's **Headwater
+  Automaton Dam (`★1–★6`)**, releasing one of the **`6` Biome Streams (`Stream
+  1–6`)** that trace **live blue water lines across Grandma's Map** into the
+  **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate**:
 
-| Zone & Tributary Stream | Master Chain Medium | `Upstream → Midstream → Downstream` Hydrological Progression | Great Aqueduct Fed |
+| Biome & Stream (`N = 6`) | Dominant Bomb (`+ Mixes`) | `Upstream → Midstream → Downstream` Hydrological Master Chain | Automaton Dam (`★1–★6`) & Clocktower Latch |
 |---|---|---|---|
-| **0. The Garden** *(Garden Gutter)* | **Rain-Barrel Gutter & Counterweight Gate** *(Water + Pulley)* | `1.` Blast `%` plug on Overlook Rain Barrel → spins Smithy Waterwheel (`+1` Button) → `2.` Fell trellis log at Y-fork to divert water into South Gate Bucket while ringing Garden Bell to lure Gatekeeper Beetle off latch → `3.` Filled bucket drops the **Garden Drawbridge** and spills the starter rill into **The Meadow**. | Feeds **Stream 1 (The Millstream)** |
-| **1. The Meadow** *(Stream 1: The Millstream)* | **Millstream Aqueduct & Windmill Drive-Shaft** *(Water + Geyser + Fire)* | `1.` Crack Upper Millpond `%` sluice → washes **Dozing Toad** onto west steam-vent cap, boosting east **`lift` updraft** to **`▲1` The Bellpost** → `2.` Roll pasture boulder into south spill-ditch to divert brook through the **Millrace**, flooding the lower pond (floating a **Shell Tortoise** ferry to `T33`) and spinning the **Old Mill Waterwheel** → `3.` Cranks open the **Briar Waterwheel Gate** south into **The Brambles** (and powers **Quarry Lift** once lit with **Fire**). | Merges with **Stream 2** → **1. South Aqueduct** |
-| **2. The Brambles** *(Stream 2: Briar Brook)* | **Canopy Sunbeam Mirror & Briar Culvert Chain** *(Laser + Smoke + Log + Water)* | `1.` Burn entry `B` brambles and aim `1st` **Sun-Mirror** north through hollow hedge → `2.` In **Owl Clearing**, ignite downwind `,` leaves (`5 s` smoke blinds **Perched Owl** & shields crate `W`) to raise an **`L` Mirror Periscope** → `3.` Fell notched log over rain-hollow drip veil (`\|`) to bounce beam into **`▲2` The Old Oak**, **`R1` The Fire Nook**, and the resin-choked **Briar Culvert**—releasing **Briar Brook** into the **Orchard Confluence Lock**! | **1. South Aqueduct** *(unseals Snowfield Sluice & flows north to Clocktower Latch 1)* |
-| **3. The Snowfield** *(Stream 3: Glacier Flume)* | **Thawed Glacier Flume & Frost Automaton Dam** *(Fire + Water + Steam + Decoy)* | `1.` Melt cliff-top **Glacier Snowbank Plug** with **Fire** (*Melt-to-Birth-a-Stream*), sending a Waterfall down the dry stone flume → `2.` Float a burning crate (`W`) down the flume to thaw **`▲3` The Weathervane** waterwheel and wake an ice-locked **Shell Tortoise** ferry to **`R2` The Decoy Nook** → `3.` At the sunken **Icehouse Yard (`22 × 26` Frame)**, use **Fire + Decoy + Bomb** to shatter **The Frost Automaton Dam** (`+1` Button), sending **Glacier Flume** north through the **Quarry Waterwheel Gate**! | Merges with **Stream 4** → **2. West Aqueduct** |
-| **4. The Quarry** *(Stream 4: Quarry Sluice)* | **Mine-Cart Roundhouse & Excavator Dam** *(Boulder + Cart Track + Wind + Magnet)* | `1.` Bait **Clockwork Quarry Ram** into `%` timber crib on upper mesa to drop a counterweight boulder that levels the broken aqueduct trestle → `2.` Clear sand-buried `3 × 3` **Roundhouse Dial** (`Wind`, `R3`) and rotate `'t'` track `90°` CW to reach **`▲4` The Crane** & **`R4` The Magnet Nook** → `3.` Pull the iron aqueduct spans into place with a **Mobile Magnet Cart** and topple **The Quarry Excavator Dam** (`+1` Button) at the pit rim, releasing **Quarry Sluice** into the **West Confluence Lock**! | **2. West Aqueduct** *(unseals East Stream Weir & flows east to Clocktower Latch 2)* |
-| **5. The Stream** *(Stream 5: Weir Cascade)* | **Three-Weir Cascade, Drift-Log & Tortoise Lock** *(Waterfall + Drift-Rafts + Sluice + Ice)* | `1.` Ride respawning **Drift-Logs** down upper rapids and fell a pine across East Fork throat—temporarily damming east fork (`~ → ;`) and diverting waterfall down West Canal to spin **`▲5` The Sluicehouse** waterwheel → `2.` Flooded West Canal floats two grounded **Shell Tortoises** into a relay ferry to **`R5` The Ice Nook** → `3.` Freeze **Upper Waterfall (`\|`)** with **Ice** to ground three drift-rafts across the lower gorge, open the **Estuary Waterwheel Gate** into **The Shore**, and release **Weir Cascade**! | Merges with **Stream 6** → **3. East Aqueduct** |
-| **6. The Shore** *(Stream 6: Tidal Canal)* | **Lighthouse Fresnel Laser & Pack-Otter Sea-Lock** *(Tide Dam + Otter Courier + Laser Mirrors)* | `1.` Temporarily dam incoming tide runnel (`~ → ;`) to strand `1st` **Pack-Otter Thief** on a sandbar → `2.` Bait `2nd` **Pack-Otter** with a ticking **Bomb** beside a shiny sphere so it couriers the bomb into **Otter Burrows** (`+1` Button) → `3.` Climb **`▲6` The Lighthouse** and pull its magnetic Fresnel lens (`Magnet`) so the coastal **Laser Beam** bounces across three sea-stack **Mirrors** to open the **Tidal Sea-Lock**—merging with **Weir Cascade** at the **East Confluence Lock** (and floating the **North Shore Ferry** to **The Mountain**)! | **3. East Aqueduct** *(flows north to Clocktower Latch 3)* |
-| **7. The Mountain** *(Stream 7: Hot-Spring Flume)* | **Cold-Spring Slag Aqueduct & Boiler Serpent Dam** *(Water-on-Slag + Steam + Ice + Magnet)* | `1.` Crack `%` aqueduct wall above Hot Springs so cold water crust-cools the outer slag trench and raises a **Steam Updraft (`lift`)** to **`▲7` The Chimney** → `2.` Cap two lower steam vents (boulder + washing a **Dozing Salamander-Toad** onto the middle grate) to boost the upper caldera updraft → `3.` Ride an iron-shelled **Furnace Tortoise** (`Magnet`) across the slag moat and defeat **The Boiler Serpent Dam** (`+1` Button) at the **Furnace Yard**, releasing **Hot-Spring Flume** west through the **Cliff Viaduct Gate**! | Merges with **Stream 8** → **4. North Aqueduct** |
-| **8. The Cliffs** *(Stream 8: Cistern Runnel)* | **Cross-Gale Wind-Turbine & Weathervane Bird Dam** *(Ice + Wind + Rock Calm-Lee Inversion)* | `1.` Freeze cliff waterfall (`\|`) with **Ice** so a **Wind** whirlwind can catapult a **Fire Bomb** across the gorge to **`▲8` The Watchpost** & **`R6` The Rock Nook** → `2.` Cast three simultaneous **calm lees** (**Rock** block + **Magnet** iron crate + risen `'L'` pillar) to *stop* three always-on **Guard Wind Vanes** and open the **Cliff Cistern** → `3.` Ground **The Weathervane Bird Dam** (`+1` Button) with **Rock** windbreaks, merging **Cistern Runnel** with **Hot-Spring Flume** at the **North Confluence Lock** and dropping the **Gale Steps Drawbridge** onto **The Terrace**! | **4. North Aqueduct** *(flows east across causeway to Clocktower Latch 4)* |
-| **9. The Terrace** *(The Clocktower Basin)* | **Four-Aqueduct Hydraulic Gate Synthesis** *(All 4 Great Aqueducts = 8 Streams)* | All **`4` Great Aqueducts (`South`, `West`, `East`, `North`)** pour into the four corners of **The Terrace Courtyard** (and through the outer sluice ring of **The Grand Cistern** below). One final outdoor synthesis routes all four streams simultaneously into the **Four Hydraulic Waterwheel Latches** of **The Clocktower Gate**—winding open the great brass doors of **The Clocktower (`1F–4F`)**! | **Unlocks The Clocktower Finale** |
+| **0. The Central Island (`The Garden`)** | **Teaches All `7` Bombs** *(`4`-Room Cellar + `R1–R6`)* | `1.` Clear the **`4`-room Cellar** under the Mouse House for **The Bomb Satchel (`Bomb`)** → `2.` Solve all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)** arranged around the moat-ringed **Central Island** → `3.` Climb the **Central Garden Overlook** to reveal the surrounding Estate and open the **Central Sluice & Six Biome Bridges**, unlocking the entire outer territory! | Unlocks **All `7` Bombs** & opens the **`6` Outer Biomes** |
+| **1. The Brambles** *(Stream 1: Briar Brook)* | **`1. Fire Bomb`** *(Fuse Lines, Smoke Clouds & Rope Burns)* | `1.` Burn entry `B` brambles and aim the `1st` **Sun-Mirror** north through the hollow hedge → `2.` In **Owl Clearing**, ignite downwind `,` leaf litter (`5 s` **Fire** smoke cloud blinds the **Perched Owl** & shields crate `W`) to raise an **`L` Mirror Periscope** → `3.` Burn the counterweight ropes over the rain-hollow drip veil (`\|`) and defeat **`★1` The Briar Owl Dam** (`+1` Button) to release **Briar Brook**! | **`★1` The Briar Owl Dam** → **Clocktower Latch 1** |
+| **2. The Shore** *(Stream 2: The Tidal Canal)* | **`2. Decoy Bomb`** *(Creature Lures, `5 s` Daze & Tidy Gatekeepers)* | `1.` Crack the Millpond culvert to wash the **Dozing Toad** onto a steam cap (`▲2` approach) and lure a **Gatekeeper Beetle** out of its locked tide-yard with **Decoy** → `2.` Outsmart the **Pack-Otter Thieves** across Crescent Cove and Driftwood Bank using **Decoy** relays and `5 s` daze-puffs → `3.` Clear **`★2` The Pack-Otter Sea-Lock** below **`▲2` The Lighthouse** (`+1` Button), releasing **The Tidal Canal**! | **`★2` The Pack-Otter Sea-Lock** → **Clocktower Latch 2** |
+| **3. The Cliffs** *(Stream 3: The Cliff Runnel)* | **`3. Wind Bomb`** *(`5 s` Whirlwind Catapults, Blast-Jumps & Wind Vanes)* | `1.` Blast-jump the retaining-wall terraces and blow sand-buried circuits clean with **Wind** to reach **`▲3` The Watchpost** → `2.` Catapult bombs and downwind embers across chasm gorges via `5 s` **Wind** whirlwinds to spin the **Cliff Wind-Vane Turbines** → `3.` Ground **`★3` The Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern**, releasing **The Cliff Runnel**! | **`★3` The Weathervane Bird Dam** → **Clocktower Latch 3** |
+| **4. The Quarry** *(Stream 4: The Quarry Sluice)* | **`4. Magnet Bomb`** *(Mag-Rails `M`, Mobile Magnet Mine-Carts & Iron Hulks)* | `1.` Bait the **Clockwork Quarry Ram** into a `%` crib to level the broken trestle, then rotate the `3 × 3` **Mine-Cart Roundhouse** to reach **`▲4` The Crane** → `2.` Send a **Magnet Bomb** riding a `'t'` **Mine Cart** along the gorge viaduct so its moving field drags two **Iron Hulk Wardens** and the iron aqueduct spans into their sockets → `3.` Topple **`★4` The Quarry Excavator Dam** (`+1` Button) at the pit rim, releasing **The Quarry Sluice**! | **`★4` The Quarry Excavator Dam** → **Clocktower Latch 4** |
+| **5. The Marsh** *(Stream 5: The Marsh Cascade)* | **`5. Ice Bomb`** *(Frozen Waterfalls, Drift-Raft Grounding, Curling Frost & `Ice-Sneak`)* | `1.` Ride respawning **Drift-Logs** down the marsh rapids and divert the Y-weir to spin **`▲5` The Sluicehouse** waterwheel (floating two **Shell Tortoises** into a relay ferry) → `2.` Freeze shallow `;` reed flats into **slick curling frost** (skimming frost-coated `W` crates and **`Ice-Sneak`** across `'g'` grates) and freeze the **Upper Waterfall (`\|`)** mid-cycle to ground three drift-rafts as a bridge → `3.` Shatter **`★5` The Frost Automaton Dam** (`+1` Button) at the sunken **Icehouse Yard**, releasing **The Marsh Cascade**! | **`★5` The Frost Automaton Dam** → **Clocktower Latch 5** |
+| **6. The Mountain** *(Stream 6: The Hot-Spring Flume)* | **`6. Rock Bomb`** *(Geyser Pressure Caps, Calm-Lee Windbreaks, Laser Shutters & Glaze Backstops)* | `1.` Cap two lower steam vents with a **Rock** block and a boulder to boost the sister geyser into a cliff-climbing **`lift` updraft** up to **`▲6` The Chimney** → `2.` Place **Rock** laser shutters, cross-gale windbreaks, and glazed-slag curling backstops across the kiln terraces → `3.` Defeat **`★6` The Boiler Serpent Dam** (`+1` Button) at **The Furnace Yard**, releasing **The Hot-Spring Flume**! | **`★6` The Boiler Serpent Dam** → **Clocktower Latch 6** |
+| **Apex: The Clocktower Basin** | **All `7` Bombs + All `6` Streams** | All **`6` Biome Streams (`Stream 1–6`)** pour through the outer sluice ring of **The Grand Cistern** and converge on **The Clocktower Gate**. With all **Six Hydraulic Waterwheel Latches** spinning together, the great brass doors open into **The Clocktower (`1F–4F`)**! | **Unlocks The Clocktower Finale** |
 
-### 2.5 The `1:1` Underworld Connector Layer: `The Grand Cistern` + `8` Regional Bypass Caves & Siphons (`zone: 'underworld'`)
+### 2.5 The `1:1` Underworld Connector Layer: `The Grand Cistern` + `6` Regional Bypass Caves & Siphons (`zone: 'underworld'`)
 
 On a pure 2D surface map where cliffs, garden walls, and deep rivers block
 movement, relying on surface gates alone would make world traversal too linear.
@@ -199,297 +213,210 @@ Survey zoom):
      lands at the **exact same `(x, y)` coordinate** in `zone: 'underworld'`
      (and vice versa). The camera `(camX, camY)` never teleports on a cave
      transition—the surface simply crossfades to the cavern directly beneath
-     Sneak's feet, so distance walked underground equals exact distance traveled
-     across the surface above!
+     Sneak's feet!
    - **Glimpsing Unreached Caves as Soft Hints:** Because all underground caves
      and **The Grand Cistern** sit on the same `484 × 728` Underworld layer at
      true `1:1` world coordinates, walking along a tunnel (or stepping to `0.5×`
      Survey zoom) frequently lets the viewport clip into the edge of a
      **neighboring, not-yet-reached cave chamber, a glowing Lantern Root, a
      rushing underground siphon, or a Hidden Nook archway** across a rock wall
-     or chasm—giving players a natural visual breadcrumb (*"How do I get into
-     that cavern just east of here?"*).
+     or chasm.
    - **1:1 Skylights & Well Shafts:** Open surface wells, sinkholes, and grated
      courtyard drains cast real `1:1` daylight patches (or dripping water veils
-     `|`) onto the exact `(x, y)` Underworld tiles below—letting Sneak spot a
-     shaft of daylight in a cave and realize there is a wellhead or crackable
-     `%` floor plug at that exact `(x, y)` spot on the surface above!
-2. **Distinct Role from the `60` Nooks:**
-   - **Nooks (`zone: 'nook'`, `60` total):** Self-contained `1 × 1` (`22 × 26`,
-     zero scrolling) single-door puzzle boxes that award `1` Button or a new
-     Bomb.
-   - **The Underworld (`zone: 'underworld'`):** **Multi-entrance traversal,
-     bypass, and hydrological-siphon connectors** (`2–4` surface stairs, wells,
-     sinkholes, mine drifts, or upward **Blowholes** each) that tunnel *under*
-     cliff walls, rivers, and locked surface courtyards. Each cavern starts dim
-     until Sneak ignites its **Lantern Root** with **Fire**, which permanently
-     brightens the passage and inks its **dashed `1:1` subterranean overlay onto
-     Grandma's Map**. (`3–4` of the `~8–10` **Hidden Nooks** also have their
-     secret archway tucked inside an Underworld cavern!)
-3. **Surface ↔ Underworld `1:1` Hydrological Coupling:**
-   - **Drain on Surface `(x, y)` → Walk Through Below `(x, y)` (`~ → ;`):**
-     Damming or freezing a waterfall on the surface drains a deep pond *and*
-     stops the cascade pouring down the sinkhole at `(x, y)`—turning a flooded
-     underground culvert (or a bomb-dousing underground waterfall veil `|`) into
-     a dry walkthrough bypass!
-   - **Clear Siphon Below → Fountain on Surface (*Inverted Siphons*):** When a
-     surface stream hits an unscalable stone wall at `(x1, y1)`, it drops down a
-     sinkhole into an **Underworld Siphon Culvert** running from `(x1, y1)` to
-     `(x2, y2)`; clearing the subterranean `%` blockage, rotating a `'t'`
-     mine-cart valve, or herding a **Light-Shy Cave Crab** onto the underground
-     pressure plate sends the water shooting back up a surface fountain at
-     `(x2, y2)` on the far side of the wall!
-4. **The `1:1` Underworld Topology (`The Grand Cistern` Hub + `8` Regional Bypasses):**
+     `|`) onto the exact `(x, y)` Underworld tiles below.
+2. **The `1:1` Underworld Topology (`The Grand Cistern` Hub + `6` Inter-Biome Bypass Caves):**
 
-| Underworld Passage | Size | Surface Entrances Joined (Non-Linear Bypasses) | Hydrological & Traversal Coupling |
+| Underworld Passage | Size | Biomes & Surface Entrances Joined (`1:1` Coordinates) | Hydrological & Traversal Coupling |
 |---|:-:|---|---|
-| **0. The Grand Cistern (Central Hub)** | `~6–8` screens (`2 × 3` + spokes) | **The Garden** (Old Well) ↔ **The Meadow** (Millpond Sinkhole) ↔ **The Brambles** (Root Cellar) ↔ **The Quarry** (East Drift) ↔ **The Stream** (Weir Drain) ↔ **The Terrace** (Courtyard Grate) | Central subterranean rotunda beneath the heart of The Estate. As each of the **`4` Great Aqueducts** is restored, its water roars through one quadrant of the Grand Cistern—floating **Shell Tortoise / Raft** shortcuts between spokes while feeding the hydraulic risers up to **The Clocktower Gate**! |
-| **1. Millpond Culvert & Geyser Tunnel** | `2` screens | **The Meadow** (Upper Millpond Well ↔ Bellpost Bluff Foot) | Flooded until you temporarily dam the Upper Millpond waterfall; once drained, lets you walk *under* the guarded bridge and emerge behind the **Dozing Toad** (or access Hidden Nook `T33`). |
-| **2. Hollow-Root Undercroft** | `2` screens | **The Meadow** (Orchard Cellar) ↔ **The Brambles** (Owl Clearing Root-Hole & Old Oak Trunk) | Dark root tunnel Populated by **Light-Shy Cave Crabs**; lighting its **Lantern Root** with **Fire** opens a permanent stealth bypass *underneath* the Perched Owl's clearing. |
-| **3. Sub-Glacier Steam Flume** | `3` screens | **The Brambles** (Cinder Trail Sinkhole) ↔ **The Snowfield** (Weathervane Crypt & Icehouse Yard Rear Grate) | Carries geothermal steam and the **Glacier Flume** inverted siphon beneath the snow wall; clearing the frozen underground sluice pops you up inside the locked **Icehouse Yard** from below! |
-| **4. Abandoned Mine-Cart Drift** | `3` screens | **The Snowfield** (North Drift) ↔ **The Quarry** (`1F` Quarry Pit Floor ↔ Derrick Crane Base) | Multi-branch `'t'` cart-track tunnel with a dark `3 × 3` roundhouse dial; riding or sending a bomb-loaded **Mine Cart** through the drift connects the Snowfield and Quarry Pit floor directly without climbing the outer mesas. |
-| **5. Weir Siphon & Ice-Falls Grotto** | `2` screens | **The Quarry** (East Gorge) ↔ **The Stream** (Behind Upper Falls & Sluicehouse Basement) | Entered by freezing the **Upper Waterfall (`\|`)** on the surface; houses the inverted siphon that carries the **West Aqueduct** under the river gorge (plus Hidden Nook `T47`). |
-| **6. Smuggler's Tidal Tube** | `2` screens | **The Stream** (Estuary Drain) ↔ **The Shore** (Tide-Pool Well & Lighthouse Cellar) | Flooded at high tide; damming the surface tide runnel drains the tube (`~ → ;`) so you can bypass the outer cliff gates and emerge inside **`▲6` The Lighthouse** base. |
-| **7. Kiln Ash-Flue & Slag Siphon** | `3` screens | **The Stream** (Upper Weir) ↔ **The Mountain** (Hot-Spring Grotto & Furnace Yard Firebox) | Subterranean brick flue beneath the volcano slopes; diverting cold spring water from above quenches its slag floor into a fast east–west underground highway between **The Stream** and **The Mountain**. |
-| **8. Sea-Cave Blowhole Cavern** | `3` screens | **The Shore / North Bay** (Sea-Level Cave Mouth) ↔ **The Cliffs** (Upper Parapet & Cliff Cistern) | Houses the great upward **Blowhole (`Δ += 2`)**: drop a bomb (or step into the thermal column once uncapped) at sea level to shoot straight up through the cliff rock onto the high **Cliffs** parapet! |
+| **0. The Grand Cistern (Central Hub)** | `~6–8` screens | **The Central Island** (Old Garden Well) ↔ spokes to **all `6` Outer Biomes** & **The Clocktower Basin** | Central subterranean rotunda beneath **The Central Island**. As each of the **`6` Biome Streams** is restored, its water roars through one of the Cistern's `6` sluice arches—floating **Shell Tortoise / Raft** shortcuts across the Undercroft while feeding the hydraulic risers up to **The Clocktower Gate**! |
+| **1. Hollow-Root & Briar Undercroft** | `3` screens | **The Central Island** (South Root Cellar) ↔ **1. The Brambles** (Owl Clearing Root-Hole & Old Oak Trunk) ↔ **2. The Shore** (Tide Well) | Dark root tunnel populated by **Light-Shy Cave Crabs**; lighting its **Lantern Root** with **Fire** opens a stealth bypass underneath the Perched Owl's clearing. |
+| **2. Smuggler's Tidal Tube & Sinkhole** | `3` screens | **2. The Shore** (Tide-Pool Sinkhole & Lighthouse Base) ↔ **5. The Marsh** (Estuary Weir Drain) | Flooded until you divert the surface tide runnel (`~ → ;`); once drained, lets you walk beneath the coastal wall and emerge inside **`▲2` The Lighthouse** base. |
+| **3. Sea-Cave Blowhole Cavern** | `3` screens | **1. The Brambles / West Cove** ↔ **3. The Cliffs** (Upper Parapet & Cliff Cistern) | Houses the great upward **Blowhole (`Δ += 2`)**: drop a bomb (or step into the thermal column once uncapped) at low ground to shoot straight up through the rock onto the high **Cliffs** parapet! |
+| **4. Abandoned Mine-Cart Drift** | `4` screens | **3. The Cliffs** (South Gorge) ↔ **4. The Quarry** (`1F` Quarry Pit Floor & Derrick Crane Base) ↔ **1. The Brambles** | Multi-branch `'t'` cart-track tunnel with a dark `3 × 3` roundhouse dial; riding or sending a **Magnet**-loaded **Mine Cart** through the drift connects the Quarry Pit floor directly without climbing the outer mesas. |
+| **5. Sub-Marsh Siphon & Ice-Falls Grotto** | `3` screens | **5. The Marsh** (Behind Upper Falls, Sluicehouse Cellar & Icehouse Yard Rear Grate) | Entered by freezing the **Upper Waterfall (`\|`)** on the surface with **Ice**; carries the **Marsh Cascade** inverted siphon beneath the frost wall and pops up inside the locked **Icehouse Yard**! |
+| **6. Kiln Ash-Flue & Slag Siphon** | `3` screens | **5. The Marsh** (North Weir) ↔ **6. The Mountain** (Hot-Spring Grotto & Furnace Yard Firebox) | Subterranean brick flue beneath the volcano slopes; capping its lower steam vent with a **Rock** block boosts the geyser column up into **The Furnace Yard**. |
 
 ---
 
-## 3. The Seamless Estate at a Glance (`22 × 28` Screen-Eq = `484 × 728` Tiles)
+## 3. The Seamless Estate at a Glance: Central Island + 6 Outer Biomes (`484 × 728` Tiles)
 
-- `G⌂` **The Garden (`~x = 220..264, y = 380..430`)** — tutorial plateau housing
-  **Mouse House & The Cellar** (`11 × 13` Dungeon 0 → **The Bomb Satchel /
-  Bomb**)
-- `▲1–▲8` **`8` Regional Lookouts** (summit platform → inks zone on **Grandma's
-  Map** + unlocks Lookout Spool + Spool line down)
-- `R1–R6` **`6` Bomb Nooks** (Button-Lock `3, 8, 15, 24, 34, 45` → **Fire,
-  Decoy, Wind, Magnet, Ice, Rock**)
-- `★` **`4` Major Multi-Room Dungeons + `The Clocktower`** (**The Icehouse, The
-  Quarry Pit, The Furnace, The Sea Caves**, and **The Clocktower**)
+- `G⌂` **The Central Island (`The Garden`, `~x = 200..284, y = 330..430`)** —
+  moat-ringed *Great Plateau* starter island housing the **Mouse House**,
+  **`4`-Room Cellar** (`Dungeon 0` → **Bomb**), **all `6` Bomb Nooks (`R1–R6` →
+  Fire, Decoy, Wind, Magnet, Ice, Rock)**, and the **Central Garden Overlook**
+  (which reveals the map and lowers the bridges into the `6` Outer Biomes once
+  `R1–R6` are cleared!)
+- `▲1–▲6` **`6` Regional Lookouts** (`1` per Outer Biome → inks biome on
+  **Grandma's Map** + unlocks Lookout Spool + Spool line down)
+- `★1–★6` **`6` Outdoor Headwater Automaton Dams** (`1` per Outer Biome → awards
+  `1` Master Button + releases that biome's **Stream** into **The Clocktower
+  Gate**)
 
 ```text
-         x = 0 ................................................ 484 tiles (22 screens)
-  y = 0  +----------------------------------------------------------+
-         |  THE CLIFFS (W)      |     THE TERRACE (T)     |   THE   |
-         |  ★ The Sea Caves     |     ★ The Clocktower    |MOUNTAIN |
-         |  [R6 Rock Nook] ▲8   |    [Clocktower Gate]    |   (F)   |
-         |                      |    [Terrace Causeway]   | ★Furnace|
-         |----------------------+------------+------------+   ▲7    |
-         |                      |            |            |---------|
-         |  THE QUARRY (Q)      | THE MEADOW | THE STREAM |         |
-         |  ▲4  [R3 Wind Nook]  |   (V) ▲1   |   (R) ▲5   |   THE   |
-         |  ★ The Quarry Pit    |    [G⌂]    |  [R5 Ice]  |  SHORE  |
-         |      [R4 Magnet Nook]|  Old Mill  |            |  (C) ▲6 |
-         |                      |------------+------------|  Otter  |
-         |                      |    THE     |  Weir &    |  Heist  |
-         |----------------------+  BRAMBLES  |  Ice Falls |         |
-         |  THE SNOWFIELD (I)   |  (B) [R1]  |            |         |
-         |  ▲3 [R2 Decoy Nook]  |     ▲2     |            |         |
-         |     ★ The Icehouse   |            |            |         |
-  y=728  +----------------------------------------------------------+
+          x = 0 ................................................ 484 tiles
+   y = 0  +----------------------------------------------------------+
+          |  3. THE CLIFFS (Wind)  |   THE CLOCKTOWER  | 6. THE      |
+          |  ▲3 The Watchpost      |   [6-Stream Gate] | MOUNTAIN    |
+          |  ★3 Weathervane Bird   |   ===6 Latches=== | (Rock)      |
+          |         ||             |   ^  ^  ^  ^  ^   | ▲6 Chimney  |
+          |---------+--------------+---+--+--+--+--+---+ ★6 Boiler   |
+          | 4. THE QUARRY (Magnet) |   THE CENTRAL     | 5. THE      |
+          | ▲4 The Crane           |   ISLAND [G⌂]     | MARSH (Ice) |
+          | ★4 Quarry Excavator    | (4-Room Cellar +  | ▲5 Sluice   |
+          |         ||             |  R1-R6 Bomb Nooks)| ★5 Frost Dam|
+          |---------+--------------+-------------------+-------------|
+          | 1. THE BRAMBLES (Fire) |      2. THE SHORE (Decoy)       |
+          | ▲1 The Old Oak         |      ▲2 The Lighthouse          |
+          | ★1 Briar Owl Dam       |      ★2 Pack-Otter Sea-Lock     |
+   y=728  +----------------------------------------------------------+
 ```
 
-| Zone (`BiomeRegionId`) | Approx. LandEq | Lookout (`▲1–▲8`) | Bomb Nook (Button Gate → Bomb) | Major Dungeon (`★`) | Trial Nooks (`54`, incl. `~8–10` Hidden) |
-|---|:-:|---|---|---|:-:|
-| **0. The Garden** (`'the-garden'`) | `~12` | *(Garden Overlook Spool)* | **The Cellar** (`11 × 13`) → **Bomb** | — | `T01` (`1`, tutorial trial) |
-| **1. The Meadow** (`'the-meadow'`) | `~44` | **`▲1` The Bellpost** | — | — | `T02–T04`, `T31–T33` (`6`) |
-| **2. The Brambles** (`'the-brambles'`) | `~42` | **`▲2` The Old Oak** | **`R1` The Fire Nook** (`3` Btn) → **Fire** | — | `T05–T07`, `T34–T36` (`6`) |
-| **3. The Snowfield** (`'the-snowfield'`) | `~74` | **`▲3` The Weathervane** | **`R2` The Decoy Nook** (`8` Btn) → **Decoy** | **The Icehouse ★** → **Icehouse Key** | `T08–T12`, `T37–T40` (`9`) |
-| **4. The Quarry** (`'the-quarry'`) | `~78` | **`▲4` The Crane** | **`R3` The Wind Nook** (`15` Btn) → **Wind**<br>**`R4` The Magnet Nook** (`24` Btn) → **Magnet** | **The Quarry Pit ★** → **Quarry Key** | `T13–T21`, `T41–T44` (`13`) |
-| **5. The Stream** (`'the-stream'`) | `~48` | **`▲5` The Sluicehouse** | **`R5` The Ice Nook** (`34` Btn) → **Ice** | — | `T22–T25`, `T45–T47` (`7`) |
-| **6. The Shore** (`'the-shore'`) | `~56` | **`▲6` The Lighthouse** | *(Pack-Otter Fuse Heist)* | — | `T26`, `T48–T50` (`4`) |
-| **7. The Mountain** (`'the-mountain'`) | `~54` | **`▲7` The Chimney** | — | **The Furnace ★** → **Furnace Key** | `T27–T28`, `T51–T52` (`4`) |
-| **8. The Cliffs** (`'the-cliffs'`) | `~44` | **`▲8` The Watchpost** | **`R6` The Rock Nook** (`45` Btn) → **Rock** | **The Sea Caves ★** → **Sea-Cave Key** | `T29`, `T53` (`2`) |
-| **9. The Terrace** (`'the-terrace'`) | `~38` | *(Inked by surrounding Lookouts)* | — | **The Clocktower ★** → **Finale (Squeak)** | `T30`, `T54` (`2`) |
-| **Total (`484 × 728` tiles)** | **`~490` land** (`616` total) | **`8` Lookouts** | **`6` Bomb Nooks** (+ The Cellar) | **`4` Major Dungeons** (+ Clocktower) | **`54` Trial Nooks** (`60` Nooks total) |
+| Biome (`BiomeRegionId`) | Dominant Bomb | Approx. LandEq | Lookout (`▲1–▲6`) | Headwater Automaton Dam (`★1–★6`) | Trial Nooks (`54` = `9` per Biome) | Buttons (`60`) |
+|---|---|:-:|---|---|---|:-:|
+| **0. The Central Island (`The Garden`)** (`'the-garden'`) | **Starter `Bomb` + Teaches `1–6` (`R1–R6`)** | `~30` | **Central Overlook** *(reveals & unlocks outer world)* | *(Central Sluice & Six Biome Bridges)* | **`R1–R6` (`6` Bomb Nooks)** + **`4`-Room Cellar** | — *(Unlocks all `7` Bombs)* |
+| **1. The Brambles** (`'the-brambles'`) | **`1. Fire Bomb`** | `~74` | **`▲1` The Old Oak** | **`★1` The Briar Owl Dam** → *Stream 1* | **`T01–T09` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **2. The Shore** (`'the-shore'`) | **`2. Decoy Bomb`** | `~76` | **`▲2` The Lighthouse** | **`★2` The Pack-Otter Sea-Lock** → *Stream 2* | **`T10–T18` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **3. The Cliffs** (`'the-cliffs'`) | **`3. Wind Bomb`** | `~72` | **`▲3` The Watchpost** | **`★3` The Weathervane Bird Dam** → *Stream 3* | **`T19–T27` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **4. The Quarry** (`'the-quarry'`) | **`4. Magnet Bomb`** | `~80` | **`▲4` The Crane** | **`★4` The Quarry Excavator Dam** → *Stream 4* | **`T28–T36` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **5. The Marsh** (`'the-marsh'`) | **`5. Ice Bomb`** | `~82` | **`▲5` The Sluicehouse** | **`★5` The Frost Automaton Dam** → *Stream 5* | **`T37–T45` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **6. The Mountain** (`'the-mountain'`) | **`6. Rock Bomb`** | `~76` | **`▲6` The Chimney** | **`★6` The Boiler Serpent Dam** → *Stream 6* | **`T46–T54` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
+| **Apex: The Clocktower** (`'the-clocktower'`) | **All `7` Bombs** *(Unsealed by all `6` Streams)* | *(North Terrace)* | *(Inked by Lookouts)* | **`1F–4F` (`4` Fixed `22 × 26` Floors)** → **Squeak** | — | — |
+| **Total (`484 × 728` tiles)** | **All `7` Bombs** | **`~490` land** | **`6` Lookouts** (+ Central) | **`6` Automaton Dams** (+ Clocktower) | **`60` Nooks** (`6` Bomb + `54` Trial) | **`60` Buttons** |
 
 ---
 
-## 4. Zone-by-Zone Breakdown: Lookouts, Toybox Vignettes & Nooks
+## 4. Biome-by-Biome Breakdown: Lookouts, Toybox Vignettes & Trial Nooks
 
-### 4.0 The Garden (`'the-garden'`)
-The mouse-scale walled kitchen-garden plateau (`~x = 220..264, y = 380..430`,
-ringed by one-way garden-wall cliff edges):
-- **Mouse House & The Cellar (`11 × 13`, `5` rooms):** Start of the game; awards
-  **The Bomb Satchel (`Bomb`)** (and houses the `60`-Button mousehole behind
-  Coal Chute to the **Proving Grounds**).
-- **Garden Smithy Yard (Outdoor `22 × 26` Frame):** Cracked `%` forge rubble
-  puzzle outside the Mouse House awarding **`1` Grandma's Button**.
-- **Garden Overlook & Gatekeeper Vignette:** Teaches stepping up to an overlook
-  (`0.25×` Wide zoom), unlocking the first **Spool**, riding a **Spool line**
-  down to the south garden gate, and ringing the hanging garden bell with a
-  thrown **Bomb** so the **Gatekeeper Beetle** unlatches the south gate from the
-  inside (or blasting the counterweight `%` pin to drop the **Garden
-  Drawbridge** into **The Meadow**).
-- **Nook Entrance:** `T01` (*"A Delayed Flip"*).
+### 4.0 The Central Island (`The Garden`, `'the-garden'`) — The *Great Plateau* Hub
+The moat-ringed central island plateau (`~x = 200..284, y = 330..430`, ringed by
+one-way garden-wall cliff edges and a deep moat canal):
+- **Mouse House & The `4`-Room Cellar (`11 × 13`, `4` rooms):** Start of the
+  game; awards **The Bomb Satchel (`Bomb`)** (and houses the `60`-Button
+  mousehole behind Coal Chute to the **Proving Grounds**).
+- **All `6` Bomb Nooks (`R1–R6` — `22 × 26` Single-Screen Teaching Nooks):**
+  Arranged in a self-contained clockwork garden loop around the Central Island,
+  each new Bomb opens the garden micro-obstacle to the next Bomb Nook (`R1 Fire
+  → R2 Decoy → R3 Wind → R4 Magnet → R5 Ice → R6 Rock`).
+- **Central Garden Overlook & Six Biome Bridges:** Once all `6` Bomb Nooks are
+  solved, Sneak climbs the **Central Garden Overlook** (`0.25×` Wide / `Map`
+  reveal), opens the **Central Rain-Barrel Sluice**, and drops the bridges into
+  the **`6` Outer Biomes** with all `7` Bombs in hand!
 
-### 4.1 The Meadow (`'the-meadow'`)
-Rolling clover lowlands and garden brook runnels at the heart of The Estate:
-- **Lookout `▲1` — The Bellpost:** Short ramp-and-chute climb to the summit
-  overlook; inks **The Meadow**, unlocks `Map` zoom, and runs a Spool line down
-  toward Orchard Gate.
-- **Signature Toybox Stealth Vignettes:**
-  - **Dozing Toad Culvert:** A giant Dozing Toad sleeps across the south stone
-    bridge; crack the upstream millpond `%` sluice plug to wash the toad into
-    the lower pond—where it settles onto a sunken vent cap and pressurizes a
-    permanent **local updraft** up the eastern bluff!
-  - **Meadow Pond Tortoise Ferry:** Shove or lure a **Shell Tortoise** off the
-    reed bank into the deep millpond (`~`) to **ride its shell as a moving
-    platform** to the sunken well entrance (`T33` Hidden Nook).
-  - **Old Windmill (`22 × 26` Frame):** Choked by `B` brambles; lighting its
-    boiler brazier with **Fire** powers the **Quarry Lift** on the western wall.
-- **Nook Entrances (`6`):** `T02` (*"Two Bombs, One Spark"*), `T03` (*"The
-  Raised Backstop"*), `T04` (*"Twin Fuse Race"*), plus regional slots `T31–T33`
-  (`1` Hidden Nook inside the Mill Pond well).
-
-### 4.2 The Brambles (`'the-brambles'`)
-Dense `4 × 4` canopy hedge-woods whose crowns occlude hidden clearings until
-Sneak walks beneath them:
-- **Lookout `▲2` — The Old Oak:** Hollow trunk climb (`m` mousehole + `,` dry-
+### 4.1 Biome 1: The Brambles (`'the-brambles'` — Dominant Bomb: `1. Fire Bomb`)
+Dense southwestern `4 × 4` canopy hedge-woods, dry leaf-litter trails (`,`),
+hollow logs, and sunbeam mirror clearings:
+- **Lookout `▲1` — The Old Oak:** Hollow trunk climb (`m` mousehole + `,` dry-
   grass fuse gate) emerging above the canopy to ink **The Brambles**.
-- **Bomb Nook `R1` — The Fire Nook (`3` Buttons):** Unlocks the **Fire Bomb**
-  (*"The Travelling Spark"*).
-- **Signature Toybox Stealth Vignettes:**
-  - **Owl Clearing & Smoke Curtain:** A Perched Owl watches the central briar
-    gate from a high stump; ignite the `,` dry leaf-litter strip with **Fire**
-    to raise a `5 s` smoke curtain across its sightline (or bowl it off its
-    perch by burning the rope on a suspended pine-cone counterweight).
-  - **Fern Glade Mousehole (`m`):** Squeezes east into **The Stream**; **Cinder
-    Trail** winds south into **The Snowfield**.
-- **Nook Entrances (`6`):** `T05` (*"The Firebreak"*), `T06` (*"Drop the
-  Weight"*), `T07` (*"Melt in Order"*), plus slots `T34–T36` (`1` Hidden Nook
-  inside a canopy hedge maze with Play zoom locked tight).
+- **Master Hydrological Chain & Headwater Dam (`★1` The Briar Owl Dam):**
+  Route the canopy **Sunbeam Mirror Relay** through three clearings, using
+  downwind `,` leaf fires to raise **`5 s` smoke clouds** that blind **Perched
+  Owl Wardens** and shield wooden crates (`W`) across laser lanes, burn rope-
+  suspended counterweight logs, and defeat **`★1` The Briar Owl Dam** (`+1`
+  Button) to release **Stream 1 (Briar Brook)** into **Clocktower Latch 1**.
+- **Trial Nooks (`9` = `T01–T09`):** `7–8` indoor `Fire`-dominant Rube Goldberg
+  Nooks (combining `Fire` with `Bomb`, `Wind`, `Ice`, `Rock`) + `1–2` Hidden
+  Nooks (including the **Canopy Hedge Maze** with Play zoom locked tight).
 
-### 4.3 The Snowfield (`'the-snowfield'`)
-Snowbound southwest estate yard, frost-heaved stone terraces, and the sunken
-estate Icehouse:
-- **Lookout `▲3` — The Weathervane:** Frost-rimmed gable spire climbed by
-  melting `B` ice seals with **Fire** and luring a Brass Beetle onto a pillar
-  switch; inks **The Snowfield**.
-- **Bomb Nook `R2` — The Decoy Nook (`8` Buttons):** Unlocks the **Decoy Bomb**
-  (*"Follow the Chirp"*).
-- **Major Dungeon 1 — The Icehouse ★:** Set inside the sunken stone ice-vault
-  arch (`10` rooms, `Bomb + Fire + Decoy` → **Icehouse Key** + `1` secret vault
-  Button).
-- **Signature Toybox Stealth Vignettes:**
-  - **Courtyard Lock-Out:** Toss a **Decoy Bomb** over the frost-wall hedge to
-    lure the **Frost Gatekeeper Automaton** out through its own locked iron
-    gate, then slip through the `m` wall mousehole and trip the crystal bar to
-    lock the automaton *outside* its own courtyard permanently.
-  - **Sub-Zero Blizzard Pocket:** Crossed early via `5 s` **Fire** hearth
-    stepping stones, or freely once Grandma stitches the candidate **Frostwool
-    Coat** (`GAME.md` §4.8).
-- **Nook Entrances (`9`):** `T08` (*"Beetle Relay"*), `T09` (*"Mirror Steps"*),
-  `T10` (*"Bait the Drop"*), `T11` (*"Mousehole Messenger"*), `T12` (*"Chirp and
-  Chute"*), plus slots `T37–T40` (`2` Hidden Nooks).
+### 4.2 Biome 2: The Shore (`'the-shore'` — Dominant Bomb: `2. Decoy Bomb`)
+Southeastern clover meadows descending into pond-shore gravel beaches, walled
+tide-yards, stone pilings, and otter burrows:
+- **Lookout `▲2` — The Lighthouse:** Pond-shore lantern tower climbed via
+  bell-lured Gatekeeper switches and piling hops; inks **The Shore**.
+- **Master Hydrological Chain & Headwater Dam (`★2` The Pack-Otter Sea-Lock):**
+  A creature-dense toybox playground where **Decoy Bomb** lures, `5 s` daze-
+  puffs, **Hanging Brass Bells**, and tidy Gatekeeper compulsions shine: lure
+  the **Gatekeeper Beetle** out of the tide-yard to lock it outside its own
+  gate, wash the **Dozing Toad** off the culvert bridge onto a geyser cap, out-
+  smart the **Thieving Pack-Otters** across Crescent Cove and Driftwood Bank,
+  and clear **`★2` The Pack-Otter Sea-Lock** (`+1` Button) to release **Stream 2
+  (The Tidal Canal)** into **Clocktower Latch 2**.
+- **Trial Nooks (`9` = `T10–T18`):** `7–8` indoor `Decoy`-dominant Nooks
+  (Brass Beetles, Mimic Statues, Rail Tortoises, and Pack-Otter couriers
+  combined with `Fire`, `Ice`, `Magnet`, `Wind`) + `1–2` Hidden Nooks (including
+  the sunken **Toy Boat Wreck**).
 
-### 4.4 The Quarry (`'the-quarry'`)
-Terraced western cobble-yard, red-brick mesas, and iron crane gullies:
-- **Lookout `▲4` — The Crane:** Terraced stone-yard derrick climbed via **Wind**
-  blast-jumps and sand-buried switches; inks **The Quarry**.
-- **Bomb Nook `R3` — The Wind Nook (`15` Buttons):** Unlocks **Wind Bomb**
-  (*"Eye of the Gale"*).
-- **Bomb Nook `R4` — The Magnet Nook (`24` Buttons):** Unlocks **Magnet Bomb**
-  (*"Pull of the Rail"*).
-- **Major Dungeon 2 — The Quarry Pit ★:** Open-pit rim (`2F`) & pit floor (`1F`)
-  landmark (`15` rooms, `Bomb + Fire + Wind + Magnet` → **Quarry Key** + `1`
-  Button).
-- **Signature Toybox Stealth Vignettes:**
-  - **Quarry Ram & Chocked Boulder:** Bait an immortal **Clockwork Ram** into
-    charging a cracked `%` cliff seam (opening a secret cave Nook), or blast the
-    `%` wooden chock under a quarry boulder to roll it down a chute and sweep a
-    sentry off the **High Bridge** approach.
-  - **Iron Hulk Trench Bridge:** Use **Magnet** to pull a heavy **Iron Hulk
-    Warden** sideways off its patrol rail so it drops flush into a `1`-tile
-    gully as a permanent iron stepping stone.
-- **Nook Entrances (`13`):** `T13` (*"Whirlwind Artillery"*), `T14` (*"Buried
-  Circuit"*), `T15` (*"Updraft Delivery"*), `T16` (*"Hop the Flip"*), `T17`
-  (*"Gale Vane Chain"*), `T18` (*"Bent Trajectory"*), `T19` (*"Rail Tug"*),
-  `T20` (*"Magnetic Ferry"*), `T21` (*"Sphere Pinball"*), plus slots `T41–T44`
-  (`2` Hidden Nooks).
+### 4.3 Biome 3: The Cliffs (`'the-cliffs'` — Dominant Bomb: `3. Wind Bomb`)
+Northwestern stone retaining walls, high windswept eaves, sand-buried circuits,
+and chasm gorges:
+- **Lookout `▲3` — The Watchpost:** Windswept corner turret climbed via **Wind**
+  blast-jumps, `5 s` whirlwind bomb catapults, and upward **Blowholes**; inks
+  **The Cliffs**.
+- **Master Hydrological Chain & Headwater Dam (`★3` The Weathervane Bird Dam):**
+  Use **Wind** blast-jumps to scale cliff rings, blow sand piles off buried
+  `, ` fuse circuits and magnetic rails, sail **Floating Rafts** across cross-
+  current coves, carry downwind embers (`Fire + Gust Lane`) `4` tiles across
+  chasms, spin the **Cliff Wind-Vane Turbines**, and defeat **`★3` The
+  Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern** to release
+  **Stream 3 (The Cliff Runnel)** into **Clocktower Latch 3**.
+- **Trial Nooks (`9` = `T19–T27`):** `7–8` indoor `Wind`-dominant Nooks
+  (whirlwind artillery, sand circuits, wind-vane platforms, and cross-gust
+  deflections) + `1–2` Hidden Nooks (including **Gull Ledge**).
 
-### 4.5 The Stream (`'the-stream'`)
-Cascading eastern millstream gorges, sluice weirs, and lily marshes:
+### 4.4 Biome 4: The Quarry (`'the-quarry'` — Dominant Bomb: `4. Magnet Bomb`)
+Western terraced red-brick cobble pits, grooved magnetic floor rails (`M`),
+`3 × 3` mine-cart roundhouses (`'t'`), and iron crane gullies:
+- **Lookout `▲4` — The Crane:** Terraced stone-yard derrick climbed via magnetic
+  counterweights and crane rails; inks **The Quarry**.
+- **Master Hydrological Chain & Headwater Dam (`★4` The Quarry Excavator Dam):**
+  Bait the **Clockwork Quarry Ram** into smashing a `%` timber crib to drop a
+  trestle-leveling boulder, rotate the `3 × 3` **Central Mine-Cart Roundhouse**
+  to send a **Mobile Magnet Mine-Cart** along the viaduct (dragging **Iron Hulk
+  Wardens** into `1`-tile bridge trenches and pulling iron aqueduct spans into
+  their sockets), and topple **`★4` The Quarry Excavator Dam** (`+1` Button) at
+  the pit rim to release **Stream 4 (The Quarry Sluice)** into **Clocktower
+  Latch 4**.
+- **Trial Nooks (`9` = `T28–T36`):** `7–8` indoor `Magnet`-dominant Nooks
+  (mid-chute magnetic bomb curves, rail tugs, mobile Magnet Mine-Carts, iron
+  sphere pinball, and `N ↔ S` polarity turntables) + `1–2` Hidden Nooks
+  (including **Thunder Ridge**).
+
+### 4.5 Biome 5: The Marsh (`'the-marsh'` — Dominant Bomb: `5. Ice Bomb`)
+Eastern cascading waterfall weirs (`|`), wide shallow `;` lily flats, fast reed
+currents (`1–4`) with respawning **Drift-Rafts**, and a sunken stone Icehouse:
 - **Lookout `▲5` — The Sluicehouse:** Sluice-gate spire climbed via floating `W`
-  crate bridges and iron latch gates; inks **The Stream**.
-- **Bomb Nook `R5` — The Ice Nook (`34` Buttons):** Unlocks **Ice Bomb** (*"Stop
-  the Stream"*).
-- **Signature Toybox Stealth Vignettes:**
-  - **Twin-Tortoise Sluice Relay:** Lure one **Shell Tortoise** into the lower
-    lily canal with a **Decoy Bomb** and freeze a shallow side-spillway with
-    **Ice** to slide a second Tortoise into the upper weir—creating a two-stage
-    **rideable Tortoise ferry** across the rapids!
-  - **Perpetual Spray Basin:** Mist below Upper Falls douses exposed `,` grass
-    fuses, favoring water, ice, and Tortoise-ferry solutions.
-- **Nook Entrances (`7`):** `T22` (*"Attractor Lure"*), `T23` (*"Frozen
-  Mid-Drift"*), `T24` (*"Curling Cube"*), `T25` (*"Melt and Sink"*), plus slots
-  `T45–T47` (`1` Hidden Nook behind Ice Falls).
+  crate bridges and frozen waterfall ledges; inks **The Marsh**.
+- **Master Hydrological Chain & Headwater Dam (`★5` The Frost Automaton Dam):**
+  The ultimate playground for **Ice Bomb**: freeze shallow `;` marsh flats into
+  **slick curling frost** (sliding frost-armored `W` crates, frozen Beetle
+  cubes, and **`Ice-Sneak`** across slotted `'g'` grates), flood dry canals to
+  float **Shell Tortoises** into **rideable moving ferries** (or freeze the
+  **Upper Waterfall `|`** mid-cycle to drain the river `~ → ;` and ground three
+  respawning **Drift-Rafts** + a swimming Tortoise in place as a permanent
+  highway!), and shatter **`★5` The Frost Automaton Dam** (`+1` Button) at the
+  sunken **Icehouse Yard** to release **Stream 5 (The Marsh Cascade)** into
+  **Clocktower Latch 5**.
+- **Trial Nooks (`9` = `T37–T45`):** `7–8` indoor `Ice`-dominant Nooks
+  (frozen mid-drift currents, curling cubes, melt-and-sink vs. melt-and-float,
+  frosted crate grate-skimming, and `Self-Cryo` spike/laser slides) + `1–2`
+  Hidden Nooks (including **Behind Ice Falls**).
 
-### 4.6 The Shore (`'the-shore'`)
-Southeastern pond-shore gravel beaches, stone pilings, tide runnels, and reed
-bays:
-- **Lookout `▲6` — The Lighthouse:** Garden-pond lantern tower climbed via
-  magnetic lens rails and piling blast-jumps; inks **The Shore**.
-- **Pack-Otter Fuse Heist (4-Frame Toybox Sequence → `1` Grandma's Button +
-  North Shore Ferry):** Across **Crescent Cove**, **Tide Pools**, **Driftwood
-  Bank**, and **Otter Burrows**, outsmart mischievous **Pack-Otters** (who steal
-  shiny spheres and live bombs!) using **Decoy** lures, **Ice** current locks,
-  and **Magnet** snatches to recover your stolen fuses, earn **`1` Grandma's
-  Button**, and unlock the **North Shore Ferry** raft to **The Mountain**.
-- **Nook Entrances (`4`):** `T26` (*"Glaze Bank Shot"*), plus slots `T48–T50`
-  (`1` Hidden Nook inside the sunken Toy Boat Wreck).
-
-### 4.7 The Mountain (`'the-mountain'`)
-Northeastern brick-kiln cinder slopes, slag channels, and boiling steam vents:
-- **Lookout `▲7` — The Chimney:** Tall brick flue climbed via **Fire**-lit
-  heat-grate updrafts and **Ice**-crusted slag channels; inks **The Mountain**.
-- **Major Dungeon 3 — The Furnace ★:** Great brick-kiln & subterranean firebox
-  complex (`20` rooms, `1F + B1F`, `Ice + Fire + Wind + Magnet` → **Furnace
-  Key** + `1` Button).
-- **Signature Toybox Stealth Vignettes:**
-  - **Slag-Channel Iron Tortoise:** Pull an iron-shelled **Furnace Tortoise**
-    with **Magnet** into a molten slag moat—Sneak rides its fireproof shell
-    across the boiling moat while throwing **Ice** ahead to snuff flame jets!
-  - **Ash Sluice Gate:** Counterweight shortcut opening the western return road
-    to **The Stream**.
-- **Nook Entrances (`4`):** `T27` (*"Quench the Ripple"*), `T28` (*"The Curling
-  Backstop"*), plus slots `T51–T52` (`1` Hidden Nook).
-
-### 4.8 The Cliffs (`'the-cliffs'`)
-Northwestern stone retaining walls and windswept eaves swept by fierce
-cross-gales:
-- **Lookout `▲8` — The Watchpost:** Windswept corner turret climbed via **Ice**
-  spray ledges, **Wind** vortices, and **Rock** windbreaks; inks **The Cliffs**
-  (and reveals the western causeway onto **The Terrace**).
-- **Bomb Nook `R6` — The Rock Nook (`45` Buttons):** Unlocks **Rock Bomb**
-  (*"The Portable Wall"*).
-- **Major Dungeon 4 — The Sea Caves ★:** Cliff-foot drainage caves (`1F`) linked
-  by an upward **Blowhole** to the upper eaves watchtowers (`2F`) (`24` rooms,
-  `Rock + Magnet + Wind + Ice` → **Sea-Cave Key** + `1` Button).
-- **Signature Toybox Stealth Vignettes:**
-  - **Weathervane Crow & Gale Steps:** Use a temporary **Rock** pillar as both a
-    sightline shadow against a Perched Crow Warden and a windbreak to light a
-    latch brazier—dropping the permanent **Gale Steps Drawbridge** onto **The
-    Terrace** (and preserving the `1`-active-Rock rule).
-- **Nook Entrances (`2`):** `T29` (*"Calm in the Gale"*), plus slot `T53` (`1`
-  Hidden Nook on Gull Ledge).
-
-### 4.9 The Terrace (`'the-terrace'`)
-Central northern stone courtyard crowned by **The Clocktower**, visible at Map
-zoom from across The Estate:
-- **Major Dungeon 5 — The Clocktower ★ (`16` rooms, `1F–4F`):** Unsealed at
-  **The Clocktower Gate** by slotting all **4 Clocktower Keys** (**Icehouse Key,
-  Quarry Key, Furnace Key, Sea-Cave Key**).
-- **Nook Entrances (`2`):** `T30` (*"The Sevenfold Chain"*), plus slot `T54`.
+### 4.6 Biome 6: The Mountain (`'the-mountain'` — Dominant Bomb: `6. Rock Bomb`)
+Northeastern brick-kiln cinder slopes, molten slag flumes, linked high-pressure
+steam geysers, and unified fire-laser galleries:
+- **Lookout `▲6` — The Chimney:** Tall brick flue climbed by capping lower steam
+  vents with **Rock** blocks to boost its sister geyser into a towering **`lift`
+  updraft**; inks **The Mountain**.
+- **Master Hydrological Chain & Headwater Dam (`★6` The Boiler Serpent Dam):**
+  Showcases every portable-architecture role of **Rock Bomb** paired with heat,
+  steam, and slag: cap linked **Steam Geysers** with **Rock** blocks (and a
+  washed-in **Dozing Salamander-Toad**) to redistribute boiler pressure up the
+  caldera tiers, spawn **Rock** curling backstops on **Ice**-glazed slag lanes,
+  cast **Rock** calm-lee windbreaks and **Unified Laser** shutters across the
+  kiln approaches, ride an iron-shelled **Furnace Tortoise** across the slag
+  moat, and defeat **`★6` The Boiler Serpent Dam** (`+1` Button) at **The
+  Furnace Yard** to release **Stream 6 (The Hot-Spring Flume)** into
+  **Clocktower Latch 6**.
+- **Trial Nooks (`9` = `T46–T54`):** `7–8` indoor `Rock`-dominant synthesis
+  Nooks (portable glaze backstops, calm-lee wind vane inversions, laser
+  shutters, raft mooring posts, and the 7-Bomb master synthesis) + `1–2` Hidden
+  Nooks.
 
 ---
 
-## 5. Summary of All `60` Grandma's Sewing Buttons
+## 5. Summary of All `60` Grandma's Sewing Buttons (`10` per Outer Biome)
 
 | Source | Count | Details |
 |---|:-:|---|
-| **Single-Screen Trial Nooks (`T01–T54`)** | **`54`** | `1` Button (+ exterior **Spool**) awarded at the cushion altar of each Trial Nook (`~44–46` indoor `2–3`-stage `22 × 26` puzzle boxes + `~8–10` Hidden Nooks whose outdoor toybox/frame approach is the trial; `NOOKS_AND_DUNGEONS.md` Part I.B). |
-| **Outdoor Headwater Automaton Dams (`4`)** | **`4`** | `1` Button awarded upon smashing each of Squeak's `4` regional Automaton Dams (**The Frost Automaton Dam** at Icehouse Yard, **The Quarry Excavator Dam** at Quarry Pit Rim, **The Boiler Serpent Dam** at Furnace Yard, and **The Weathervane Bird Dam** at Cliff Cistern). |
-| **Garden Smithy (`The Garden`)** | **`1`** | Behind the cracked `%` forge rubble outside the Mouse House (`Prologue`). |
-| **Pack-Otter Fuse Heist (`The Shore`)** | **`1`** | Awarded at **Otter Burrows** upon recovering all stolen fuses and unlocking the Tidal Sea-Lock & North Shore Ferry. |
-| **Total** | **`60`** | Unlocks Bomb Nooks `R1` (`3`), `R2` (`8`), `R3` (`15`), `R4` (`24`), `R5` (`34`), `R6` (`45`), plus Grandma's Satchel & Tunic stitching at `12`, `26`, `40`, and `60`. |
+| **Single-Screen Trial Nooks (`T01–T54`, `9` per Biome)** | **`54`** | `1` Button (+ exterior **Spool**) awarded at the cushion altar of each Trial Nook across the **`6` Outer Biomes** (`9 × 6 = 54`, including `1–2` Hidden Nooks per biome whose outdoor toybox/frame approach is the trial; `NOOKS_AND_DUNGEONS.md` Part I.B). |
+| **Outdoor Headwater Automaton Dams (`★1–★6`, `1` per Biome)** | **`6`** | `1` Master Button awarded upon smashing each biome's Headwater Automaton Dam (**`★1` Briar Owl Dam**, **`★2` Pack-Otter Sea-Lock**, **`★3` Weathervane Bird Dam**, **`★4` Quarry Excavator Dam**, **`★5` Frost Automaton Dam**, and **`★6` Boiler Serpent Dam**) and releasing its stream into **The Clocktower Gate**. |
+| **Total (`10` Buttons × `6` Biomes)** | **`60`** | Spent with **Grandma** to stitch **Bomb Satchel upgrades** (`12` → `3` live bombs, `26` → reach `2`, `40` → `4` live bombs) and **Passive Environmental Tunics** (`6` *Bramble-Stitch Cloak*, `18` *Frostwool Coat*, `34` *Cinderweave Apron*, `48` *Lead-Button Waistcoat*, `60` *Golden Thread Cape & Proving Grounds*). |

@@ -59,38 +59,41 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
 
 ## Phase 3: Clockwork / Toybox Stealth Overworld & The `484 × 728` Estate
 
-- [ ] **3.1 Toybox stealth sensory engine & Immortal Wardens (`0` bomb
-      damage):**
+- [ ] **3.1 Toybox stealth sensory engine, Overworld Lure Props & Immortal
+      Wardens (`0` bomb damage):**
   - Two-tone ground sight bands (solid near-band + striped cover-occluded far-
-    band), through-wall acoustic rings (`Decoy` `♪`, `Bomb` boom, **Brass
-    Bells**), line-of-sight **Fire** dry-grass smoke curtains (`5 s`) & **Rock**
-    shadows, `1.5 s` `?` curiosity beat, and `0.35 s` non-punitive shoo-back.
-  - All 6 Immortal Warden archetypes (**Shell Tortoise** rideable moving ferry
-    platform, **Gatekeeper Beetle / Gardener Automaton** with tidy gate-
-    unlatching compulsion, **Dozing Toad / Badger** sluice/geyser roadblock,
-    **Perched Watcher**, **Iron Hulk & Lane Charger**, and **Magpie /
-    Pack-Otter Thief**) + clicky outdoor contraptions (chocked rolling logs/
-    boulders, dam/culvert sluices, hanging brass bells, counterweight
-    drawbridges), persisted per chunk once tamed or socketed.
-- [ ] **3.2 Layout of The Seamless Estate (`484 × 728` tiles), The Underworld
-      Connector Layer (`~25–30` screens) & The `8` Streams → `4` Great Aqueducts
-      Hydrological Machine (`OVERWORLD.md` §2.4–2.5):**
-  - **The Garden** (housing **Mouse House & The Cellar**), **The Meadow**, **The
-    Brambles**, **The Snowfield**, **The Quarry**, **The Stream**, **The
-    Shore**, **The Mountain**, **The Cliffs**, and **The Terrace**, wired with
-    `8` Lookouts (`▲1–▲8`), `60` Nook entrances (`R1–R6` + `T01–T54`), **Waterwheel
-    Territory Gates**, **`4` Confluence Locks**, **`4` Outdoor `22 × 26`
-    Headwater Automaton Dams**, and the **Four Hydraulic Waterwheel Latches** of
-    **The Clocktower Gate**.
+    band), through-wall acoustic lures (**Decoy Bomb** `♪` + **Overworld Lure
+    Props**: **Hanging Brass Bells**, **Berry / Acorn Bushes**, **Water Taps**;
+    plain **Bomb** strictly breaks/shoves and never lures), line-of-sight
+    **Fire** dry-grass smoke curtains (`5 s`) & **Rock** shadows, `1.5 s` `?`
+    curiosity beat, and `0.35 s` non-punitive shoo-back.
+  - All 6 Immortal Warden archetypes built on the **4 modular pixel-art rigs**
+    with procedural 2D animation juice (`hopZ` arcs, squash-and-stretch, `40 ms`
+    hit-stop).
+- [ ] **3.2 Layout of `The Central Island` (*Great Plateau* Hub), The `6` Outer
+      Biomes (`484 × 728` tiles), The `1:1` Underworld (`~25–30` screens) & The
+      `6` Biome Streams (`N = 6`) → `The Clocktower Gate` (`OVERWORLD.md`
+      §2.4–2.5):**
+  - **Act 0 (`The Cellar`, `4` rooms, `11 × 13`) → Act 1 (`The Central Island`
+    housing all `6` Bomb Nooks `R1–R6` + Central Overlook):** solving `R1–R6`
+    unlocks the full **7-Bomb Kit**, reveals the surrounding world, and drops
+    the bridges/sluices into **Act 2 (`The 6 Outer Biomes`)**.
+  - **The `6` Outer Biomes** (**1. The Brambles** [`Fire`], **2. The Shore**
+    [`Decoy`], **3. The Cliffs** [`Wind`], **4. The Quarry** [`Magnet`], **5.
+    The Marsh** [`Ice`], and **6. The Mountain** [`Rock`]), wired with `6`
+    Lookouts (`▲1–▲6`), `54` Trial Nook entrances (`T01–T54`, **`9` per
+    biome**), declarative `HydrologyGraph` wavefronts (`12 tiles/s`), Y-junction
+    aqueduct bypasses, `6.5 tiles/s` downstream raft transit, **`6` Outdoor
+    `22 × 26` Headwater Automaton Dams (`★1–★6`, `1` per biome)**, and the **Six
+    Hydraulic Waterwheel Latches** of **The Clocktower Gate**.
   - **The `1:1` Underworld (`zone: 'underworld'`, `484 × 728` coordinate grid
     with `~25–30` carved screen-equivalents):** **The Grand Cistern** central
-    subterranean hub + **`8` Regional Bypass Caves & Inverted-Siphon Culverts**
-    (`1–3` screens each, sparse `32 × 32` chunks capped at `1×`/`0.5×` zoom),
-    with **in-place `(x, y)` layer transitions** (`surface ↔ underworld` at the
-    identical `(x, y)` tile), **cross-cavern & `1:1` skylight soft-hint
-    windowing** (glimpsing adjacent unreached cave structures and surface well
-    shafts), `1:1` surface ↔ underground water coupling, **Lantern Roots**
-    (`Fire`), and a dashed `1:1` under-layer on **Grandma's Map**.
+    subterranean hub + **`6` Regional Bypass Caves & Inverted-Siphon Culverts**
+    (`1–4` screens each, sparse `32 × 32` chunks capped at `1×`/`0.5×` zoom),
+    with **in-place `(x, y)` layer transitions**, **cross-cavern & `1:1`
+    skylight soft-hint windowing**, `1:1` surface ↔ underground water coupling,
+    **Lantern Roots** (`Fire`), and a dashed `1:1` under-layer on **Grandma's
+    Map**.
 
 ---
 
@@ -104,29 +107,31 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     tempting wrong plans, and verifying walk-out safety and rune-trace
     legibility.
 - [ ] **4.2 Author, review & export all `60` Nooks:**
-  - `6` Bomb Nooks (`R1–R6` at `3, 8, 15, 24, 34, 45` Buttons: **The Fire Nook,
-    The Decoy Nook, The Wind Nook, The Magnet Nook, The Ice Nook, The Rock
-    Nook**).
-  - `54` Trial Nooks (`T01–T54`, awarding `1` Grandma's Button each, including
-    `~8–10` **Hidden Nooks** whose outdoor toybox/frame approach is the trial).
+  - **`6` Bomb Nooks (`R1–R6` on The Central Island):** **The Fire Nook, The
+    Decoy Nook, The Wind Nook, The Magnet Nook, The Ice Nook, The Rock Nook**.
+  - **`54` Trial Nooks (`T01–T54`, `9` per Outer Biome across all `6` Biomes):**
+    awarding `1` Grandma's Button each (`9` Nook Buttons + `1` Headwater Dam
+    Button = **`10` Buttons per Biome × `6` Biomes = `60` Buttons**) for Satchel
+    & **Passive Tunic** stitching.
 
 ---
 
-## Phase 5: The Cellar, The `4` Outdoor Automaton Dams & The `4`-Floor Clocktower
+## Phase 5: The `4`-Room Cellar, The `6` Outdoor Automaton Dams & The `4`-Floor Clocktower
 
-- [ ] **5.1 `0. The Cellar` (`5` rooms, `11 × 13`)** under the Mouse House →
-      **The Bomb Satchel (`Bomb`)**.
-- [ ] **5.2 The `4` Outdoor Headwater Automaton Dams (`22 × 26` Soft-Locked
-      Frames):**
-  - **The Frost Automaton Dam** (*The Icehouse Yard*), **The Quarry Excavator
-    Dam** (*The Quarry Pit Rim*), **The Boiler Serpent Dam** (*The Furnace
-    Yard*), and **The Weathervane Bird Dam** (*The Cliff Cistern*)—each a
-    3-phase puzzle duel that awards `1` Button and releases its Great Aqueduct
-    toward **The Clocktower Gate**.
+- [ ] **5.1 `0. The Cellar` (`4` rooms, `11 × 13`)** under the Mouse House on
+      **The Central Island** → **The Bomb Satchel (`Bomb`)**.
+- [ ] **5.2 The `6` Outdoor Headwater Automaton Dams (`★1–★6`, `22 × 26`
+      Soft-Locked Frames):**
+  - **`★1` The Briar Owl Dam** (*The Brambles*), **`★2` The Pack-Otter
+    Sea-Lock** (*The Shore*), **`★3` The Weathervane Bird Dam** (*The Cliffs*),
+    **`★4` The Quarry Excavator Dam** (*The Quarry*), **`★5` The Frost Automaton
+    Dam** (*The Marsh*), and **`★6` The Boiler Serpent Dam** (*The Mountain*)—
+    each awarding `1` Master Button and releasing its Biome Stream (`Stream
+    1–6`) toward **The Clocktower Gate**.
 - [ ] **5.3 `The Clocktower` Finale (`4` Single-Screen `22 × 26` Floors,
       `1F–4F`, Zero Scrolling):**
-  - Unsealed when all **`4` Great Aqueducts (`8` Zone Streams)** spin the **Four
-    Hydraulic Waterwheel Latches** of **The Clocktower Gate** on **The Terrace**:
+  - Unsealed when all **`6` Biome Streams (`N = 6`)** spin the **Six Hydraulic
+    Waterwheel Latches** of **The Clocktower Gate**:
     `1F` **The Waterwheel Intake** → `2F` **The Pendulum Gearworks** → `3F`
     **The Mainspring Vault (`The Tin Guard`)** → `4F` **The Clocktower Belfry
     (`Squeak`)**.

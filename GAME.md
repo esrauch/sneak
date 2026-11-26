@@ -15,14 +15,15 @@ box**.
 
 | Pillar | Decision |
 |---|---|
-| **Clockwork stealth overworld + pure puzzle Nooks** | Bombs deal **`0` HP damage** to creatures, and there are **no erratic chasing trash mobs** anywhere. Across **The Estate**, **the seamless overworld *is* the macro-dungeon**: you sneak past or manipulate **Immortal Wardens** (pushing them **out of the way** or **into a functional spot**, like **riding a Shell Tortoise as a moving platform**; §1.3) while blocking, unblocking, and redirecting **`8` Zone Streams** into **`4` Great Aqueducts** that spin **Waterwheel Gates** to unlock territories and converge on **The Clocktower Gate**. Inside the **`60` Nooks** and **`4`-floor Clocktower**, stealth patrols vanish completely in favor of **pure single-screen Rube Goldberg logic puzzles**. |
+| **Clockwork stealth overworld + pure puzzle Nooks** | Bombs deal **`0` HP damage** to creatures, and there are **no erratic chasing trash mobs** anywhere. Across **The Estate**, **the seamless overworld *is* the macro-dungeon**: you sneak past or manipulate **Immortal Wardens** (pushing them **out of the way** or **into a functional spot**, like **riding a Shell Tortoise as a moving platform**; §1.3) while blocking, unblocking, and redirecting **`6` Biome Streams (`N = 6`)** that spin **Waterwheel Gates** to unlock territories and all feed into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate**. Inside the **`60` Nooks** and **`4`-floor Clocktower**, stealth patrols vanish completely in favor of **pure single-screen Rube Goldberg logic puzzles**. |
 | **Zero hearts anywhere** | **No health bar, no Heart Pieces, no Heart Containers.** Your own bomb blasts **never hurt you** (just a crisp `1`-tile knockback hop). Hazards (pits `^`, lava, deep water `~`, spikes `!`, flame jets, lasers) and startled overworld Wardens pop/shoo **Sneak** back to the last safe ledge, bush, or threshold (`0.35 s`). Boss hits reset the current 1-of-3 puzzle phase rather than killing you. |
-| **Seamless `484 × 728` Surface + `1:1` Coordinate-Registered Underworld, Fixed `22 × 26` Nooks & Clocktower** | The **Mouse House & The Cellar** (`zone: 'cellar'`) keep cozy `11 × 13`-tile (`176 × 208 px`) screens inside **The Garden** tutorial plateau. Outside, **The Estate** (`zone: 'estate'`) is **one seamless `22 × 28`-screen surface (`484 × 728` tiles**, `16 × 23` cached `32 × 32` chunks, `~490` land screen-equivalents) paired with a **`1:1` coordinate-registered `484 × 728` Underworld layer (`zone: 'underworld'`, sparsely populated across `~25–30` carved screen-equivalents: `The Grand Cistern` + `8` Regional Bypass Caves & Siphons)**. Cave mouths, wells, sinkholes, and blowholes traverse `surface ↔ underworld` at the **exact same `(x, y)` coordinate**, so walking near a cavern wall or zooming to `0.5×` Survey lets you glimpse neighboring unreached cave chambers and surface skylight shafts as soft spatial hints (`OVERWORLD.md` §2.5). **Every Nook (`60` total) and every floor of `The Clocktower` (`1F–4F`) remains strictly `1` fixed `22 × 26` screen (`14 × 18` interior, zero scrolling).** |
+| **Seamless `484 × 728` Surface + `1:1` Coordinate-Registered Underworld, Fixed `22 × 26` Nooks & Clocktower** | The **Mouse House & The Cellar** (`zone: 'cellar'`, `4` rooms) keep cozy `11 × 13`-tile (`176 × 208 px`) screens inside **The Central Island** tutorial plateau. Outside, **The Estate** (`zone: 'estate'`) is **one seamless `22 × 28`-screen surface (`484 × 728` tiles**, `16 × 23` cached `32 × 32` chunks, `~490` land screen-equivalents) paired with a **`1:1` coordinate-registered `484 × 728` Underworld layer (`zone: 'underworld'`, sparsely populated across `~25–30` carved screen-equivalents: `The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**. Cave mouths, wells, sinkholes, and blowholes traverse `surface ↔ underworld` at the **exact same `(x, y)` coordinate**, so walking near a cavern wall or zooming to `0.5×` Survey lets you glimpse neighboring unreached cave chambers and surface skylight shafts as soft spatial hints (`OVERWORLD.md` §2.5). **Every Nook (`60` total) and every floor of `The Clocktower` (`1F–4F`) remains strictly `1` fixed `22 × 26` screen (`14 × 18` interior, zero scrolling).** |
 | **Pure 2D orthographic sprite art & delta-tracked pseudo-elevation ONLY** | **Zero 3D meshes, zero 2.5D billboards, zero camera tilt, zero Three.js, and no stored `0 / 1 / 2` tile-height grid.** Elevation uses the authentic Game Boy Color Zelda tile illusion (`TECHNICAL.md` §3): flat `16 × 16` tiles where cliffs are simply **directional one-way ledge tiles** (`S / E / W` hop-down edges and solid `N` rims), overhead bridges use local `lower` / `upper` collision sub-layers, and **thrown/launched bombs track only their relative traversed cliff delta (`Δ`)** as they cross ledge tiles (§1.2). |
-| **Bomb-only active kit (`7` bombs) + candidate passive Tunics** | **Firm rule:** every active switch, mechanism, route, creature, and boss is actuated with bombs (**Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**). No weapons, no building, no free climbing, no stamina wheel, no paraglider. Details of secondary/off-label bomb interactions outside the starter set remain open to tuning during prototyping, and progression may extend to **passive Tunics / Outfits** stitched by Grandma that unlock environmental/physical gating (like *BotW*'s fire/ice armor or *Ocarina*'s Iron Boots; §4.8). |
-| **8 Zone Streams → 4 Great Aqueducts → The Clocktower Gate** | **No separate 15–24-room legacy indoor dungeons or abstract key items.** Instead, Squeak dammed the Estate's **`8` Zone Streams**. Blocking, unblocking, and redirecting each stream spins **Waterwheel Gates** to unlock the next territory, merges pairs of streams at `4` regional **Confluence Locks** (guarded by Squeak's `4` outdoor **Headwater Automaton Dams**), and sends **`4` Great Aqueducts** pouring into the **Four Hydraulic Waterwheel Latches** of **The Clocktower Gate** (`OVERWORLD.md` §2.4). |
-| **60 Nooks + 8 Lookouts + 4 Outdoor Automaton Dams + The Clocktower** | **The Cellar** (`5` rooms, Dungeon 0), **`60` Single-Screen `22 × 26` Nooks** (`6` Button-gated **Bomb Nooks `R1–R6`** that unlock the bombs + `54` **Trial Nooks `T01–T54`**, including `~8–10` **Hidden Nooks** whose outdoor approach *is* the puzzle), **`8` regional Lookouts** (`▲1–▲8`, climbing one unlocks Map zoom and inks that zone), **`4` Outdoor Headwater Automaton Dams** (**The Icehouse Yard, The Quarry Pit Rim, The Furnace Yard, The Cliff Cistern**), and **The Clocktower** finale (`4` single-screen `22 × 26` floors, `NOOKS_AND_DUNGEONS.md`). |
-| **One currency: Grandma's Buttons (`60`)** | **Grandma's Sewing Buttons (`60`)** are the single progression currency. Every Trial Nook awards `1` Button (`54`) plus `6` from overworld master milestones (`The Garden Smithy`, `The Shore Pack-Otter Heist`, and `4` from smashing the `4` Headwater Automaton Dams). **Bomb Nooks (`R1–R6`)** are gated at **`3, 8, 15, 24, 34, 45` Buttons**; Grandma also stitches **Bomb Satchel upgrades** (and candidate **Tunics**) at **`12, 26, 40, 60` Buttons**. |
+| **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → 6 Outer Biomes (`1` Dominant Bomb Each)** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook** to reveal the surrounding world, and drops the bridges/sluices into the **`6` Outer Biomes** (**The Brambles, The Shore, The Cliffs, The Quarry, The Marsh, The Mountain**)—each the dominant playground for one of the `6` Special Bombs (`OVERWORLD.md` §3)! |
+| **Bomb-only active kit (`7` bombs, sharp non-overlapping jobs) + Passive Tunics** | **Firm rule:** every active switch, mechanism, route, creature, and boss is actuated with bombs (**Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**). **Plain `Bomb` strictly breaks (`%`) and shoves (`1` tile)—it never lures creatures** (luring belongs strictly to **Decoy Bomb** and **overworld lure props** like Hanging Brass Bells, berries/acorns, water taps, and snuffed torches). Details of secondary/off-label bomb interactions outside the starter set remain open to tuning during prototyping, and Grandma stitches **passive Tunics / Outfits** that unlock environmental/physical gating (like *BotW*'s fire/ice armor or *Ocarina*'s Iron Boots; §4.8). |
+| **6 Biome Streams (`N = 6`) → The Clocktower Gate** | **No separate 15–24-room legacy indoor dungeons or abstract key items.** Instead, Squeak dammed each of the **`6` Outer Biomes' Streams (`Stream 1–6`)** with a regional **Headwater Automaton Dam (`★1–★6`)**. Blocking, unblocking, and redirecting each stream (via Y-junction bypass sluices that divert water *out* of local hazards and *into* the stone aqueduct trunks) opens territories and sends all **`6` Streams** pouring into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate** (`OVERWORLD.md` §2.4). |
+| **60 Nooks (`6` Bomb + `54` Trial) + 6 Lookouts + 6 Automaton Dams + The Clocktower** | **The Cellar** (`4` rooms → **Bomb**), **`6` Bomb Nooks `R1–R6`** on **The Central Island** (unlocking **Fire, Decoy, Wind, Magnet, Ice, Rock**), **`54` Trial Nooks `T01–T54`** across the `6` Outer Biomes (**exactly `9` Trial Nooks per biome**, including `1–2` **Hidden Nooks** per biome whose outdoor approach *is* the puzzle), **`6` regional Lookouts (`▲1–▲6`, `1` per biome)** + the **Central Overlook**, **`6` Outdoor Headwater Automaton Dams (`★1–★6`, `1` per biome)**, and **The Clocktower** finale (`4` single-screen `22 × 26` floors, `NOOKS_AND_DUNGEONS.md`). |
+| **One currency: Grandma's Buttons (`60` = `10` per Biome)** | **Grandma's Sewing Buttons (`60`)** divide cleanly into **`10` Buttons per Outer Biome** (`9` from that biome's `9` Trial Nooks + `1` Master Button from smashing that biome's Headwater Automaton Dam `★1–★6`). Because all `7` Bombs are earned on **The Central Island** in Act 1, Buttons are spent exclusively with **Grandma** to stitch **Bomb Satchel upgrades** and **Passive Tunics** (§6). |
 | **Spools, Sewing Pins & The Red Thread** | Solving any Nook or climbing any Lookout unlocks a **Spool** fast-travel point along Grandma's stitched thread. On **Grandma's Map**, players drop colored **Sewing Pins** (`red`, `blue`, `gold`, `green`) and trace Sneak's **Red Thread** route history. |
 | **One voice & two mouse brothers** | You play **Sneak**, waking **inside the Mouse House** with **Grandma**, the only character who speaks in the game. She tells you that your loud troublemaker brother **Squeak** raided Grandpa's workshop notes, built giant clockwork automatons, locked himself atop **The Clocktower**, and scattered her `60` Buttons across the estate's Nooks. She sends you down to **The Cellar** for **The Bomb Satchel**. |
 | **Bottomless Bomb Satchel** | Limited only by how many bombs can be live at once (`2`, upgraded by Grandma to `3`, then `4`). Never grind bushes for ammo; never soft-lock. |
@@ -160,9 +161,12 @@ Squeak*** splits cleanly into two complementary halves (`INSPIRATION.md`):
      encounter can be solved by:
      - **Sneaking & Misdirecting:** Slip through tall grass, beneath overhead
        bridges, or into mouse-only `m` holes; raise a `5 s` **Fire** dry-grass
-       smoke curtain or **Rock** sightline shadow; toss a **Decoy Bomb** or ring
-       a hanging brass bell across a hedge so a Gatekeeper Warden unlatches its
-       own gate from the inside.
+       smoke curtain or **Rock** sightline shadow; toss a **Decoy Bomb** or
+       actuate **overworld lure props** (ringing a **Hanging Brass Bell**,
+       knocking a berry/acorn into water, opening a water tap, or snuffing a
+       courtyard torch with **Ice**) so a Gatekeeper Warden unlatches its own
+       gate from the inside. *(Plain **Bomb** blasts never lure creatures—they
+       strictly break `%` and shove!)*
      - **Displacing *Out* of the Way:** Blast the `%` chock off a **rolling log
        or quarry boulder** to bowl a Warden off a bridge, crack a **dam /
        culvert sluice** to wash a Dozing Toad downstream, or drop a
@@ -233,76 +237,95 @@ Dams** at the regional headwaters, locked himself at the top of **The
 Clocktower** on the northern **Terrace**, and scattered Grandma's **`60` Sewing
 Buttons** inside mechanical puzzle **Nooks** all across **The Estate**.
 
-You play **Sneak**—the quiet brother—waking up **inside the Mouse House** within
-**The Garden** above **The Meadow**. **Grandma** (the only character who speaks)
-sends you down into **The Cellar** (**Dungeon 0**) to fetch **The Bomb
-Satchel**, unblock the garden rain-gutter sluice, gather her `60` Buttons,
-restore the **`8` Streams → `4` Great Aqueducts** feeding **The Clocktower
-Gate**, and bring Squeak down from The Clocktower.
+You play **Sneak**—the quiet brother—waking up **inside the Mouse House** on
+**The Central Island (`The Garden`)**:
+1. **Act 0 — `The Cellar` (`4`-Room Starter Dungeon):** **Grandma** (the only
+   character who speaks) sends you down into the **`4`-room Cellar** to fetch
+   **The Bomb Satchel (`Bomb`)**.
+2. **Act 1 — `The Central Island` (*Great Plateau* Hub, `6` Bomb Nooks `R1–R6`):**
+   Stepping outside onto the moat-ringed **Central Island**, you discover the
+   **`6` Bomb Nooks (`R1–R6`: The Fire Nook, The Decoy Nook, The Wind Nook, The
+   Magnet Nook, The Ice Nook, The Rock Nook)**. Solving all `6` Bomb Nooks awards
+   the complete **7-Bomb Kit**, unseals the **Central Garden Overlook** (which
+   pans out to reveal the entire surrounding Estate), and drops the **Four
+   Cardinal Drawbridges & Starter Aqueduct Sluice** off the Central Island!
+3. **Act 2 — `The 6 Outer Biomes` (`54` Trial Nooks = `9` per Biome + `6`
+   Biome Streams → `The Clocktower Gate`):** With all `7` Bombs already in your
+   satchel, the **`6` Outer Biomes** (**The Brambles, The Shore, The Cliffs, The
+   Quarry, The Marsh, The Mountain**—each the dominant showcase for one of the
+   `6` Special Bombs) open up for non-linear exploration in any order: restoring
+   all **`6` Biome Streams (`N = 6`)** into **The Clocktower Gate** and
+   collecting Grandma's **`60` Sewing Buttons (`10` per Biome)** for Satchel
+   upgrades and **Passive Tunics**.
 
-### The Seamless Estate & 4 Great Aqueducts (`22 × 28` Screen-Eq = `484 × 728` Tiles)
+### The Seamless Estate: Central Island + 6 Outer Biomes (`22 × 28` Screen-Eq = `484 × 728` Tiles)
 
-One continuous human-scale country estate seen from mouse height—where garden
-walls are cliffs, stone aqueducts and drains are rivers, the icehouse yard is a
-glacier, the brick kiln is a volcano, and **The Clocktower** looms in the
-north—comprising **The Garden (`G⌂`)** and **9 contiguous outdoor zones** whose
-**`8` Zone Streams** merge pair-by-pair into **`4` Great Aqueducts** (`South`,
-`West`, `East`, `North`) pouring into **The Clocktower Gate** (`OVERWORLD.md`):
+One continuous human-scale country estate seen from mouse height—where **The
+Central Island (`G⌂`, housing the Mouse House, `4`-room Cellar, and `R1–R6` Bomb
+Nooks)** sits in the middle of a moat ring surrounded by **`6` Outer Biomes**
+(each dominant for one of the `6` Special Bombs, contributing `1` **Aqueduct
+Stream**, `1` **Lookout `▲1–▲6`**, `1` **Headwater Automaton Dam `★1–★6`**, and
+`9` **Trial Nooks** = `10` Buttons per biome) all converging on **The Clocktower
+Gate** in the north (`OVERWORLD.md`):
 
 ```text
-       x = 0 ........................................ 484 tiles (22 screens)
-  y=0  +--------------------------------------------------+
-       |  THE CLIFFS (W)   |  THE TERRACE (T)  | THE      |  W: R6 (Rock), Cliff Cistern Dam ★, ▲8
-       |  ★ [R6] ▲8  ======> [Clocktower Gate] <=== ★ ▲7  |  T: 4 Hydraulic Latches & Clocktower ★
-       |-------------------+   ^     ^     ^   + MOUNTAIN |  F: Furnace Yard Dam ★, ▲7 (North Aq.)
-       |                   |   |     |     |   | (F)      |
-       |  THE QUARRY (Q)   |  THE    | THE     |----------+  V: The Meadow, ▲1 (The Bellpost)
-       |  [R3] ▲4          | MEADOW  | STREAM  |          |  G⌂: The Garden (Mouse House & Cellar)
-       |  ★ [R4] ==========> (V) ▲1  | (R) ▲5  | THE      |  Q: R3 (Wind), R4 (Magnet),
-       |       ^           |   [G⌂]  |   [R5]  | SHORE    |     Quarry Pit Dam ★, ▲4 (West Aq.)
-       |       |           |----^----+----^----| (C) ▲6   |  B: R1 (Fire), ▲2 (South Aqueduct)
-       |       |           |  THE    |    |    |  |       |  I: R2 (Decoy), Icehouse Dam ★, ▲3
-       |-------+-----------+BRAMBLES |    +=======+       |  R: R5 (Ice), ▲5 (East Aqueduct)
-       | THE SNOWFIELD (I) | (B) [R1]|         |          |  C: Otter Heist, ▲6 (The Lighthouse)
-       |  ▲3 [R2] ★        |   ▲2    |         |          |
-  728  +--------------------------------------------------+
+          x = 0 ................................................ 484 tiles
+   y = 0  +----------------------------------------------------------+
+          |  3. THE CLIFFS (Wind)  |   THE CLOCKTOWER  | 6. THE      |
+          |  ▲3 The Watchpost      |   [6-Stream Gate] | MOUNTAIN    |
+          |  ★3 Weathervane Bird   |   ===6 Latches=== | (Rock)      |
+          |         ||             |   ^  ^  ^  ^  ^   | ▲6 Chimney  |
+          |---------+--------------+---+--+--+--+--+---+ ★6 Boiler   |
+          | 4. THE QUARRY (Magnet) |   THE CENTRAL     | 5. THE      |
+          | ▲4 The Crane           |   ISLAND [G⌂]     | MARSH (Ice) |
+          | ★4 Quarry Excavator    | (4-Room Cellar +  | ▲5 Sluice   |
+          |         ||             |  R1-R6 Bomb Nooks)| ★5 Frost Dam|
+          |---------+--------------+-------------------+-------------|
+          | 1. THE BRAMBLES (Fire) |      2. THE SHORE (Decoy)       |
+          | ▲1 The Old Oak         |      ▲2 The Lighthouse          |
+          | ★1 Briar Owl Dam       |      ★2 Pack-Otter Sea-Lock     |
+   y=728  +----------------------------------------------------------+
 ```
 
 ---
 
-## 4. The Bomb-Only Active Kit (`7` Bombs) & Candidate Passive Tunics
+## 4. The Bomb-Only Active Kit (`7` Bombs, Earned on The Central Island) & Passive Tunics
 
 > **Design Note on Kit Flexibility:** The decision that **bombs are Sneak's only
-> active tools** is firm. The 7-Bomb lineup below establishes our primary verbs
-> (`[P]`), secondary follow-ons (`[S]`), and off-label Rube Goldberg uses
-> (`[O]`), while **specific fuse, shape, and secondary/off-label details outside
-> the initial starter set remain open to adjustment** as we prototype Nooks and
-> overworld toybox vignettes. In addition, we may extend Grandma's stitching
-> milestones to include **passive Tunics / Outfits** (§4.8) that unlock
-> environmental and physical gating without adding active buttons.
+> active tools** is firm. All `7` Bombs (**Bomb** in the `4`-room Cellar +
+> **Fire, Decoy, Wind, Magnet, Ice, Rock** in the `6` Bomb Nooks `R1–R6` on **The
+> Central Island**) are earned before the outer Estate unlocks, so outer Trial
+> Nooks (`T01–T54`) and hydrological chains can freely compose the whole kit!
+> Specific secondary/off-label details outside the initial starter set remain
+> open to adjustment during prototyping, and Grandma's `60` Buttons stitch
+> **Satchel upgrades and Passive Tunics** (§4.8) that unlock extreme
+> environmental gating without adding active buttons.
 
-### 4.1 `0.` Bomb (Starter — The Cellar): Breaks & Shoves
+### 4.1 `0.` Bomb (Starter — The `4`-Room Cellar): Breaks & Shoves (Never Lures)
 - **Fuse and shape:** `3 s`, a `+` cross reaching `1` tile (upgraded to `2` at
   `26` Buttons).
 - **Primary:** breaks cracked `%` walls/chocks/plugs; flips crystal switches
-  (`C`, `red ↔ blue`); emits a wide `1`-beat acoustic boom ring outdoors that
-  startles nearby Wardens or rings hanging brass bells.
+  (`C`, `red ↔ blue`). **Plain Bombs do NOT lure creatures**—hitting an
+  overworld lure prop (like a **Hanging Brass Bell** or a berry branch) with a
+  thrown Bomb actuates that prop to emit a lure, keeping creature-luring cleanly
+  separated from raw demolition.
 - **Chain & physics rules:** shoves stone `Push blocks` (`P`), `W` crates, and
   Shell Tortoises `1` tile; `1st` blast hitting another live bomb **shoves** it
   across the floor (`≥ 0.35 s` fuse clamp), `2nd` blast **chain-detonates** it.
 
-### 4.2 `1.` Fire Bomb (`R1` The Fire Nook — `3` Buttons): Ignites, Melts & Smokes
+### 4.2 `1.` Fire Bomb (`R1` The Fire Nook — Central Island): Ignites, Melts & Smokes
 - **Fuse and shape:** `2.6 s`, a `1`-tile burst leaving a **`5 s` burning hearth
   patch** on its centre tile.
 - **Primary:** lights torches and braziers (`T`: permanent, timed, or ordered
   `I → II → III`), burns brambles (`B`), and ignites dry-grass / powder fuse
   lines (`,`).
 - **Overworld & puzzle interactions:** burning outdoor dry grass raises a **`5 s`
-  line-of-sight smoke screen** that blinds Perched Watchers and outdoor beams;
-  burns wooden crates (`W`) and hanging-cage ropes; melts indoor ice blocks
-  (`B → ;`); creates a **`5 s` temporary hover updraft** over a **heat grate**.
+  line-of-sight smoke screen** that blinds Perched Watchers and temporarily
+  shutters Lasers; burns wooden crates (`W`) and hanging-cage ropes; melts
+  ice/snow plugs (`B → ;`); creates a **`5 s` temporary hover updraft** over a
+  **heat grate**.
 
-### 4.3 `2.` Decoy Bomb (`R2` The Decoy Nook — `8` Buttons): Lures & Dazes
+### 4.3 `2.` Decoy Bomb (`R2` The Decoy Nook — Central Island): Lures & Dazes
 - **Fuse and shape:** `5 s` wind-up clockwork mouse chirp (built by Squeak in
   his own noisy image!), ending in a **harmless confetti & acoustic stun puff**
   (`1.5`-tile radius; breaks nothing).
@@ -314,7 +337,7 @@ north—comprising **The Garden (`G⌂`)** and **9 contiguous outdoor zones** wh
 - **Interactions:** when it pops at `5 s`, any creature within `1.5` tiles is
   **dazed in place for `5 s`**.
 
-### 4.4 `3.` Wind Bomb (`R3` The Wind Nook — `15` Buttons): Catapults & Launches
+### 4.4 `3.` Wind Bomb (`R3` The Wind Nook — Central Island): Catapults & Launches
 - **Fuse and shape:** `1.6 s` (or pop early by pressing `A` again); emits a
   `3 × 3` gust that breaks nothing and leaves a **`5 s` spinning whirlwind
   vortex** on its centre tile.
@@ -326,7 +349,7 @@ north—comprising **The Garden (`G⌂`)** and **9 contiguous outdoor zones** wh
   sand piles clear, spins wind-vane switches, and propels rafts and frozen ice
   cubes (never open flight).
 
-### 4.5 `4.` Magnet Bomb (`R4` The Magnet Nook — `24` Buttons): Pulls Metal & Rails
+### 4.5 `4.` Magnet Bomb (`R4` The Magnet Nook — Central Island): Pulls Metal & Rails
 - **Fuse and shape:** `3 s` magnetic hum, ending in a non-destructive
   **magnetic polarity pulse** (`2`-tile radius).
 - **Primary: continuous magnetic pull.** Projects cardinal magnetic lines up to
@@ -337,26 +360,26 @@ north—comprising **The Garden (`G⌂`)** and **9 contiguous outdoor zones** wh
   **iron polarity switches (`N ↔ S`)** and unlatches magnetic gates from
   outside.
 
-### 4.6 `5.` Ice Bomb (`R5` The Ice Nook — `34` Buttons): Freezes, Glazes & Snuffs
+### 4.6 `5.` Ice Bomb (`R5` The Ice Nook — Central Island): Freezes, Glazes & Snuffs
 - **Fuse and shape:** `2.6 s`, a `3 × 3` ice nova.
-- **Primary: phase-change liquids & stop currents.** Freezes deep water (`~`)
-  and moving currents (`1–4`) into walkable ice, freezes shallow water (`;`)
-  into **slick curling frost**, and crusts molten slag/lava into **glazed
-  crust**.
+- **Primary: phase-change liquids & stop currents.** Freezes deep water (`~`),
+  waterfalls (`|`), and moving currents (`1–4`) into walkable ice, freezes
+  shallow water (`;`) into **slick curling frost**, and crusts molten slag/lava
+  into **glazed crust**.
 - **Interactions:** snuffs flame jets, braziers (`T`), and warm updraft vents;
   frost-coats wooden crates (`W`) with `1`-hit thermal armor so they skim across
   `'g'` grates; freezes creatures for `8 s` into kickable **sliding ice cubes**;
   and encases Sneak in **Self-Cryo (`Ice-Sneak`)** to slide over spikes (`!`)
   and absorb one fire/laser hit.
 
-### 4.7 `6.` Rock Bomb (`R6` The Rock Nook — `45` Buttons): Creates One Solid Block
+### 4.7 `6.` Rock Bomb (`R6` The Rock Nook — Central Island): Creates One Solid Block
 - **Fuse and shape:** `2 s`; turns its centre tile into **one solid stone Rock
   block** (`1` active Rock block at a time: spawning a new one crumbles the old
   one; a plain **Bomb** shatters it).
 - **Primary: portable architecture.** Weight & stopper on `O`, curling backstop
-  on frost/glaze, `1`-tile stepping stone in `;`/`^`/`!`, windbreak casting a
-  calm lee, laser shutter, and instant **line-of-sight shadow pillar** against
-  Perched Watchers outdoors.
+  on frost/glaze, `1`-tile stepping stone in `;`/`^`/`!` or narrow creek dam,
+  windbreak casting a calm lee, laser shutter, and instant **line-of-sight
+  shadow pillar** against Perched Watchers outdoors.
 - **Open-world shortcut rule:** because only `1` Rock block can exist at once,
   permanent overworld shortcuts never depend on leaving a Rock block behind;
   solving an outdoor vignette drops a permanent **world drawbridge or iron
@@ -383,42 +406,52 @@ armor sets and *Ocarina of Time*'s Iron Boots / Tunics):
 Full catalog and room-by-room plans: [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md)
 and [`OVERWORLD.md`](OVERWORLD.md).
 
-| # | Set-Piece / Finale | Zone & Format | Rooms / Frames | Bombs Combined | Automaton Boss / Duel | What It Unlocks |
+| # | Biome / Act | Dominant Bomb (`+ Cross-Kit Mixes`) | Trial Nooks & Lookout | Headwater Automaton Dam (`★1–★6`) | Stream Fed to Clocktower Gate & Buttons |
 |:-:|---|---|:---:|---|---|:---:|
-| 0 | **The Cellar** | **The Garden** *(Indoor `11 × 13`)* | **5** (`1F` + `B1F`) | Roll → **Bomb** | — | **The Bomb Satchel (`Bomb`)** |
-| 1 | **South Aqueduct Confluence** | **The Meadow + The Brambles** *(Outdoor Hydrological Chain)* | Outdoor Master Chain | **Bomb + Fire** | **Perched Owl & Briar Sluice Lock** | **1st Great Aqueduct (`South`)** into **The Clocktower Gate** + opens Snowfield & Quarry Lift |
-| 2 | **The Icehouse Yard & Quarry Pit Dams** | **The Snowfield + The Quarry** *(Outdoor Headwater Dams)* | Outdoor Master Chain + `22 × 26` Boss Yards | **Fire + Decoy + Wind + Magnet** | **The Frost Automaton Dam** *(Snowfield)* & **The Quarry Excavator Dam** *(Quarry)* | **2nd Great Aqueduct (`West`)** into **The Clocktower Gate** + `+2` Buttons |
-| 3 | **East Aqueduct Confluence** | **The Stream + The Shore** *(Outdoor Weir & Tidal Chain)* | Outdoor Master Chain + 4-Cove Heist | **Decoy + Magnet + Ice** | **Pack-Otter Fuse Heist & Lighthouse Sea-Lock** | **3rd Great Aqueduct (`East`)** into **The Clocktower Gate** + `+1` Button & Mountain Ferry |
-| 4 | **The Furnace Yard & Cliff Cistern Dams** | **The Mountain + The Cliffs** *(Outdoor Headwater Dams)* | Outdoor Master Chain + `22 × 26` Boss Yards | **Ice + Fire + Wind + Magnet + Rock** | **The Boiler Serpent Dam** *(Mountain)* & **The Weathervane Bird Dam** *(Cliffs)* | **4th Great Aqueduct (`North`)** into **The Clocktower Gate** + `+2` Buttons |
-| 5 | **The Clocktower** | **The Terrace** *(Indoor Fixed `22 × 26` Floors, Zero Scrolling)* | **4 Floors** (`1F–4F`, `1` screen each) | **All 7 Bombs** | `3F` **The Tin Guard** → `4F` **Squeak (Your Brother)** | **Finale** |
+| **0** | **The Cellar** *(Act 0)* | **Roll → `0. Bomb`** | `4` `11 × 13` Cellar rooms | — | **The Bomb Satchel (`Bomb`)** & exit onto **The Central Island** |
+| **0b** | **The Central Island (`The Garden`)** *(Act 1)* | **Teaches `1–6` (`Fire, Decoy, Wind, Magnet, Ice, Rock`)** | **`6` Bomb Nooks (`R1–R6`)** + Central Overlook | **Garden Gatekeeper Beetle & Central Sluice** | **All `7` Bombs**, **Central Map Reveal**, & drops bridges into the **`6` Outer Biomes** |
+| **1** | **The Brambles** | **`1. Fire Bomb`** | `T01–T09` (`9`) + **`▲1` The Old Oak** | **`★1` The Briar Owl Dam** *(Canopy Sunbeam & Smoke Sluice)* | **Stream 1: Briar Brook** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **2** | **The Shore** | **`2. Decoy Bomb`** | `T10–T18` (`9`) + **`▲2` The Lighthouse** | **`★2` The Pack-Otter Sea-Lock** *(Tidal Cove & Fresnel Gate)* | **Stream 2: The Tidal Canal** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **3** | **The Cliffs** | **`3. Wind Bomb`** | `T19–T27` (`9`) + **`▲3` The Watchpost** | **`★3` The Weathervane Bird Dam** *(Cliff Cistern)* | **Stream 3: The Cliff Runnel** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **4** | **The Quarry** | **`4. Magnet Bomb`** | `T28–T36` (`9`) + **`▲4` The Crane** | **`★4` The Quarry Excavator Dam** *(Quarry Pit Rim)* | **Stream 4: The Quarry Sluice** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **5** | **The Marsh** | **`5. Ice Bomb`** | `T37–T45` (`9`) + **`▲5` The Sluicehouse** | **`★5` The Frost Automaton Dam** *(Weir & Icehouse Yard)* | **Stream 5: The Marsh Cascade** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **6** | **The Mountain** | **`6. Rock Bomb`** *(+ Thermal/Laser)* | `T46–T54` (`9`) + **`▲6` The Chimney** | **`★6` The Boiler Serpent Dam** *(Furnace Yard)* | **Stream 6: The Hot-Spring Flume** + **`10` Buttons** (`9` Nooks + `1` Dam) |
+| **Finale** | **The Clocktower** *(North Apex)* | **All 7 Bombs** *(Unsealed by all `6` Streams)* | **`4` Single-Screen `22 × 26` Floors (`1F–4F`)** | `3F` **The Tin Guard** → `4F` **Squeak (Your Brother)** | **Finale** |
 
 ---
 
-## 6. Collectibles, Map Tools & The 60-Button Economy
+## 6. Collectibles, Map Tools & The 60-Button Economy (`10` Buttons × `6` Biomes)
 
-- **Grandma's Sewing Buttons (`60` total — the single progression currency):**
-  - **`54`** from the `54` Single-Screen **Trial Nooks (`T01–T54`)** (`1` Button
-    each, including `~8–10` **Hidden Nooks** whose outdoor toybox/puzzle-frame
-    approach *is* the trial).
-  - **`6`** from Overworld Master Milestones:
-    - `1` from **The Garden Smithy** (`Prologue`),
-    - `1` from **The Shore Pack-Otter Fuse Heist**, and
-    - `4` from smashing the **`4` Outdoor Headwater Automaton Dams** (**The
-      Frost Automaton Dam**, **The Quarry Excavator Dam**, **The Boiler Serpent
-      Dam**, and **The Weathervane Bird Dam**).
-  - **What Buttons unlock:**
-    1. **The `6` Bomb Nooks (`R1–R6`):** **The Fire Nook (`3`), The Decoy Nook
-       (`8`), The Wind Nook (`15`), The Magnet Nook (`24`), The Ice Nook (`34`),
-       The Rock Nook (`45`)**.
-    2. **Grandma's Satchel & Tunic Stitching (`12, 26, 40, 60` Buttons):** Live
-       Bombs `2 → 3` (`12`), Blast Reach `1 → 2` (`26`), Live Bombs `3 → 4`
-       (`40`), and the **Golden Thread Cape & Proving Grounds Cellar Mousehole**
-       (`60`), plus candidate regional Tunic stitching.
-- **The `8` Zone Streams → `4` Great Aqueducts (`South`, `West`, `East`,
-  `North`):**
-  - Restoring and routing the streams across the overworld spins **Waterwheel
-    Gates** to unlock new territories, inks **live blue water lines across
-    Grandma's Map**, and pours all `4` Great Aqueducts into the **Four Hydraulic
-    Waterwheel Latches** of **The Clocktower Gate** on **The Terrace**.
-- **Spools (`68` = `60` Nooks + `8` Lookouts), Sewing Pins (`red`, `blue`,
-  `gold`, `green`), The Red Thread, Lost Thimbles & Grandma's Sketches.**
+- **Grandma's Sewing Buttons (`60` total = `10` per Outer Biome):**
+  - **`54`** from the `54` Single-Screen **Trial Nooks (`T01–T54`)** (`9` Trial
+    Nooks in each of the `6` Outer Biomes = `54` Buttons, including `1–2`
+    **Hidden Nooks** per biome whose outdoor toybox/frame approach *is* the
+    trial).
+  - **`6`** from smashing the **`6` Outdoor Headwater Automaton Dams (`★1–★6`)**
+    (`1` Master Button per biome when you clear its dam and release its
+    Aqueduct Stream toward **The Clocktower Gate**).
+  - **What Buttons unlock (Grandma's Satchel & Tunic Stitching):**
+    Because all **`6` Bomb Nooks (`R1–R6`)** are solved on **The Central Island**
+    in Act 1 to unlock the rest of the world, Grandma's `60` Buttons are spent
+    exclusively on **Satchel Upgrades and Passive Environmental Tunics**:
+    - **`6` Buttons:** **Bramble-Stitch Cloak** *(shrinks Warden striped sight
+      band by `1` tile in foliage/hedges)*.
+    - **`12` Buttons:** Live Bombs **`2 → 3`**.
+    - **`18` Buttons:** **Frostwool Coat** *(unrestricted travel in deep sub-zero
+      frost/marsh pockets)*.
+    - **`26` Buttons:** Bomb Blast Reach **`1 → 2` tiles** *(Alchemist's Seam)*.
+    - **`34` Buttons:** **Cinderweave Apron** *(unrestricted travel across
+      superheated Mountain kiln aprons)*.
+    - **`40` Buttons:** Live Bombs **`3 → 4`**.
+    - **`48` Buttons:** **Lead-Button Waistcoat** *(stand fast in extreme Cliff
+      gales, weight heavy iron treadles, and walk underwater steps)*.
+    - **`60` Buttons:** **Golden Thread Cape & Proving Grounds Cellar
+      Mousehole**.
+- **The `6` Biome Streams (`N = 6`) → The Clocktower Gate:**
+  - Restoring and routing each biome's stream spins **Waterwheel Gates**, inks a
+    **live blue stream line across Grandma's Map**, and pours into one of the
+    **Six Hydraulic Waterwheel Latches** on **The Clocktower Gate**. When all
+    `6` Streams flow together, **The Clocktower** opens!
+- **Spools (`67` = `60` Nooks + `6` Biome Lookouts + `1` Central Overlook),
+  Sewing Pins (`red`, `blue`, `gold`, `green`), The Red Thread, Lost Thimbles &
+  Grandma's Sketches.**

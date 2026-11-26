@@ -163,15 +163,17 @@ than twitchy (`INSPIRATION.md` Part I):
   - **Outer Striped Band (`3–5` tiles):** completely occluded by tall grass,
     canopy shadow, `Rock` blocks, `W` crates, cliff edges, or a `5 s` **Fire**
     dry-grass smoke cloud.
-- **Orthogonal Acoustic Rings (*Mark of the Ninja* grammar):**
-  - Visible concentric ripple rings show exact hearing radius: **Decoy Bomb**
-    chirp (`♪`, `5 s` continuous lure), **Bomb** blast (`BOOM`, wide `1`-beat
-    startle), and **Hanging Brass Bell** chime. **Sound passes through walls,
-    hedges, and closed gates**, allowing Sneak to pull a Gatekeeper Warden out
-    through its own locked door from the outside.
+- **Orthogonal Acoustic Rings (*Mark of the Ninja* grammar — Plain Bombs Never Lure):**
+  - **Plain `Bomb` blasts strictly break (`%`) and shove (`1` tile); they do NOT
+    emit a lure ring.**
+  - Visible concentric lure rings are emitted strictly by **Decoy Bomb** (`♪`,
+    `5 s` continuous chatter) and **Overworld Lure Props** (**Hanging Brass
+    Bell** rung by an impact, **Berry / Acorn** splashed into water, or a
+    **Water Tap / Sluice**). **Sound passes through walls, hedges, and closed
+    gates**, allowing Sneak to pull a Gatekeeper Warden out through its own
+    locked door from the outside.
 - **Generous `1.5 s` `?` Curiosity Beat & Non-Lethal `0.35 s` Shoo-Back:**
-  - Entering a sight band or making noise raises a `1.5 s` `?` fill bar before
-    `!` triggers.
+  - Entering a sight band raises a `1.5 s` `?` fill bar before `!` triggers.
   - If caught on `!`, the Warden never deals HP damage or reloads the scene—it
     simply startles/shoos Sneak back (`0.35 s` hop) to the nearest bush,
     mousehole (`m`), or vignette threshold.
@@ -182,6 +184,21 @@ than twitchy (`INSPIRATION.md` Part I):
     marshes (`!`), it transitions to `state: 'ferry'`, paddling a deterministic
     back-and-forth lane as a **rideable `2 × 2` moving platform** that carries
     Sneak, crates, or ticking bombs safely across.
+- **Declarative `HydrologyGraph` Wavefront (`12 tiles/s`) & Modular 4-Family
+  Sprite Budget:**
+  - Rather than per-tile fluid cellular automata, the Estate's **`8` Streams →
+    `4` Great Aqueducts** are modeled as a DAG of `~25–30` ordered
+    `StreamSegment` polylines with Y-junction bypass sluices (diverting water
+    *out* of a local flooded obstacle and *into* the stone Aqueduct Trunk). When
+    an upstream dam opens or snow plug melts, a visual foam wavefront advances
+    along the polyline at **`12 tiles/s`**, dirtying `32 × 32` chunks as tiles
+    flip `; → ~`, floating Tortoises/Crates, and enabling **`~6.5 tiles/s` (`2×`
+    walk speed) downstream drift-raft transit**.
+  - All creatures and Automaton Bosses share **`4` modular pixel-art rigs**
+    (*Tortoise Rig*, *Clockwork Carapace Rig*, *Avian Perch Rig*, *Amphibian /
+    Critter Rig*) amplified by procedural 2D animation (`hopZ` arcs,
+    `1.15 × 0.85` squash-and-stretch, `40 ms` hit-stop, `2`-frame white flash,
+    and particle bursts).
 
 ---
 
