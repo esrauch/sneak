@@ -78,14 +78,16 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     housing all `6` Bomb Nooks `R1–R6` + Central Overlook):** solving `R1–R6`
     unlocks the full **7-Bomb Kit**, reveals the surrounding world, and drops
     the bridges/sluices into **Act 2 (`The 6 Outer Biomes`)**.
-  - **The `6` Outer Biomes** (**1. The Brambles** [`Fire`], **2. The Shore**
-    [`Decoy`], **3. The Cliffs** [`Wind`], **4. The Quarry** [`Magnet`], **5.
-    The Marsh** [`Ice`], and **6. The Mountain** [`Rock`]), wired with `6`
-    Lookouts (`▲1–▲6`), `54` Trial Nook entrances (`T01–T54`, **`9` per
-    biome**), declarative `HydrologyGraph` wavefronts (`12 tiles/s`), Y-junction
-    aqueduct bypasses, `6.5 tiles/s` downstream raft transit, **`6` Outdoor
-    `22 × 26` Headwater Automaton Dams (`★1–★6`, `1` per biome)**, and the **Six
-    Hydraulic Waterwheel Latches** of **The Clocktower Gate**.
+  - **The Unblocked Estate Ring Road & `6` Outer Biomes** (**1. The Brambles**
+    [`Fire`], **2. The Shore** [`Decoy`], **3. The Cliffs** [`Wind`], **4. The
+    Quarry** [`Magnet`], **5. The Marsh** [`Ice`], and **6. The Mountain**
+    [`Rock`]): a slightly winding, completely unblocked cobblestone **Ring
+    Road** circles through all `6` biomes and past **The Clocktower Gate** with
+    **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road**, while
+    `54` Trial Nook entrances (`T01–T54`, **`9` per biome**), Immortal Wardens,
+    declarative `HydrologyGraph` wavefronts (`12 tiles/s`), Y-junction aqueduct
+    bypasses, `6.5 tiles/s` downstream raft transit, and **`6` Outdoor `22 × 26`
+    Headwater Automaton Dams (`★1–★6`)** sit off-road in the biome interiors.
   - **The `1:1` Underworld (`zone: 'underworld'`, `484 × 728` coordinate grid
     with `~25–30` carved screen-equivalents):** **The Grand Cistern** central
     subterranean hub + **`6` Regional Bypass Caves & Inverted-Siphon Culverts**

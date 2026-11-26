@@ -224,71 +224,196 @@ Survey zoom):
    - **1:1 Skylights & Well Shafts:** Open surface wells, sinkholes, and grated
      courtyard drains cast real `1:1` daylight patches (or dripping water veils
      `|`) onto the exact `(x, y)` Underworld tiles below.
-2. **The `1:1` Underworld Topology (`The Grand Cistern` Hub + `6` Inter-Biome Bypass Caves):**
+2. **Distinct Role from the `60` Nooks (Exactly `1` Nook in the Caves!):**
+   - **59 of the `60` Nooks sit on the Surface (`zone: 'estate'`)** (`R1–R6` on
+     The Central Island + `53` of the `54` Trial Nooks across the `6` Outer
+     Biomes).
+   - **Exactly `1` Nook in the entire game sits in the `1:1` Underworld caves:
+     `T45` (*"Behind the Curtain"*, at `underworld:(304, 384)`)**. Early in the
+     game, when Sneak drops down the Central Garden Well into **0. The Grand
+     Cistern**, walking to the cistern's eastern chasm railing at `(278, 384)`
+     lets the camera viewport peek across the dark subterranean gorge onto the
+     glowing Nook doorway of **`T45` at `(304, 384)`** (`1:1` soft-hint
+     windowing!). You can only reach that underground plinth later from **5. The
+     Marsh** by freezing/diverting the surface **Upper Marsh Waterfall** at
+     `surface:(336, 368)`, which drains the **Sub-Marsh Siphon** below and
+     exposes the submerged stone rib to **`T45`**!
+   - All other Underworld spaces are pure **multi-entrance traversal, bypass,
+     and hydrological-siphon connectors** (`2–4` surface stairs, wells,
+     sinkholes, mine drifts, or upward **Blowholes** each), starting dim until
+     Sneak ignites their **Lantern Root** with **Fire** (inking their dashed
+     `1:1` route onto **Grandma's Map**).
+3. **The `1:1` Underworld Topology (`The Grand Cistern` Hub + `6` Inter-Biome Bypass Caves):**
 
-| Underworld Passage | Size | Biomes & Surface Entrances Joined (`1:1` Coordinates) | Hydrological & Traversal Coupling |
+| Underworld Passage | Size | `1:1` Coordinate Span & Surface Entrances Joined | Hydrological & Traversal Coupling |
 |---|:-:|---|---|
-| **0. The Grand Cistern (Central Hub)** | `~6–8` screens | **The Central Island** (Old Garden Well) ↔ spokes to **all `6` Outer Biomes** & **The Clocktower Basin** | Central subterranean rotunda beneath **The Central Island**. As each of the **`6` Biome Streams** is restored, its water roars through one of the Cistern's `6` sluice arches—floating **Shell Tortoise / Raft** shortcuts across the Undercroft while feeding the hydraulic risers up to **The Clocktower Gate**! |
-| **1. Hollow-Root & Briar Undercroft** | `3` screens | **The Central Island** (South Root Cellar) ↔ **1. The Brambles** (Owl Clearing Root-Hole & Old Oak Trunk) ↔ **2. The Shore** (Tide Well) | Dark root tunnel populated by **Light-Shy Cave Crabs**; lighting its **Lantern Root** with **Fire** opens a stealth bypass underneath the Perched Owl's clearing. |
-| **2. Smuggler's Tidal Tube & Sinkhole** | `3` screens | **2. The Shore** (Tide-Pool Sinkhole & Lighthouse Base) ↔ **5. The Marsh** (Estuary Weir Drain) | Flooded until you divert the surface tide runnel (`~ → ;`); once drained, lets you walk beneath the coastal wall and emerge inside **`▲2` The Lighthouse** base. |
-| **3. Sea-Cave Blowhole Cavern** | `3` screens | **1. The Brambles / West Cove** ↔ **3. The Cliffs** (Upper Parapet & Cliff Cistern) | Houses the great upward **Blowhole (`Δ += 2`)**: drop a bomb (or step into the thermal column once uncapped) at low ground to shoot straight up through the rock onto the high **Cliffs** parapet! |
-| **4. Abandoned Mine-Cart Drift** | `4` screens | **3. The Cliffs** (South Gorge) ↔ **4. The Quarry** (`1F` Quarry Pit Floor & Derrick Crane Base) ↔ **1. The Brambles** | Multi-branch `'t'` cart-track tunnel with a dark `3 × 3` roundhouse dial; riding or sending a **Magnet**-loaded **Mine Cart** through the drift connects the Quarry Pit floor directly without climbing the outer mesas. |
-| **5. Sub-Marsh Siphon & Ice-Falls Grotto** | `3` screens | **5. The Marsh** (Behind Upper Falls, Sluicehouse Cellar & Icehouse Yard Rear Grate) | Entered by freezing the **Upper Waterfall (`\|`)** on the surface with **Ice**; carries the **Marsh Cascade** inverted siphon beneath the frost wall and pops up inside the locked **Icehouse Yard**! |
-| **6. Kiln Ash-Flue & Slag Siphon** | `3` screens | **5. The Marsh** (North Weir) ↔ **6. The Mountain** (Hot-Spring Grotto & Furnace Yard Firebox) | Subterranean brick flue beneath the volcano slopes; capping its lower steam vent with a **Rock** block boosts the geyser column up into **The Furnace Yard**. |
+| **0. The Grand Cistern (Central Hub)** | `~7` screens | `x = 196..288, y = 348..452`<br>**Central Island Well `(242, 416)`** ↔ **North Causeway Grate `(242, 260)`** ↔ **West Quarry Drift `(168, 384)`** ↔ **East Marsh Drain `(278, 384)`** *(peeks across chasm at Cave Nook **`T45` `(304, 384)`**!)* | Central subterranean rotunda beneath **The Central Island**. As each of the **`6` Biome Streams** is restored, its water roars through one of the Cistern's `6` sluice arches—floating **Shell Tortoise / Raft** shortcuts across the Undercroft while feeding the hydraulic risers up to **The Clocktower Gate**! |
+| **1. Hollow-Root & Briar Undercroft** | `3` screens | `x = 110..250, y = 490..560`<br>**Central Island South Cellar `(206, 486)`** ↔ **1. The Brambles Owl Clearing `(124, 548)`** ↔ **2. The Shore Meadow Well `(258, 536)`** | Dark root tunnel populated by **Light-Shy Cave Crabs**; lighting its **Lantern Root** with **Fire** opens a stealth bypass underneath the Perched Owl's clearing and links **The Brambles ↔ The Shore**. |
+| **2. Smuggler's Tidal Tube & Sinkhole** | `3` screens | `x = 340..430, y = 430..540`<br>**2. The Shore Tide-Pool Sinkhole `(364, 528)` & Lighthouse Base `(424, 504)`** ↔ **5. The Marsh South Weir `(356, 434)`** | Flooded until you divert the surface tide runnel (`~ → ;`); once drained, lets you walk beneath the coastal cliff wall into **`▲2` The Lighthouse** base and cross directly into **The Marsh**. |
+| **3. Sea-Cave Blowhole Cavern** | `3` screens | `x = 44..140, y = 140..250`<br>**4. The Quarry North Gorge `(88, 244)`** ↔ **3. The Cliffs Lower Grotto `(64, 188)` & Upper Parapet Blowhole `(112, 148)`** | Houses the great upward **Blowhole (`Δ += 2`)**: drop a bomb (or step into the thermal column once uncapped) at `(112, 148)` to shoot straight up through the cliff rock onto the high **Cliffs** parapet! |
+| **4. Abandoned Mine-Cart Drift** | `4` screens | `x = 70..180, y = 310..470`<br>**1. The Brambles North Seam `(118, 464)`** ↔ **4. The Quarry Pit Floor `(118, 356)` & Crane Base `(78, 320)`** | Multi-branch `'t'` cart-track tunnel with a dark `3 × 3` roundhouse dial; riding or sending a **Magnet**-loaded **Mine Cart** through the drift connects **The Brambles** and **The Quarry Pit** floor directly. |
+| **5. Sub-Marsh Siphon & Cave Nook Grotto (`T45`)** | `3` screens | `x = 296..388, y = 340..410`<br>**5. The Marsh Upper Falls Sinkhole `(336, 368)` & Icehouse Rear Grate `(382, 352)`** → **Cave Nook `T45` `(304, 384)`** | Entered by freezing/diverting the **Upper Marsh Waterfall (`\|`)** on the surface at `(336, 368)`; drains the subterranean gorge so you can walk west to **`T45` (*"Behind the Curtain"*, the game's only Cave Nook)**, whose glowing door you first glimpsed from **The Grand Cistern** at `(278, 384)`! |
+| **6. Kiln Ash-Flue & Slag Siphon** | `3` screens | `x = 340..420, y = 160..260`<br>**5. The Marsh North Weir `(354, 248)`** ↔ **6. The Mountain Hot-Spring Grotto `(354, 196)` & Furnace Firebox `(412, 168)`** | Subterranean brick flue beneath the volcano border; capping its lower steam vent with a **Rock** block boosts the geyser column up into **The Furnace Yard**. |
 
 ---
 
-## 3. The Seamless Estate at a Glance: Central Island + 6 Outer Biomes (`484 × 728` Tiles)
+## 3. Complete Island Layout, Connectivity Graph & All 60 Nook Positions (`484 × 728` Tiles)
 
-- `G⌂` **The Central Island (`The Garden`, `~x = 200..284, y = 330..430`)** —
-  moat-ringed *Great Plateau* starter island housing the **Mouse House**,
-  **`4`-Room Cellar** (`Dungeon 0` → **Bomb**), **all `6` Bomb Nooks (`R1–R6` →
-  Fire, Decoy, Wind, Magnet, Ice, Rock)**, and the **Central Garden Overlook**
-  (which reveals the map and lowers the bridges into the `6` Outer Biomes once
-  `R1–R6` are cleared!)
-- `▲1–▲6` **`6` Regional Lookouts** (`1` per Outer Biome → inks biome on
-  **Grandma's Map** + unlocks Lookout Spool + Spool line down)
-- `★1–★6` **`6` Outdoor Headwater Automaton Dams** (`1` per Outer Biome → awards
-  `1` Master Button + releases that biome's **Stream** into **The Clocktower
-  Gate**)
+### 3.1 Master Layout Diagram (`22 × 28` Screens = `484 × 728` Tiles, Layout A + Unblocked Ring Road)
+
+- **The Unblocked Estate Ring Road (`· · ·` meandering cobblestone loop):**
+  Once `R1–R6` are completed on **The Central Island**, its moat bridges connect
+  directly onto **The Estate Ring Road**—a slightly winding, scenic cobblestone
+  highway (with gentle stone culvert bridges over streams) that loops all the
+  way around the island through every one of the **`6` Outer Biomes** and across
+  the front plaza of **The Clocktower Gate `(242, 162)`** with **zero blockages
+  or mandatory puzzles on the road itself**.
+- **Roadside Lookouts (`▲1–▲6`):** **Every biome's Lookout sits directly on the
+  Ring Road**, so a player strolling around the island can freely visit any
+  biome, climb its roadside Lookout to ink that region on **Grandma's Map** (and
+  unlock its roadside **Spool**), and then venture *off-road* into the thickets,
+  quarry terraces, marsh weirs, cliff crags, caves, and **Headwater Automaton
+  Dams (`★1–★6`)** whenever they choose!
+- **The Clocktower & Hydraulic Basin (`x = 176..308, y = 0..156`):** Crowns the
+  northern apex; all **`6` Biome Streams (`===1..6===>`)** converge on the
+  **Six Hydraulic Waterwheel Latches** at **`(242, 148)`** just north of the
+  Ring Road's Clocktower Plaza.
+- **The Central Island (`The Garden`, `x = 176..308, y = 364..494`):** Sits in
+  the lower-middle heart of the map, joined to the Ring Road by feeder lanes
+  (`N / W / E / SW / SE`).
 
 ```text
-          x = 0 ................................................ 484 tiles
-   y = 0  +----------------------------------------------------------+
-          |  3. THE CLIFFS (Wind)  |   THE CLOCKTOWER  | 6. THE      |
-          |  ▲3 The Watchpost      |   [6-Stream Gate] | MOUNTAIN    |
-          |  ★3 Weathervane Bird   |   ===6 Latches=== | (Rock)      |
-          |         ||             |   ^  ^  ^  ^  ^   | ▲6 Chimney  |
-          |---------+--------------+---+--+--+--+--+---+ ★6 Boiler   |
-          | 4. THE QUARRY (Magnet) |   THE CENTRAL     | 5. THE      |
-          | ▲4 The Crane           |   ISLAND [G⌂]     | MARSH (Ice) |
-          | ★4 Quarry Excavator    | (4-Room Cellar +  | ▲5 Sluice   |
-          |         ||             |  R1-R6 Bomb Nooks)| ★5 Frost Dam|
-          |---------+--------------+-------------------+-------------|
-          | 1. THE BRAMBLES (Fire) |      2. THE SHORE (Decoy)       |
-          | ▲1 The Old Oak         |      ▲2 The Lighthouse          |
-          | ★1 Briar Owl Dam       |      ★2 Pack-Otter Sea-Lock     |
-   y=728  +----------------------------------------------------------+
+      x=0                x=176          x=242          x=308               x=484
+  y=0 +--------------------+--------------+--------------+--------------------+
+      | 3. THE CLIFFS      |       THE CLOCKTOWER        | 6. THE MOUNTAIN    |
+      |   T26   ★3(154,62)==+==3==> ★ [1F-4F]  <===6=====+==★6(332,62)   T53  |
+      |    · · ▲3(84,96)· · |        (242, 64)           | · ·▲6(400,96)· ·   |
+      |  ·  T24       T23 · +---> [6-LATCH GATE] <-------+ · T50        T51 · |
+      | · T21  T22         · · · · ·(242, 168)· · · · · · ·   T48      T49  · |
+      |  ·     T20     T19  |       ^  ^  ·  ^  ^        |  T46         T47·  |
+y=234 +---·------||---------+-------+--+--·--+--+--------+---------||-----·---+
+      | 4.·THE QUARRY       |          |  ·  |           | 5. THE MARSH   ·   |
+      | T35·       T34  T36 |          |  ·  |           |  T43          ·T44 |
+      |   ▲4(82,296)        |         4|  ·  |5          |        ▲5(402,296) |
+      |  T33· ★4(142,332)===+==4-------+  ·  +----5======+==★5(346,332) · T42 |
+      |      ·         T32  |      y=364  ·              |   T41       ·      |
+      | T30   · T31         +-------------+--------------+ (T45*: Cave·Nook!) |
+      |        ·   T28 · · ·|=(176,428) [G⌂]  (308,428)==|· · · T39  ·   T40  |
+      |   T29  ·            |   THE CENTRAL ISLAND       |     T37    ·  T38  |
+      |       ·             |  4-Room Cellar + R1..R6    |             ·      |
+y=494 +------·---||---------+---SW(186,498)--SE(298,498)-+---------||---·-----+
+      | 1. THE BRAMBLES     ·     ·       |      ·       ·  2. THE SHORE ·    |
+      |   T03     ·   T02    · · ·   1|   |   |2  · · · ·     T10   T11   ·T12|
+      |          ▲1(90,562)   T01     |   |   |        T13         ▲2(398,566)|
+      |   T04     ·  ★1(154,594)======+=> |   | <======★2(338,594) ·     T14  |
+      |            · · ·  T05    · · · · ·+· ·+· · · ·     T15 · ·            |
+      | T06         T07          T08      |        T16              T17       |
+      |        T09 (Hedge Maze)           |               T18 (Boat Wreck)    |
+y=728 +-----------------------------------+-----------------------------------+
+         ( · · · = Unblocked Winding Estate Ring Road; ▲1–▲6 sit on the Road )
 ```
 
-| Biome (`BiomeRegionId`) | Dominant Bomb | Approx. LandEq | Lookout (`▲1–▲6`) | Headwater Automaton Dam (`★1–★6`) | Trial Nooks (`54` = `9` per Biome) | Buttons (`60`) |
-|---|---|:-:|---|---|---|:-:|
-| **0. The Central Island (`The Garden`)** (`'the-garden'`) | **Starter `Bomb` + Teaches `1–6` (`R1–R6`)** | `~30` | **Central Overlook** *(reveals & unlocks outer world)* | *(Central Sluice & Six Biome Bridges)* | **`R1–R6` (`6` Bomb Nooks)** + **`4`-Room Cellar** | — *(Unlocks all `7` Bombs)* |
-| **1. The Brambles** (`'the-brambles'`) | **`1. Fire Bomb`** | `~74` | **`▲1` The Old Oak** | **`★1` The Briar Owl Dam** → *Stream 1* | **`T01–T09` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **2. The Shore** (`'the-shore'`) | **`2. Decoy Bomb`** | `~76` | **`▲2` The Lighthouse** | **`★2` The Pack-Otter Sea-Lock** → *Stream 2* | **`T10–T18` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **3. The Cliffs** (`'the-cliffs'`) | **`3. Wind Bomb`** | `~72` | **`▲3` The Watchpost** | **`★3` The Weathervane Bird Dam** → *Stream 3* | **`T19–T27` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **4. The Quarry** (`'the-quarry'`) | **`4. Magnet Bomb`** | `~80` | **`▲4` The Crane** | **`★4` The Quarry Excavator Dam** → *Stream 4* | **`T28–T36` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **5. The Marsh** (`'the-marsh'`) | **`5. Ice Bomb`** | `~82` | **`▲5` The Sluicehouse** | **`★5` The Frost Automaton Dam** → *Stream 5* | **`T37–T45` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **6. The Mountain** (`'the-mountain'`) | **`6. Rock Bomb`** | `~76` | **`▲6` The Chimney** | **`★6` The Boiler Serpent Dam** → *Stream 6* | **`T46–T54` (`9`)** *(incl. `1–2` Hidden)* | **`10`** (`9` + `1` Dam) |
-| **Apex: The Clocktower** (`'the-clocktower'`) | **All `7` Bombs** *(Unsealed by all `6` Streams)* | *(North Terrace)* | *(Inked by Lookouts)* | **`1F–4F` (`4` Fixed `22 × 26` Floors)** → **Squeak** | — | — |
-| **Total (`484 × 728` tiles)** | **All `7` Bombs** | **`~490` land** | **`6` Lookouts** (+ Central) | **`6` Automaton Dams** (+ Clocktower) | **`60` Nooks** (`6` Bomb + `54` Trial) | **`60` Buttons** |
+### 3.2 Zone, Ring Road & Biome Coordinate Table (`484 × 728` Grid)
+
+| Zone / Biome (`BiomeRegionId`) | Tile Bounding Box `(x0..x1, y0..y1)` | Dominant Bomb | Roadside Lookout `(x, y)` | Off-Road Headwater Dam `(x, y)` | Ring Road, Stream & Cave Connections |
+|---|---|---|:-:|:-:|---|
+| **0. The Central Island (`The Garden`)** (`'the-garden'`) | `x = 176..308, y = 364..494` *(Moat ring `168..316, 356..502`)* | **Starter `Bomb` + `R1–R6` (`All 7`)** | **Central Overlook** `(242, 396)` | *(Central Sluice `(242, 372)`)* | **5 Feeder Lanes onto the Ring Road:** `N (242, 360 → 242, 168)`, `W (172, 428 → 102, 428)`, `E (312, 428 → 382, 428)`, `SW (186, 498 → 186, 632)`, `SE (298, 498 → 298, 632)`. **Underworld:** `Central Well (242, 416) → Grand Cistern`. |
+| **1. The Brambles** (`'the-brambles'`) | `x = 0..242, y = 494..728` *(+ SW flank `0..176, 450..494`)* | **`1. Fire Bomb`** | **`▲1` The Old Oak** `(90, 562)` *(on Ring Road)* | **`★1` The Briar Owl Dam** `(154, 594)` *(off-road)* | **Ring Road Arc:** meanders from `(102, 428 → 74, 514)` past **`▲1 (90, 562)`** and curves east `(102, 614 → 186, 632 → 242, 638)` into **The Shore**. **Stream 1:** flows from `★1 (154, 594)` north to **Clocktower Latch 1**. |
+| **2. The Shore** (`'the-shore'`) | `x = 242..484, y = 494..728` *(+ SE flank `308..484, 450..494`)* | **`2. Decoy Bomb`** | **`▲2` The Lighthouse** `(398, 566)` *(on Ring Road)* | **`★2` The Pack-Otter Sea-Lock** `(338, 594)` *(off-road)* | **Ring Road Arc:** winds east `(242, 638 → 298, 632 → 382, 616)` and curves north along the coast past **`▲2 (398, 566)`** into **The Marsh `(398, 474)`**. **Stream 2:** flows from `★2 (338, 594)` north to **Clocktower Latch 2**. |
+| **3. The Cliffs** (`'the-cliffs'`) | `x = 0..176, y = 0..234` *(+ E spur `176..220, 156..234`)* | **`3. Wind Bomb`** | **`▲3` The Watchpost** `(84, 96)` *(on Ring Road)* | **`★3` The Weathervane Bird Dam** `(154, 62)` *(off-road)* | **Ring Road Arc:** climbs gently north `(96, 246 → 72, 148)` past **`▲3 (84, 96)`** and winds SE `(136, 118 → 206, 162)` onto **Clocktower Gate Plaza `(242, 168)`**. **Stream 3:** flows from `★3 (154, 62)` to **Latch 3**. |
+| **4. The Quarry** (`'the-quarry'`) | `x = 0..176, y = 234..450` *(+ E spur `176..220, 234..364`)* | **`4. Magnet Bomb`** | **`▲4` The Crane** `(82, 296)` *(on Ring Road)* | **`★4` The Quarry Excavator Dam** `(142, 332)` *(off-road)* | **Ring Road Arc:** runs north along the outer rim `(102, 428 → 106, 384 → 92, 338)` past **`▲4 (82, 296)`** into **The Cliffs `(96, 246)`**, skirting the sunken Quarry Pit to the east. **Stream 4:** flows from `★4 (142, 332)` to **Latch 4**. |
+| **5. The Marsh** (`'the-marsh'`) | `x = 308..484, y = 234..450` *(+ W spur `264..308, 234..364`)* | **`5. Ice Bomb`** | **`▲5` The Sluicehouse** `(402, 296)` *(on Ring Road)* | **`★5` The Frost Automaton Dam** `(346, 332)` *(off-road)* | **Ring Road Arc:** winds north across low causeways `(398, 474 → 382, 428 → 378, 384 → 392, 338)` past **`▲5 (402, 296)`** into **The Mountain `(388, 252)`**; **Cave Nook `T45`** sits off-road underground at `underworld:(304, 384)`. **Stream 5:** flows from `★5 (346, 332)` to **Latch 5**. |
+| **6. The Mountain** (`'the-mountain'`) | `x = 308..484, y = 0..234` *(+ W spur `264..308, 156..234`)* | **`6. Rock Bomb`** | **`▲6` The Chimney** `(400, 96)` *(on Ring Road)* | **`★6` The Boiler Serpent Dam** `(332, 62)` *(off-road)* | **Ring Road Arc:** winds from **Clocktower Gate Plaza `(242, 168 → 316, 142 → 354, 118)`** past **`▲6 (400, 96)`** and curves south `(422, 124 → 412, 168 → 394, 212)` into **The Marsh**. **Stream 6:** flows from `★6 (332, 62)` to **Latch 6**. |
+| **Apex: The Clocktower Basin** (`'the-clocktower'`) | `x = 176..308, y = 0..156` *(North Causeway `220..264, 156..364`)* | **All `7` Bombs + All `6` Streams** | *(Roadside Plaza `(242, 168)`)* | **6-Latch Hydraulic Gate `(242, 148)` → The Clocktower `(242, 64)`** | The Ring Road sweeps right across the plaza in front of **The Clocktower Gate `(242, 168)`**, so Sneak can walk up and inspect all `6` Hydraulic Waterwheel Latches at any time! |
+
+---
+
+### 3.3 Exact Coordinates `(x, y)` of All `60` Nooks (`59` Surface + `1` Cave Nook)
+
+#### A. The `6` Bomb Nooks on The Central Island (`R1–R6` — All on `surface`)
+
+Arranged in a clockwise `~40`-tile loop around the **Mouse House `(242, 428)`**
+on **The Central Island (`x = 176..308, y = 364..494`)**:
+
+| ID | Bomb Nook | Layer & Tile `(x, y)` | Screen `(sx, sy)` | Bomb Awarded | How Reached on The Central Island |
+|:-:|---|:-:|:-:|---|---|
+| **R1** | **The Fire Nook** | `surface:(242, 476)` | `(11, 18)` | **1. Fire Bomb** | Blast the cracked `%` south garden terrace wall with starter **Bomb** from the Cellar exit. |
+| **R2** | **The Decoy Nook** | `surface:(286, 460)` | `(13, 17)` | **2. Decoy Bomb** | Burn the southeast `B` briar hedge with **Fire Bomb**. |
+| **R3** | **The Wind Nook** | `surface:(196, 460)` | `(8, 17)` | **3. Wind Bomb** | Lure the sleeping **Garden Gatekeeper Beetle** off the southwest greenhouse latch with **Decoy Bomb**. |
+| **R4** | **The Magnet Nook** | `surface:(196, 408)` | `(8, 15)` | **4. Magnet Bomb** | **Wind** blast-jump across the `2`-tile west trellis gap. |
+| **R5** | **The Ice Nook** | `surface:(286, 408)` | `(13, 15)` | **5. Ice Bomb** | Pull the iron cistern draw-beam across the northeast garden pool with **Magnet Bomb**. |
+| **R6** | **The Rock Nook** | `surface:(198, 388)` | `(9, 14)` | **6. Rock Bomb** | Freeze the north garden waterfall veil (`\|`) with **Ice Bomb** to enter the overlook vault (unlocking **Central Overlook `(242, 396)`** & all `5` feeder bridges onto **The Estate Ring Road**!). |
+
+#### B. The `54` Trial Nooks Across the `6` Outer Biomes (`T01–T54` = `9` per Biome; `53` Surface + `1` Cave)
+
+Within each biome, all `9` Trial Nooks sit **off-road** (`~90–140` tiles apart
+across three bands: inner approaches, mid-biome stream/terrace spurs off the
+**Ring Road**, and outer rim / **Headwater Dam**), with **`T45` in Biome 5
+serving as the game's single Underworld Cave Nook**:
+
+| Biome | Nook ID & Trial Name | Layer & Tile `(x, y)` | Screen `(sx, sy)` | Placement & Off-Road Approach Notes |
+|---|---|---|---|---|
+| **1. The Brambles** *(`Fire` Dominant — SW)* | **T01** *"Twin Fuse Race"* | `surface:(166, 540)` | `(7, 20)` | Off the SW Feeder Lane south of the Central Island SW Drawbridge `(186, 498)` |
+| | **T02** *"The Firebreak"* | `surface:(122, 542)` | `(5, 20)` | Briar clearing northeast of roadside **`▲1` The Old Oak `(90, 562)`** |
+| | **T03** *"Drop the Weight"* | `surface:(36, 526)` | `(1, 20)` | Western hollow-log ravine west of the Ring Road |
+| | **T04** *"Melt in Order"* | `surface:(42, 596)` | `(1, 22)` | Mossy rain-hollow southwest of **`▲1` The Old Oak `(90, 562)`** |
+| | **T05** *"No Match, Borrow the Ray"* | `surface:(212, 562)` | `(9, 21)` | Sunbeam mirror glade east of the SW Feeder Lane |
+| | **T06** *"Smoke the Perch"* | `surface:(38, 668)` | `(1, 25)` | Southwest fern bluff outside the Ring Road loop |
+| | **T07** *"The Burning Bridge"* | `surface:(118, 672)` | `(5, 25)` | South of the Ring Road & **`★1` The Briar Owl Dam `(154, 594)`** |
+| | **T08** *"Ember Downwind"* | `surface:(214, 668)` | `(9, 25)` | Southeast meadow trail south of the Ring Road |
+| | **T09** *"The Canopy Maze"* *(Hidden Nook)* | `surface:(154, 706)` | `(7, 27)` | Deep southern `4 × 4` **Canopy Hedge Maze** (Play zoom locked tight) |
+| **2. The Shore** *(`Decoy` Dominant — SE)* | **T10** *"Beetle Relay"* | `surface:(318, 544)` | `(14, 20)` | Off the SE Feeder Lane south of the Central Island SE Drawbridge `(298, 498)` |
+| | **T11** *"Mirror Steps"* | `surface:(368, 558)` | `(16, 21)` | Clover terrace west of roadside **`▲2` The Lighthouse `(398, 566)`** |
+| | **T12** *"Bait the Drop"* | `surface:(450, 526)` | `(20, 20)` | Northeast shingle bluff east of the Ring Road |
+| | **T13** *"Mousehole Messenger"* | `surface:(274, 562)` | `(12, 21)` | Walled tide-yard northwest of **`★2` The Pack-Otter Sea-Lock `(338, 594)`** |
+| | **T14** *"Chirp and Chute"* | `surface:(448, 596)` | `(20, 22)` | Seaward headland southeast of **`▲2` The Lighthouse `(398, 566)`** |
+| | **T15** *"Lock Out the Keeper"* | `surface:(274, 668)` | `(12, 25)` | Southern meadow-brook cove outside the Ring Road |
+| | **T16** *"Tidal Bell Relay"* | `surface:(358, 672)` | `(16, 25)` | Driftwood Bank south of the Ring Road & Sea-Lock |
+| | **T17** *"The Dazed Ferry"* | `surface:(446, 664)` | `(20, 25)` | Outer basalt sea stacks |
+| | **T18** *"The Sunken Hold"* *(Hidden Nook)* | `surface:(402, 706)` | `(18, 27)` | Inside the stranded **Toy Boat Wreck** at the southern tip |
+| **3. The Cliffs** *(`Wind` Dominant — NW)* | **T19** *"Whirlwind Artillery"* | `surface:(168, 204)` | `(7, 7)` | Northwest spur off the **North Causeway** south of the Ring Road |
+| | **T20** *"Buried Circuit"* | `surface:(124, 198)` | `(5, 7)` | Sand-swept step east of the Ring Road `(88, 198)` |
+| | **T21** *"Updraft Delivery"* | `surface:(34, 178)` | `(1, 6)` | Western sea-cliff overlook west of the Ring Road |
+| | **T22** *"Hop the Flip"* | `surface:(114, 152)` | `(5, 5)` | Directly beside the upward **Blowhole exit `(112, 148)`** |
+| | **T23** *"Gale Vane Chain"* | `surface:(174, 96)` | `(7, 3)` | East cliff viaduct between the Ring Road & Stream 3 |
+| | **T24** *"Cross-Gust Catapult"* | `surface:(36, 112)` | `(1, 4)` | Outer sea crag west of the Ring Road |
+| | **T25** *"Sailed on the Squall"* | `surface:(104, 48)` | `(4, 1)` | High cistern ledge north of roadside **`▲3` The Watchpost `(84, 96)`** |
+| | **T26** *"Eye of the Parapet"* | `surface:(36, 46)` | `(1, 1)` | Northwesternmost sea crag northwest of **`▲3` The Watchpost `(84, 96)`** |
+| | **T27** *"Gull Ledge"* *(Hidden Nook)* | `surface:(156, 30)` | `(7, 1)` | High northern wind-ledge north of **`★3` The Weathervane Bird Dam `(154, 62)`** |
+| **4. The Quarry** *(`Magnet` Dominant — W)* | **T28** *"Bent Trajectory"* | `surface:(146, 404)` | `(6, 15)` | North of the West Feeder Lane `(172, 428 → 102, 428)` |
+| | **T29** *"Rail Tug"* | `surface:(64, 426)` | `(2, 16)` | Lower cobble terrace west of the Ring Road `(102, 428)` |
+| | **T30** *"Magnetic Ferry"* | `surface:(36, 374)` | `(1, 14)` | Western red-brick gorge west of the Ring Road |
+| | **T31** *"Sphere Pinball"* | `surface:(134, 372)` | `(6, 14)` | Sunken Quarry Pit east of the Ring Road, near the Drift mouth `(118, 356)` |
+| | **T32** *"Attractor Lure"* | `surface:(186, 346)` | `(8, 13)` | East aqueduct trestle below **`★4` The Quarry Excavator Dam `(142, 332)`** |
+| | **T33** *"Roundhouse Pull"* | `surface:(36, 314)` | `(1, 12)` | Outer terrace southwest of roadside **`▲4` The Crane `(82, 296)`** |
+| | **T34** *"Polarity Reversal"* | `surface:(144, 292)` | `(6, 11)` | Upper crane gantry east of **`▲4` `(82, 296)`** and north of `★4` |
+| | **T35** *"The Iron Bridge"* | `surface:(34, 272)` | `(1, 10)` | Northwest mesa rim west of the Ring Road |
+| | **T36** *"Thunder Ridge"* *(Hidden Nook)* | `surface:(168, 256)` | `(7, 9)` | Storm-charged iron outcrop overlooking the North Causeway |
+| **5. The Marsh** *(`Ice` Dominant — E)* | **T37** *"Frozen Mid-Drift"* | `surface:(346, 446)` | `(15, 17)` | Just south of the East Feeder Lane `(312, 428 → 382, 428)` |
+| | **T38** *"Curling Cube"* | `surface:(434, 426)` | `(19, 16)` | Wide shallow `;` lily flat east of the Ring Road `(382, 428)` |
+| | **T39** *"Melt and Sink"* | `surface:(346, 380)` | `(15, 14)` | Surface bank beside the **Upper Marsh Waterfall `(336, 368)`**, west of the Ring Road |
+| | **T40** *"Coat of Rime"* | `surface:(448, 376)` | `(20, 14)` | Eastern reed-grate channel outside the Ring Road |
+| | **T41** *"Too Wide to Roll"* | `surface:(296, 304)` | `(13, 11)` | Weir terrace northwest of **`★5` The Frost Automaton Dam `(346, 332)`** |
+| | **T42** *"Drift-Log Bridge"* | `surface:(448, 322)` | `(20, 12)` | Southeast of roadside **`▲5` The Sluicehouse `(402, 296)`** |
+| | **T43** *"The Floating Switch"* | `surface:(322, 266)` | `(14, 10)` | North weir basin west of the Ring Road |
+| | **T44** *"Sink Stone, Float Pine"* | `surface:(454, 268)` | `(20, 10)` | Northeast cascade headwaters east of the Ring Road |
+| | **`T45` *"Behind the Curtain"* (THE 1 CAVE NOOK!)** | **`underworld:(304, 384)`** | **`(13, 14)`** | **The game's ONLY subterranean Nook!** First glimpsed across the underground chasm from **0. The Grand Cistern `(278, 384)`**; reached by freezing/diverting the surface **Upper Marsh Waterfall at `surface:(336, 368)`** to drain the **Sub-Marsh Siphon** and walk west to `underworld:(304, 384)`! |
+| **6. The Mountain** *(`Rock` Dominant — NE)* | **T46** *"Glaze Bank Shot"* | `surface:(316, 206)` | `(14, 7)` | West cinder terrace south of the Ring Road |
+| | **T47** *"Quench the Ripple"* | `surface:(448, 204)` | `(20, 7)` | Outer cinder terrace east of the Ring Road |
+| | **T48** *"The Curling Backstop"* | `surface:(310, 172)` | `(14, 6)` | Slag-channel bank south of the Ring Road `(316, 142)` |
+| | **T49** *"Calm in the Gale"* | `surface:(452, 156)` | `(20, 6)` | Eastern steam-vent field east of the Ring Road |
+| | **T50** *"Rock the Beam"* | `surface:(284, 194)` | `(12, 7)` | West Mountain spur overlooking the **North Causeway** |
+| | **T51** *"Shut the Shaft"* | `surface:(454, 108)` | `(20, 4)` | Caldera rim east of roadside **`▲6` The Chimney `(400, 96)`** |
+| | **T52** *"Geyser Cap"* | `surface:(318, 36)` | `(14, 1)` | High caldera ridge northwest of **`★6` The Boiler Serpent Dam `(332, 62)`** |
+| | **T53** *"Kiln Vent Field"* *(Hidden Nook)* | `surface:(454, 44)` | `(20, 1)` | Northeasternmost superheated kiln apron |
+| | **T54** *"The Sevenfold Chain"* | `surface:(376, 48)` | `(17, 1)` | Final upper overlook north of **`▲6` The Chimney `(400, 96)`** |
 
 ---
 
 ## 4. Biome-by-Biome Breakdown: Lookouts, Toybox Vignettes & Trial Nooks
 
 ### 4.0 The Central Island (`The Garden`, `'the-garden'`) — The *Great Plateau* Hub
-The moat-ringed central island plateau (`~x = 200..284, y = 330..430`, ringed by
+The moat-ringed central island plateau (`x = 176..308, y = 364..494`, ringed by
 one-way garden-wall cliff edges and a deep moat canal):
 - **Mouse House & The `4`-Room Cellar (`11 × 13`, `4` rooms):** Start of the
   game; awards **The Bomb Satchel (`Bomb`)** (and houses the `60`-Button
@@ -297,16 +422,19 @@ one-way garden-wall cliff edges and a deep moat canal):
   Arranged in a self-contained clockwork garden loop around the Central Island,
   each new Bomb opens the garden micro-obstacle to the next Bomb Nook (`R1 Fire
   → R2 Decoy → R3 Wind → R4 Magnet → R5 Ice → R6 Rock`).
-- **Central Garden Overlook & Six Biome Bridges:** Once all `6` Bomb Nooks are
-  solved, Sneak climbs the **Central Garden Overlook** (`0.25×` Wide / `Map`
-  reveal), opens the **Central Rain-Barrel Sluice**, and drops the bridges into
-  the **`6` Outer Biomes** with all `7` Bombs in hand!
+- **Central Garden Overlook & Five Feeder Bridges onto The Estate Ring Road:**
+  Once all `6` Bomb Nooks are solved, Sneak climbs the **Central Garden
+  Overlook** (`0.25×` Wide / `Map` reveal), opens the **Central Rain-Barrel
+  Sluice**, and drops the `5` feeder bridges onto the **Unblocked Estate Ring
+  Road**, opening free roadside access to all **`6` Outer Biomes** and their
+  roadside **Lookouts (`▲1–▲6`)** with all `7` Bombs in hand!
 
 ### 4.1 Biome 1: The Brambles (`'the-brambles'` — Dominant Bomb: `1. Fire Bomb`)
 Dense southwestern `4 × 4` canopy hedge-woods, dry leaf-litter trails (`,`),
 hollow logs, and sunbeam mirror clearings:
-- **Lookout `▲1` — The Old Oak:** Hollow trunk climb (`m` mousehole + `,` dry-
-  grass fuse gate) emerging above the canopy to ink **The Brambles**.
+- **Roadside Lookout `▲1` — The Old Oak `(90, 562)`:** Sits directly on **The
+  Estate Ring Road**; hollow-trunk climb emerging above the canopy to ink **The
+  Brambles** and unlock its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★1` The Briar Owl Dam):**
   Route the canopy **Sunbeam Mirror Relay** through three clearings, using
   downwind `,` leaf fires to raise **`5 s` smoke clouds** that blind **Perched
@@ -320,8 +448,9 @@ hollow logs, and sunbeam mirror clearings:
 ### 4.2 Biome 2: The Shore (`'the-shore'` — Dominant Bomb: `2. Decoy Bomb`)
 Southeastern clover meadows descending into pond-shore gravel beaches, walled
 tide-yards, stone pilings, and otter burrows:
-- **Lookout `▲2` — The Lighthouse:** Pond-shore lantern tower climbed via
-  bell-lured Gatekeeper switches and piling hops; inks **The Shore**.
+- **Roadside Lookout `▲2` — The Lighthouse `(398, 566)`:** Sits directly on
+  **The Estate Ring Road** overlooking the eastern coast; lantern-tower climb
+  that inks **The Shore** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★2` The Pack-Otter Sea-Lock):**
   A creature-dense toybox playground where **Decoy Bomb** lures, `5 s` daze-
   puffs, **Hanging Brass Bells**, and tidy Gatekeeper compulsions shine: lure
@@ -338,9 +467,9 @@ tide-yards, stone pilings, and otter burrows:
 ### 4.3 Biome 3: The Cliffs (`'the-cliffs'` — Dominant Bomb: `3. Wind Bomb`)
 Northwestern stone retaining walls, high windswept eaves, sand-buried circuits,
 and chasm gorges:
-- **Lookout `▲3` — The Watchpost:** Windswept corner turret climbed via **Wind**
-  blast-jumps, `5 s` whirlwind bomb catapults, and upward **Blowholes**; inks
-  **The Cliffs**.
+- **Roadside Lookout `▲3` — The Watchpost `(84, 96)`:** Sits directly on **The
+  Estate Ring Road** along the northwest ridge; turret climb that inks **The
+  Cliffs** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★3` The Weathervane Bird Dam):**
   Use **Wind** blast-jumps to scale cliff rings, blow sand piles off buried
   `, ` fuse circuits and magnetic rails, sail **Floating Rafts** across cross-
@@ -355,8 +484,9 @@ and chasm gorges:
 ### 4.4 Biome 4: The Quarry (`'the-quarry'` — Dominant Bomb: `4. Magnet Bomb`)
 Western terraced red-brick cobble pits, grooved magnetic floor rails (`M`),
 `3 × 3` mine-cart roundhouses (`'t'`), and iron crane gullies:
-- **Lookout `▲4` — The Crane:** Terraced stone-yard derrick climbed via magnetic
-  counterweights and crane rails; inks **The Quarry**.
+- **Roadside Lookout `▲4` — The Crane `(82, 296)`:** Sits directly on **The
+  Estate Ring Road** along the upper quarry rim; derrick climb that inks **The
+  Quarry** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★4` The Quarry Excavator Dam):**
   Bait the **Clockwork Quarry Ram** into smashing a `%` timber crib to drop a
   trestle-leveling boulder, rotate the `3 × 3` **Central Mine-Cart Roundhouse**
@@ -373,8 +503,9 @@ Western terraced red-brick cobble pits, grooved magnetic floor rails (`M`),
 ### 4.5 Biome 5: The Marsh (`'the-marsh'` — Dominant Bomb: `5. Ice Bomb`)
 Eastern cascading waterfall weirs (`|`), wide shallow `;` lily flats, fast reed
 currents (`1–4`) with respawning **Drift-Rafts**, and a sunken stone Icehouse:
-- **Lookout `▲5` — The Sluicehouse:** Sluice-gate spire climbed via floating `W`
-  crate bridges and frozen waterfall ledges; inks **The Marsh**.
+- **Roadside Lookout `▲5` — The Sluicehouse `(402, 296)`:** Sits directly on
+  **The Estate Ring Road** where the causeway spans the marsh; sluice-spire
+  climb that inks **The Marsh** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★5` The Frost Automaton Dam):**
   The ultimate playground for **Ice Bomb**: freeze shallow `;` marsh flats into
   **slick curling frost** (sliding frost-armored `W` crates, frozen Beetle
@@ -385,17 +516,18 @@ currents (`1–4`) with respawning **Drift-Rafts**, and a sunken stone Icehouse:
   highway!), and shatter **`★5` The Frost Automaton Dam** (`+1` Button) at the
   sunken **Icehouse Yard** to release **Stream 5 (The Marsh Cascade)** into
   **Clocktower Latch 5**.
-- **Trial Nooks (`9` = `T37–T45`):** `7–8` indoor `Ice`-dominant Nooks
-  (frozen mid-drift currents, curling cubes, melt-and-sink vs. melt-and-float,
-  frosted crate grate-skimming, and `Self-Cryo` spike/laser slides) + `1–2`
-  Hidden Nooks (including **Behind Ice Falls**).
+- **Trial Nooks (`9` = `T37–T45`, including the Game's Only Cave Nook `T45`):**
+  `7–8` indoor `Ice`-dominant Nooks (frozen mid-drift currents, curling cubes,
+  melt-and-sink vs. melt-and-float, frosted crate grate-skimming, and
+  `Self-Cryo` spike/laser slides) + **`T45` (*"Behind the Curtain"*)** in the
+  `1:1` Underworld at `underworld:(304, 384)`.
 
 ### 4.6 Biome 6: The Mountain (`'the-mountain'` — Dominant Bomb: `6. Rock Bomb`)
 Northeastern brick-kiln cinder slopes, molten slag flumes, linked high-pressure
 steam geysers, and unified fire-laser galleries:
-- **Lookout `▲6` — The Chimney:** Tall brick flue climbed by capping lower steam
-  vents with **Rock** blocks to boost its sister geyser into a towering **`lift`
-  updraft**; inks **The Mountain**.
+- **Roadside Lookout `▲6` — The Chimney `(400, 96)`:** Sits directly on **The
+  Estate Ring Road** along the caldera approach; brick-flue climb that inks
+  **The Mountain** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★6` The Boiler Serpent Dam):**
   Showcases every portable-architecture role of **Rock Bomb** paired with heat,
   steam, and slag: cap linked **Steam Geysers** with **Rock** blocks (and a

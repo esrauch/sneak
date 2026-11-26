@@ -73,34 +73,36 @@ interior, `2–3` stages, zero scrolling, zero stealth guard patrols)** with no
 Small Keys, a **Trial Name that hints at its Rube Goldberg chain**, and an
 exterior **Spool** fast-travel point unlocked on solve.
 
-### A. The 6 Bomb Nooks (`R1–R6` — All Located on The Central Island!)
+### A. The 6 Bomb Nooks (`R1–R6` — All Located on The Central Island Surface!)
 
 Following *Breath of the Wild*'s **Great Plateau** structure, all **`6` Bomb
-Nooks (`R1–R6`)** sit on **The Central Island (`The Garden`)**. Each Bomb Nook
-teaches one new bomb in a tight `2–3`-stage single-screen (`1 × 1`, `22 × 26`)
-chamber, and that new bomb immediately opens the outdoor garden micro-obstacle
-leading to the next Bomb Nook on the island. Completing all `6` unlocks your
-entire **7-Bomb Kit**, activates the **Central Overlook**, and lowers the four
-bridges into the wide Estate:
+Nooks (`R1–R6`)** sit in a clockwise `~40`-tile loop on **The Central Island
+(`The Garden`, `x = 176..308, y = 364..494`)**. Each Bomb Nook teaches one new
+bomb in a tight `2–3`-stage single-screen (`1 × 1`, `22 × 26`) chamber, and that
+new bomb immediately opens the outdoor garden micro-obstacle leading to the next
+Bomb Nook on the island. Completing all `6` unlocks your entire **7-Bomb Kit**,
+activates the **Central Overlook `(242, 396)`**, and lowers all `5` bridges into
+the `6` Outer Biomes:
 
-| ID | Bomb Nook *(All on The Central Island)* | Reached On Central Island Via | Bomb Unlocked | Size | Trial Name & `2–3`-Stage Single-Screen Solve |
-|:-:|---|---|---|:-:|---|
-| **R1** | **The Fire Nook** | Starter **Bomb** blasts `%` garden brick wall | **Fire Bomb** | `1 × 1` | *"The Travelling Spark"* — Stage 1: throw Fire over a fence to light a `,` grass fuse line around a corner to a brazier. Stage 2: burn a hanging cage's rope so an iron weight drops onto a floor switch while a tandem fuse lights a timed brazier. |
-| **R2** | **The Decoy Nook** | **Fire Bomb** burns `B` briar thicket | **Decoy Bomb** | `1 × 1` | *"Follow the Chirp"* — Stage 1: throw a Decoy Bomb over a balustrade to lure a Brass Beetle onto a floor button, holding it with the `5 s` daze puff. Stage 2: relay two Decoy Bombs to guide a Mimic Statue onto a permanent latch plate. |
-| **R3** | **The Wind Nook** | **Decoy Bomb** lures sleeping Gatekeeper Beetle off greenhouse latch | **Wind Bomb** | `1 × 1` | *"Eye of the Gale"* — Stage 1: blast-jump up a `1`-tier ledge and blow a sand pile off a button. Stage 2: pop a Wind Bomb on a chasm lip to leave a **`5 s` whirlwind vortex**, then throw a plain Bomb into the vortex to catapult it `4` tiles across the pit into crystal `C`. |
-| **R4** | **The Magnet Nook** | **Wind Bomb** blast-jumps west trellis terrace | **Magnet Bomb** | `1 × 1` | *"Pull of the Rail"* — Stage 1: roll a Bomb down a stone chute and place a Magnet Bomb behind a fence to curve the rolling bomb sideways into a `%` wall. Stage 2: glide a Magnet Bomb along a floor rail so its moving field drags an iron block onto a socket. |
-| **R5** | **The Ice Nook** | **Magnet Bomb** pulls iron cistern draw-beam | **Ice Bomb** | `1 × 1` | *"Stop the Stream"* — Stage 1: float a Bomb down a current and throw an Ice Bomb to freeze the current mid-drift beside a shore crystal. Stage 2: freeze shallow frost, encase a Brass Beetle into an ice cube, and slide it onto a switch. |
-| **R6** | **The Rock Nook** | **Ice Bomb** freezes north waterfall veil (`\|`) | **Rock Bomb** | `1 × 1` | *"The Portable Wall"* — Stage 1: drop a Rock block as a curling backstop on frost so a shoved block stops dead on a center button. Stage 2: place a Rock windbreak inside a howling gust lane so a Fire Bomb lights a brazier in its calm lee. |
+| ID | Bomb Nook *(Central Island Surface)* | Exact Tile `(x, y)` | Reached On Central Island Via | Bomb Unlocked | Trial Name & `2–3`-Stage Single-Screen Solve |
+|:-:|---|:-:|---|---|---|
+| **R1** | **The Fire Nook** | `surface:(242, 474)` | Starter **Bomb** blasts `%` south garden brick wall | **Fire Bomb** | *"The Travelling Spark"* — Stage 1: throw Fire over a fence to light a `,` grass fuse line around a corner to a brazier. Stage 2: burn a hanging cage's rope so an iron weight drops onto a floor switch while a tandem fuse lights a timed brazier. |
+| **R2** | **The Decoy Nook** | `surface:(284, 456)` | **Fire Bomb** burns southeast `B` briar thicket | **Decoy Bomb** | *"Follow the Chirp"* — Stage 1: throw a Decoy Bomb over a balustrade to lure a Brass Beetle onto a floor button, holding it with the `5 s` daze puff. Stage 2: relay two Decoy Bombs to guide a Mimic Statue onto a permanent latch plate. |
+| **R3** | **The Wind Nook** | `surface:(196, 456)` | **Decoy Bomb** lures sleeping Gatekeeper Beetle off southwest greenhouse latch | **Wind Bomb** | *"Eye of the Gale"* — Stage 1: blast-jump up a `1`-tier ledge and blow a sand pile off a button. Stage 2: pop a Wind Bomb on a chasm lip to leave a **`5 s` whirlwind vortex**, then throw a plain Bomb into the vortex to catapult it `4` tiles across the pit into crystal `C`. |
+| **R4** | **The Magnet Nook** | `surface:(196, 404)` | **Wind Bomb** blast-jumps west trellis terrace | **Magnet Bomb** | *"Pull of the Rail"* — Stage 1: roll a Bomb down a stone chute and place a Magnet Bomb behind a fence to curve the rolling bomb sideways into a `%` wall. Stage 2: glide a Magnet Bomb along a floor rail so its moving field drags an iron block onto a socket. |
+| **R5** | **The Ice Nook** | `surface:(284, 398)` | **Magnet Bomb** pulls northeast iron cistern draw-beam | **Ice Bomb** | *"Stop the Stream"* — Stage 1: float a Bomb down a current and throw an Ice Bomb to freeze the current mid-drift beside a shore crystal. Stage 2: freeze shallow frost, encase a Brass Beetle into an ice cube, and slide it onto a switch. |
+| **R6** | **The Rock Nook** | `surface:(242, 380)` | **Ice Bomb** freezes north waterfall veil (`\|`) | **Rock Bomb** | *"The Portable Wall"* — Stage 1: drop a Rock block as a curling backstop on frost so a shoved block stops dead on a center button. Stage 2: place a Rock windbreak inside a howling gust lane so a Fire Bomb lights a brazier in its calm lee. |
 
-### B. The 54 Trial Nooks (`9` per Outer Biome = `1` Grandma's Button + Spool Each)
+### B. The 54 Trial Nooks (`9` per Outer Biome; `53` Surface + `1` Cave Nook = `T45`)
 
 Every Trial Nook (`T01–T54`) occupies **strictly `1` fixed `22 × 26` screen**
 (`1 × 1`, zero scrolling), distributed evenly at **`9` Trial Nooks per Outer
-Biome** (`7–8` indoor `2–3`-stage Rube Goldberg puzzle boxes + `1–2` **Hidden
-Nooks** whose outdoor `22 × 26` toybox/frame approach *is* the trial). Because
-Sneak earns all `7` Bombs on **The Central Island** before entering the `6`
-Outer Biomes, each biome's `9` Trial Nooks spotlight that biome's **Dominant
-Special Bomb** while freely mixing the rest of the 7-Bomb kit:
+Biome** (exact `(x, y)` coordinates in [`OVERWORLD.md` §3.3](OVERWORLD.md)).
+**`53` of the `54` Trial Nooks sit on the Surface (`zone: 'estate'`), and
+exactly `1` Nook in the entire game sits in the `1:1` Underworld caves: `T45`
+(*"Behind the Curtain"*, at `underworld:(304, 384)`)**—glimpsed early across the
+east chasm of **0. The Grand Cistern `(278, 384)`** and reached by freezing/
+diverting the surface **Upper Marsh Waterfall at `surface:(336, 368)`**:
 
 | Biome & Slot Range (`9` / Biome) | Dominant Bomb | Representative Single-Screen `22 × 26` Trial Nooks (`2–3` Causal Stages Each) |
 |---|:-:|---|
