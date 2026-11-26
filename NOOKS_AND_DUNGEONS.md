@@ -117,13 +117,13 @@ diverting the surface **Upper Marsh Waterfall at `surface:(336, 368)`**:
 
 ## Part II: The 6 Outdoor Headwater Automaton Dams (`★1–★6`) & The Clocktower Finale
 
-Because the seamless `484 × 728` Estate overworld *is* the macro-dungeon
-(`OVERWORLD.md` §2.4), regional progression lives outdoors across the **`6`
-Outer Biomes**, culminating in **`6` Outdoor `22 × 26` Headwater Automaton Dam**
-set-pieces (`★1–★6`), followed by the **`4`-Floor Single-Screen `22 × 26`
-Clocktower** finale:
+Because the continuous-scrolling `484 × 728` Estate overworld *is* the
+macro-dungeon (`OVERWORLD.md` §2.4), regional progression lives outdoors across
+the **`6` Outer Biomes**, culminating in **`6` Outdoor Headwater Automaton Dam**
+courtyards (`★1–★6`, ~`22 × 26` viewport scale on the continuous map), followed
+by the **`4`-Floor Single-Screen `22 × 26` Clocktower** finale:
 
-### A. The 6 Outdoor Headwater Automaton Dams (`22 × 26` Soft-Locked Frames)
+### A. The 6 Outdoor Headwater Automaton Dams (`★1–★6` Courtyards)
 
 Each Automaton Dam (`★1–★6`) sits at the headwaters or sea-lock of one of the
 **`6` Outer Biomes**. Solving its `3`-phase Rube Goldberg puzzle duel smashes

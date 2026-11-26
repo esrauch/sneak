@@ -68,10 +68,13 @@ Gate**.
      interior) pure puzzle box with zero camera scrolling and zero stealth guard
      patrols**. Camera scrolling lives strictly on the seamless **Surface** and
      **Underworld** exploration layers.
-5. **Outdoor `22 × 26` Soft-Locked Puzzle Frames & the 1-Active-Rock Rule:**
-   - Walking into an `OutdoorPuzzleFrameSpec` (`22 × 26` rect) eases the camera
-     (`~0.25 s`) to frame that `22 × 26` box at `1×` Play zoom; walking out
-     restores free zoom and **resets frame-local props** cleanly.
+5. **Pure Continuous Scrolling Outdoors & the 1-Active-Rock Rule:**
+   - **Zero flip-screens or invisible reset boxes outdoors:** the `484 × 728`
+     Surface Estate and `1:1` Underworld scroll smoothly and continuously at all
+     times (`22 × 26` is strictly the `1×` viewport size, never a room boundary).
+     Outdoor props stay right where you put them while exploring, while burned
+     `,` grass and smashed `W` crates regrow/respawn naturally when far
+     off-camera (or via a local **Reset Post** / Nook transition).
    - Because `Rock Bomb` maintains at most **`1` active Rock block** at once,
      permanent open-world shortcuts never rely on leaving a Rock block behind.
      Instead, outdoor puzzles permanently break `%` walls, burn `B` brambles,
@@ -407,6 +410,58 @@ serving as the game's single Underworld Cave Nook**:
 | | **T52** *"Geyser Cap"* | `surface:(318, 36)` | `(14, 1)` | High caldera ridge northwest of **`★6` The Boiler Serpent Dam `(332, 62)`** |
 | | **T53** *"Kiln Vent Field"* *(Hidden Nook)* | `surface:(454, 44)` | `(20, 1)` | Northeasternmost superheated kiln apron |
 | | **T54** *"The Sevenfold Chain"* | `surface:(376, 48)` | `(17, 1)` | Final upper overlook north of **`▲6` The Chimney `(400, 96)`** |
+
+---
+
+### 3.4 Continuous Biome Composition, Large-Scale Contraptions & *Link's Awakening* Escher Cliff Ribbons
+
+*(See [`BIOME_AUTHORING.md`](BIOME_AUTHORING.md) for the complete Three-Scale
+Authoring Hierarchy, 7 cross-territory transmission media, simulation & UX
+rules, and verification pipeline.)*
+
+Each Outer Biome spans `~75–90` viewport-equivalents (`22 × 26` tiles = `1×`
+Play view) on the **continuous-scrolling `484 × 728` canvas** (rendered via
+`32 × 32` chunks with **zero flip-screens or room walls**):
+
+1. ***Link's Awakening* Escher Cliff Ribbons (Zero Closed-Contour Requirement):**
+   - Because tiles store **no `0 / 1 / 2` height integer** and projectiles/rays
+     track `Δ` **only along their local line of flight** (`TECHNICAL.md` §3.1),
+     **cliffs do NOT have to form closed contour loops across a biome**.
+   - **Open Escher Ribbons (`ledgeCapW / E / N / S`):** A `1–3`-row cliff face
+     (`ledgeFace` stack) can rise and terminate locally via rounded lip end-caps
+     on flat ground—letting Sneak walk around the capped end onto the top of a
+     `3`-row cliff with zero stairs, then hop straight down the stacked face
+     (including directly into a `1:1` Underworld well or sinkhole, just like Mabe
+     Village's well!) or throw bombs from the lip.
+   - **Anchored Barrier Cliffs (Route Gates):** Ends tuck/T-junction into
+     impassable water (`~`), outer sea walls, `4 × 4` canopy trees, canyon rock,
+     or closed loops **only** when a puzzle or territory intentionally blocks
+     walking around on foot.
+2. **Authoring in Continuous `(x, y)` Patches + Large-Scale Contraptions (`40–100+` Tiles):**
+   - Rather than slicing the overworld into rigid `22 × 26` flip-screen cells,
+     `22 × 26` is simply a **viewport-scale ruler** (`1×` Play = `22 × 26`,
+     `0.5×` Survey = `44 × 52`, `0.25×` Wide = `88 × 104`). Biomes are authored
+     as **composable `(x, y)` terrain & contraption patches** stamped onto the
+     shared `484 × 728` canvas.
+   - Each biome features **`2–3` large multi-viewport contraptions (`40–100+`
+     tiles across)** built from our `7` cross-territory transmission media
+     (**Hydrology & Drift-Rafts**, **Unified Laser + Mirror/Periscope Relays**,
+     **`'t'` Mine-Cart Viaducts & `3 × 3` Roundhouses**, **Warden Territory &
+     Pack-Otter Relays**, **Canyon Gust Lanes & `1:1` Blowholes**, **Linked
+     Boiler-Pipe Steam Geysers & Glazed Chutes**, and **`1:1` Surface ↔
+     Underworld Skylight/Siphon Coupling**).
+3. **Readability, Continuous Persistence & Latched Transit Payloads:**
+   - **No invisible wires over long distances:** short local switches use floor
+     runes, while large-scale contraptions always use **walkable physical lines**
+     (stone aqueducts, `'t'` rails, brass steam pipes, overhead cables, gust
+     streaks, or live Lasers), framed whole at **`0.5×` Survey** or **`0.25×`
+     Wide** from the biome's roadside **Lookout (`▲1–▲6`)**.
+   - **Continuous simulation & transit hold:** because the overworld scrolls
+     continuously, props stay live as you travel across a contraption (with
+     permanent world latches between major stages), and bombs riding a moving
+     **Mine Cart (`'cart'`)** or carried by a **Pack-Otter** hold their active
+     field/countdown in transit until reaching a bumper, obstruction, or burrow
+     (`TECHNICAL.md` §4, §6).
 
 ---
 

@@ -27,7 +27,7 @@ box**.
 | **Spools, Sewing Pins & The Red Thread** | Solving any Nook or climbing any Lookout unlocks a **Spool** fast-travel point along Grandma's stitched thread. On **Grandma's Map**, players drop colored **Sewing Pins** (`red`, `blue`, `gold`, `green`) and trace Sneak's **Red Thread** route history. |
 | **One voice & two mouse brothers** | You play **Sneak**, waking **inside the Mouse House** with **Grandma**, the only character who speaks in the game. She tells you that your loud troublemaker brother **Squeak** raided Grandpa's workshop notes, built giant clockwork automatons, locked himself atop **The Clocktower**, and scattered her `60` Buttons across the estate's Nooks. She sends you down to **The Cellar** for **The Bomb Satchel**. |
 | **Bottomless Bomb Satchel** | Limited only by how many bombs can be live at once (`2`, upgraded by Grandma to `3`, then `4`). Never grind bushes for ammo; never soft-lock. |
-| **Saving** | **Autosave on room/Nook transitions, pickups, Lookout inking, pins, and per-chunk world diffs** (`brokenTiles`, `burnedTiles`, permanently latched world drawbridges/shortcuts, and permanently tamed/socketed overworld Wardens), while Nooks and Outdoor `22 × 26` Puzzle Frames reset room-local props cleanly on exit. |
+| **Saving** | **Autosave on Nook/Clocktower transitions, pickups, Lookout inking, pins, and per-chunk world diffs** (`brokenTiles`, `burnedTiles`, permanently latched world drawbridges/shortcuts, and permanently tamed/socketed overworld Wardens), while indoor Nooks reset room-local props cleanly on doorway exit. |
 | **Phone first** | Portrait (`~2:3` estate aspect ratio), touch, a thumb on each side above a dedicated control band plus topbar Zoom/Map pill and pinch-zoom on `#stage`. Designed for five-minute sessions. |
 | **Look** | Pure-2D Game Boy Color sprite & tile pixel art in the *Oracle of Ages* / *Link's Awakening DX* / *The Minish Cap* tradition (`16 × 16` tiles, `1px` ink outlines, `RGB555` palettes) lit on **PixiJS WebGL** via cached `32 × 32`-tile albedo & G-buffer `RenderTexture` chunks, normal-mapped point lights, directional shadows, water reflections, and emissive-only bloom (`TECHNICAL.md`). |
 
@@ -78,49 +78,61 @@ box**.
   orthographic zoom steps:
   - **`1×` Play zoom (`22 × 26` tiles = `352 × 416 px`):** crisp integer pixel
     art where all puzzle solving happens; always available.
-  - **`0.5×` Survey zoom (`44 × 52` tiles = `2 × 2` screens):** walkable travel
-    view; available anywhere on The Estate outside locked `22 × 26` puzzle
-    frames.
-  - **`0.25×` Wide zoom (`88 × 104` tiles = `4 × 4` screens):** available when
-    standing on designated **Overlook** tiles or ridge viewpoints.
+  - **`0.5×` Survey zoom (`44 × 52` tiles = `2 × 2` viewports):** walkable
+    continuous-scrolling travel view; available anywhere on The Estate.
+  - **`0.25×` Wide zoom (`88 × 104` tiles = `4 × 4` viewports):** available when
+    standing on designated **Overlook** tiles or **Lookout** summits.
   - **`Map` zoom (`'map'`, Grandma's Map):** hand-inked cartographic parchment
-    crossfade showing inked estate zones, contour cliff lines, landmark
+    crossfade showing inked estate zones, cliff-ribbon sketches, landmark
     sketches, blank parchment fog for un-inked zones, glowing **Spools**,
-    colored **Sewing Pins**, and Sneak's **Red Thread**. Unlocked at **Lookout
-    tops (`▲1–▲8`)** (inking that zone) and viewable any time for inked zones.
-  - **Outdoor `22 × 26` Soft-Locked Puzzle Frames:** walking into an outdoor
-    puzzle frame eases the camera (`~0.25 s`) to frame that `22 × 26` box at
-    `1×` Play zoom; walking out restores free zoom and resets room-local props
-    inside the frame.
+    colored **Sewing Pins**, and Sneak's **Red Thread**. Unlocked at **Roadside
+    Lookout tops (`▲0–▲6`)** (inking that zone) and viewable any time for inked
+    zones.
+  - **Pure Continuous Scrolling Outdoors (Zero Flip-Screens):** the `484 × 728`
+    Surface Estate and `1:1` Underworld scroll smoothly and continuously with
+    zero screen-edge camera snaps or artificial room-boundary resets; fixed
+    single-screen framing lives strictly inside indoor **Nooks (`60`)** and
+    **The Clocktower (`1F–4F`)**.
   - **Edge-of-Screen Beacons:** nearby unvisited Nooks, Lookouts, and player
     Sewing Pins project crisp directional markers onto the screen border at any
     zoom.
 
 ---
 
-### 1.2 Sprite-Based Pseudo-Elevation: One-Way Ledges & Traversed Delta (`TECHNICAL.md` §3)
+### 1.2 Sprite-Based Pseudo-Elevation: *Link's Awakening* Escher Cliff Ribbons & Traversed Delta (`TECHNICAL.md` §3)
 
-- **No stored `0 / 1 / 2` height layer:** Just like the Game Boy Color *Oracle
-  of Ages / Seasons* and *Link's Awakening* engines, tiles do **not** store an
-  elevation integer. "High ground" is purely an orthographic sprite illusion
-  created by drawing a **ring of directional one-way cliff-edge tiles**
-  (`ledgeS`, `ledgeE`, `ledgeW`, and un-hoppable `ledgeN` wall rims).
+- **No stored `0 / 1 / 2` height layer & no closed-contour requirement:** Just
+  like *Link's Awakening DX* (e.g. the Mabe Village well cliff) and *Oracle of
+  Ages / Seasons*, tiles do **not** store an elevation integer, and **cliffs do
+  not have to form closed contour loops**. Instead, cliffs are **local 1D
+  directional ledge ribbons** (`ledgeS`, `ledgeE`, `ledgeW`, un-hoppable
+  `ledgeN` rims, **rounded lip end-caps `ledgeCapW/E/N/S`**, wall/tree
+  T-junctions, and **stackable `1–3`-row vertical front faces `ledgeFace`**):
+  - **Open Escher Ribbons (Capped Ends):** A `1–3`-row cliff can terminate on
+    flat ground via a rounded `ledgeCap`—letting Sneak walk around the end-cap
+    onto the top of a `3`-row cliff face with zero stairs, then hop straight
+    down its stacked face (including into a `1:1` well/sinkhole) or throw bombs
+    from the lip!
+  - **Anchored Barrier Cliffs (Route Gates):** When a puzzle or territory must
+    forbid walking around the side, the cliff's ends anchor into deep water
+    (`~`), outer sea walls, `4 × 4` canopy trees, canyon rock, or a closed loop.
 - **One-way traversal for Sneak:**
-  - Pushing cardinally into a `ledgeS`, `ledgeE`, or `ledgeW` tile from its
-    high side triggers a **one-way hop** (`0.45 s` screen-space `Y` arc `hopZ`
-    over a grounded shadow) across the solid cliff face onto the first open
-    tile beyond it.
-  - Pushing into a cliff tile from its low side is blocked like a wall.
-- **Thrown & flying bombs track only relative traversed deltas (`Δ`):**
-  - When a bomb is thrown (or launched), it starts at `delta = 0`.
-  - Crossing a directional cliff edge **in its drop direction** (high → low)
-    increments `delta += 1`; crossing a cliff edge **against its drop
-    direction** (low → high) decrements `delta -= 1`.
-  - If `delta < 0`, the bomb impacts the cliff face and rebounds (a hand-thrown
-    bomb cannot fly up a cliff from below). As long as `delta >= 0`, a bomb
-    thrown from above sails across lower terrain—and can even land across a
-    gorge onto an opposite ledge of equal height (`+1` down, `-1` up → `delta =
-    0`)!
+  - Pushing cardinally into a `ledgeS`, `ledgeE`, or `ledgeW` lip from its high
+    side triggers a **one-way hop** (`0.45 s` screen-space `Y` arc `hopZ` over a
+    grounded shadow) spanning the **full `1–3`-row `ledgeFace` stack** onto the
+    first landing tile below.
+  - Pushing into any `ledgeFace` or cliff tile from its low side is blocked like
+    a wall.
+- **Thrown bombs & Lasers track only local traversed deltas (`Δ`):**
+  - When a bomb is thrown/launched (or a **Unified Laser** ray travels), it
+    starts at `delta = 0` and integrates **only along its local line of flight**.
+  - Crossing a directional cliff ribbon **in its drop direction** (high → low)
+    increments `delta += 1`; crossing **against its drop direction** (low → high)
+    decrements `delta -= 1`.
+  - If `delta < 0`, the bomb or ray impacts the cliff face and rebounds/stops. As
+    long as `delta >= 0`, a projectile thrown from a lip sails across lower
+    terrain and can land across a gorge onto an opposite ledge (`+1` down, `-1`
+    up → `delta = 0`)!
 - **Overhead bridges (`lower` / `upper` collision sub-layers):** Where an upper
   walkway or Spool line crosses a lower path, a bridge threshold tile toggles
   Sneak's active collision sub-layer (`lower` vs. `upper`) to determine which

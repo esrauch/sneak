@@ -42,12 +42,18 @@ combat damage)**:
   (`12 tiles/s`), modular 4-family sprite & procedural 2D animation budget, zoom
   camera & Grandma's Map, and deterministic `60 Hz` / Puzzle Lab simulation.
 - [`OVERWORLD.md`](OVERWORLD.md) — **The Central Island** (*Great Plateau* hub
-  with `R1–R6` Bomb Nooks) + the **`6` Outer Biomes** (**The Brambles, The
-  Shore, The Cliffs, The Quarry, The Marsh, The Mountain**), **The `1:1`
-  Underworld (`The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**, the
-  **`6` Biome Streams → `The Clocktower Gate`** hydrological machine, `6`
-  outdoor **Headwater Automaton Dams (`★1–★6`)**, toybox stealth & Immortal
-  Warden mechanics, and `6` Lookouts (`▲1–▲6`).
+  with `R1–R6` Bomb Nooks) + **The Unblocked Estate Ring Road** + the **`6`
+  Outer Biomes** (**The Brambles, The Shore, The Cliffs, The Quarry, The Marsh,
+  The Mountain**), **The `1:1` Underworld (`The Grand Cistern` + `6` Regional
+  Bypass Caves & Siphons)**, the **`6` Biome Streams → `The Clocktower Gate`**
+  hydrological machine, `6` outdoor **Headwater Automaton Dams (`★1–★6`)**,
+  toybox stealth & Immortal Warden mechanics, and `6` Roadside Lookouts
+  (`▲1–▲6`).
+- [`BIOME_AUTHORING.md`](BIOME_AUTHORING.md) — Three-Scale Authoring Hierarchy
+  (`L3 → L2 → L1`), *Link's Awakening* open Escher cliff ribbons (`ledgeCap` +
+  `1–3`-row `ledgeFace` stacks), scaling primitives across `40–100+`-tile
+  continuous contraptions (`7` transmission media), continuous-scrolling
+  simulation & UX rules, and automated world verification.
 - [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md) — **0. The Cellar** (`4`
   `11 × 13` starter rooms), all **`60` Single-Screen `22 × 26` Nooks** (`R1–R6`
   Bomb Nooks on The Central Island + `T01–T54` Trial & Hidden Nooks across the

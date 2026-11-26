@@ -1,8 +1,7 @@
 # Puzzle Mechanics: The Primitives and How They Compose
 
-The building blocks for every Single-Screen `22 × 26` Nook, Outdoor Toybox
-Vignette / Puzzle Frame, Lookout climb, and Major Dungeon room in ***Sneak &
-Squeak*** ([`GAME.md`](GAME.md), [`TECHNICAL.md`](TECHNICAL.md),
+The building blocks for every Single-Screen `22 × 26` Nook, Continuous Overworld
+Toybox Contraption, Lookout climb, and Clocktower floor in ***Sneak & Squeak*** ([`GAME.md`](GAME.md), [`TECHNICAL.md`](TECHNICAL.md),
 [`OVERWORLD.md`](OVERWORLD.md), [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md)).
 A puzzle is a few **primitives** joined by **signals** and **physical chains**:
 *"a fuse line burns to a brazier, while a Magnet Bomb pulls an iron bridge into
@@ -39,14 +38,15 @@ place for a rolling Bomb"*.
      luring a Shell Tortoise into water/lava/spikes and riding its flat shell as
      a moving ferry platform**, wedging an Iron Hulk into a gap as a bridge, or
      baiting a Charger into `%` seams.
-4. **Fixed `22 × 26` Nooks, Frames & Clocktower Floors (`14 × 18`, Zero Indoor
-   Scrolling).** **Every Nook (`60` total = `R1–R6` + `T01–T54`), Outdoor Puzzle
-   Frame, and floor of `The Clocktower` (`1F–4F`) is strictly `1` fixed
-   `22 × 26` screen (`2–3` crisp causal stages for Nooks, `3–4` for Clocktower
-   floors, zero camera scrolling indoors anywhere in the game)**. Camera
-   scrolling lives **100% on the seamless `484 × 728` Estate overworld**, where
-   blocking, unblocking, and redirecting the **`8` Zone Streams → `4` Great
-   Aqueducts** acts as the macro-dungeon progression (`OVERWORLD.md` §2.4).
+4. **Fixed `22 × 26` Nooks & Clocktower Floors Indoors vs. Pure Continuous
+   Scrolling Outdoors.** **Every Nook (`60` total = `R1–R6` + `T01–T54`) and
+   floor of `The Clocktower` (`1F–4F`) is strictly `1` fixed `22 × 26` screen
+   (`14 × 18` interior, `2–3` crisp causal stages for Nooks, `3–4` for
+   Clocktower floors, zero camera scrolling indoors anywhere in the game)**.
+   Camera scrolling lives **100% on the continuous-scrolling `484 × 728` Estate
+   overworld** (zero flip-screens), where compact & large-scale (`40–100+` tile)
+   outdoor contraptions and the **`6` Biome Streams → `The Clocktower Gate`**
+   act as the macro-dungeon progression (`OVERWORLD.md` §2.4, §3.4).
 5. **Creative "aha!" solutions, kit restrictions & 3-stage escalation triads.**
    Every puzzle room is built around **dual-role physical affordances** (routing
    a Laser to its sensor *without* burning the wooden crate you also need as a

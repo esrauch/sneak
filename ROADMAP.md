@@ -21,10 +21,13 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     `B = Roll` (`2` tiles in `0.25 s`, `1`-tile gap/spike leap), `A = Pull →
     B = Drop / A = Throw` over `'='` fences, and `0`-damage `1`-tile self-
     knockback hop.
-  - Pure-2D sprite-Zelda pseudo-elevation (no stored `0 / 1 / 2` tile levels:
-    directional one-way `ledgeS/E/W/N` cliff-edge tiles, cardinal `0.45 s`
-    `S/E/W` ledge hops with `hopZ` arc over ground shadow, **relative traversed
-    cliff-delta `Δ` tracking on thrown/launched bombs**, ramps `n/s/e/w`,
+  - Pure-2D *Link's Awakening* / *Oracle* cliff-ribbon pseudo-elevation (no
+    stored `0 / 1 / 2` tile levels and **no closed-contour requirement**:
+    directional `ledgeS/E/W/N` cliff ribbons, **rounded lip end-caps
+    `ledgeCapW/E/N/S`**, wall/tree T-junctions, **stackable `1–3`-row
+    `ledgeFace` walls**, cardinal `0.45 s` `S/E/W` ledge hops spanning `1–3`
+    face rows into ground or `1:1` well/sinkhole entrances, **local
+    line-of-flight `Δ` tracking** on thrown bombs & Lasers, ramps `n/s/e/w`,
     raisable `'L'` floor pillars, local `lower`/`upper` bridge sub-layers, `m`
     cliff mouseholes, Spool lines, and fixed local updrafts).
 - [ ] **1.3 Active 7-Bomb kit & candidate passive Tunic hooks:**
@@ -48,12 +51,14 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     (`< 2 ms/frame`).
   - Discrete integer zoom steps (`1×` Play `22 × 26`, `0.5×` Survey `44 × 52`,
     `0.25×` Wide `88 × 104` on Overlook ridges, and `'map'` crossfade at
-    Lookout tops), `~0.25 s` soft camera lock on Outdoor `22 × 26` Puzzle
-    Frames, and Edge-of-Screen Beacons.
+    Lookout tops), pure continuous scrolling across the `484 × 728` Estate &
+    `1:1` Underworld (zero flip-screens or boundary-reset boxes), active-horizon
+    `60 Hz` simulation (`~5 × 5` chunks + live wavefronts/carts/lasers), and
+    Edge-of-Screen Beacons.
 - [ ] **2.3 Grandma's Map (`parchmentMap.ts`):**
-  - Hand-inked parchment layer, regional Lookout inking (`▲1–▲8`), blank
-    parchment fog, glowing **Spool** fast-travel (`68` nodes), 4-colour **Sewing
-    Pins**, and **The Red Thread** route trail.
+  - Hand-inked parchment layer, roadside Lookout inking (`▲0–▲6`), blank
+    parchment fog, glowing **Spool** fast-travel (`67` nodes = `60` Nooks + `7`
+    Lookouts), 4-colour **Sewing Pins**, and **The Red Thread** route trail.
 
 ---
 
@@ -122,8 +127,8 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
 
 - [ ] **5.1 `0. The Cellar` (`4` rooms, `11 × 13`)** under the Mouse House on
       **The Central Island** → **The Bomb Satchel (`Bomb`)**.
-- [ ] **5.2 The `6` Outdoor Headwater Automaton Dams (`★1–★6`, `22 × 26`
-      Soft-Locked Frames):**
+- [ ] **5.2 The `6` Outdoor Headwater Automaton Dams (`★1–★6` Courtyards on the
+      Continuous Estate):**
   - **`★1` The Briar Owl Dam** (*The Brambles*), **`★2` The Pack-Otter
     Sea-Lock** (*The Shore*), **`★3` The Weathervane Bird Dam** (*The Cliffs*),
     **`★4` The Quarry Excavator Dam** (*The Quarry*), **`★5` The Frost Automaton
