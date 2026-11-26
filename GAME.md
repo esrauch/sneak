@@ -19,7 +19,7 @@ box**.
 | **Zero hearts anywhere** | **No health bar, no Heart Pieces, no Heart Containers.** Your own bomb blasts **never hurt you** (just a crisp `1`-tile knockback hop). Hazards (pits `^`, lava, deep water `~`, spikes `!`, flame jets, lasers) and startled overworld Wardens pop/shoo **Sneak** back to the last safe ledge, bush, or threshold (`0.35 s`). Boss hits reset the current 1-of-3 puzzle phase rather than killing you. |
 | **Seamless `484 × 728` Surface + `1:1` Coordinate-Registered Underworld, Fixed `22 × 26` Nooks & Clocktower** | The **Mouse House & The Cellar** (`zone: 'cellar'`, `4` rooms) keep cozy `11 × 13`-tile (`176 × 208 px`) screens inside **The Central Island** tutorial plateau. Outside, **The Estate** (`zone: 'estate'`) is **one seamless `22 × 28`-screen surface (`484 × 728` tiles**, `16 × 23` cached `32 × 32` chunks, `~490` land screen-equivalents) paired with a **`1:1` coordinate-registered `484 × 728` Underworld layer (`zone: 'underworld'`, sparsely populated across `~25–30` carved screen-equivalents: `The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**. Cave mouths, wells, sinkholes, and blowholes traverse `surface ↔ underworld` at the **exact same `(x, y)` coordinate**, so walking near a cavern wall or zooming to `0.5×` Survey lets you glimpse neighboring unreached cave chambers and surface skylight shafts as soft spatial hints (`OVERWORLD.md` §2.5). **Every Nook (`60` total) and every floor of `The Clocktower` (`1F–4F`) remains strictly `1` fixed `22 × 26` screen (`14 × 18` interior, zero scrolling).** |
 | **Pure 2D orthographic sprite art & delta-tracked pseudo-elevation ONLY** | **Zero 3D meshes, zero 2.5D billboards, zero camera tilt, zero Three.js, and no stored `0 / 1 / 2` tile-height grid.** Elevation uses the authentic Game Boy Color Zelda tile illusion (`TECHNICAL.md` §3): flat `16 × 16` tiles where cliffs are simply **directional one-way ledge tiles** (`S / E / W` hop-down edges and solid `N` rims), overhead bridges use local `lower` / `upper` collision sub-layers, and **thrown/launched bombs track only their relative traversed cliff delta (`Δ`)** as they cross ledge tiles (§1.2). |
-| **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → Unblocked Ring Road & 6 Outer Biomes** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook**, and drops the bridges onto **The Estate Ring Road**—a slightly winding, **completely unblocked cobblestone loop** that circles through all **`6` Outer Biomes** (**The Brambles, The Shore, The Cliffs, The Quarry, The Marsh, The Mountain**) and past **The Clocktower Gate**, with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road** while Nooks, Wardens, and Automaton Dams wait off-road (`OVERWORLD.md` §3)! |
+| **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → Unblocked Ring Road & 6 Sealed-Border Outer Biomes** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook**, and drops the `5` feeder bridges onto **The Estate Ring Road**—a slightly winding, **completely unblocked cobblestone loop** that is **the ONLY surface path between the `6` Outer Biomes** (all other surface biome borders are sealed by untraversable chasms, rivers, ridges, and canopy walls, crossed secretly underground only via the `1:1` Underworld caves!), with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road** (`OVERWORLD.md` §3)! |
 | **Bomb-only active kit (`7` bombs, sharp non-overlapping jobs) + Passive Tunics** | **Firm rule:** every active switch, mechanism, route, creature, and boss is actuated with bombs (**Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**). **Plain `Bomb` strictly breaks (`%`) and shoves (`1` tile)—it never lures creatures** (luring belongs strictly to **Decoy Bomb** and **overworld lure props** like Hanging Brass Bells, berries/acorns, water taps, and snuffed torches). Details of secondary/off-label bomb interactions outside the starter set remain open to tuning during prototyping, and Grandma stitches **passive Tunics / Outfits** that unlock environmental/physical gating (like *BotW*'s fire/ice armor or *Ocarina*'s Iron Boots; §4.8). |
 | **6 Biome Streams (`N = 6`) → The Clocktower Gate** | **No separate 15–24-room legacy indoor dungeons or abstract key items.** Instead, Squeak dammed each of the **`6` Outer Biomes' Streams (`Stream 1–6`)** with a regional **Headwater Automaton Dam (`★1–★6`)**. Blocking, unblocking, and redirecting each stream (via Y-junction bypass sluices that divert water *out* of local hazards and *into* the stone aqueduct trunks) opens territories and sends all **`6` Streams** pouring into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate** (`OVERWORLD.md` §2.4). |
 | **60 Nooks (`6` Bomb + `54` Trial) + 6 Lookouts + 6 Automaton Dams + The Clocktower** | **The Cellar** (`4` rooms → **Bomb**), **`6` Bomb Nooks `R1–R6`** on **The Central Island** (unlocking **Fire, Decoy, Wind, Magnet, Ice, Rock**), **`54` Trial Nooks `T01–T54`** across the `6` Outer Biomes (**exactly `9` Trial Nooks per biome**, including `1–2` **Hidden Nooks** per biome whose outdoor approach *is* the puzzle), **`6` regional Lookouts (`▲1–▲6`, `1` per biome)** + the **Central Overlook**, **`6` Outdoor Headwater Automaton Dams (`★1–★6`, `1` per biome)**, and **The Clocktower** finale (`4` single-screen `22 × 26` floors, `NOOKS_AND_DUNGEONS.md`). |
@@ -83,11 +83,14 @@ box**.
   - **`0.25×` Wide zoom (`88 × 104` tiles = `4 × 4` viewports):** available when
     standing on designated **Overlook** tiles or **Lookout** summits.
   - **`Map` zoom (`'map'`, Grandma's Map):** hand-inked cartographic parchment
-    crossfade showing inked estate zones, cliff-ribbon sketches, landmark
-    sketches, blank parchment fog for un-inked zones, glowing **Spools**,
-    colored **Sewing Pins**, and Sneak's **Red Thread**. Unlocked at **Roadside
-    Lookout tops (`▲0–▲6`)** (inking that zone) and viewable any time for inked
-    zones.
+    crossfade showing inked terrain, cliff ribbons, streams, and the Ring Road,
+    blank parchment fog for un-inked biomes, glowing **Fast-Travel Spools (`8`
+    total: Mouse House + `▲0–▲6` Lookouts)**, discovered Nook icons, colored
+    **Sewing Pins**, and Sneak's **Red Thread**. **BotW Cartography Rule:**
+    climbing a Lookout (`▲0–▲6`) inks that biome's terrain, streams, and Ring
+    Road **without auto-marking unfound Nooks, Beads, or Curios**—instead, you
+    pan at `0.25×` Wide zoom from the tower to spot smoke plumes, ruins, and
+    glints yourself and tap to drop **Sewing Pins**!
   - **Pure Continuous Scrolling Outdoors (Zero Flip-Screens):** the `484 × 728`
     Surface Estate and `1:1` Underworld scroll smoothly and continuously with
     zero screen-edge camera snaps or artificial room-boundary resets; fixed
@@ -397,19 +400,25 @@ Gate** in the north (`OVERWORLD.md`):
   solving an outdoor vignette drops a permanent **world drawbridge or iron
   latch** instead.
 
-### 4.8 Candidate Extension: Grandma's Passive Tunics (Environmental & Physical Gating)
+### 4.8 Grandma's `4` Stitchable Tunics (Equip `1` at a Time — Hard Gates on `4` Extreme Pockets)
 
 To complement the active 7-Bomb kit without adding extra action buttons on a
-phone screen, Grandma can stitch **passive Tunics / Outfits** (worn
-automatically or toggled in The Bomb Satchel, inspired by *BotW*'s regional
-armor sets and *Ocarina of Time*'s Iron Boots / Tunics):
+phone screen, Grandma stitches **`4` Wearable Tunics** from **Sewing Buttons**
+in **any order you choose** (§6). **Sneak wears `1` Tunic at a time** (swapped
+in The Bomb Satchel), allowing fun physical tradeoffs, and each Tunic acts as a
+**crisp hard gear gate on `1` extreme sub-pocket / Hidden Nook** in its matching
+biome (**never** gating any `★1–★6` Headwater Automaton Dam or main biome flow):
 
-| Candidate Tunic | Inspiration | Passive Environmental & Puzzle Effect |
+| Tunic (`4` Total, Equip `1` at a Time) | Matching Biome & Hard-Gated Pocket | Active Physical Effect & Playful Tradeoff |
 |---|---|---|
-| **Frostwool Coat** *(Snowfield / Icehouse)* | *BotW* Snowquill Set | Lets Sneak enter deep sub-zero blizzard basins in **The Snowfield** without needing a continuous trail of `5 s` Fire Bomb hearth patches to stay warm. |
-| **Cinderweave Apron** *(Mountain / Furnace)* | *BotW* Flamebreaker Set / *OoT* Goron Tunic | Lets Sneak cross superheated kiln floors and cinder ridges on **The Mountain** without getting singed back to the threshold. |
-| **Lead-Button Waistcoat (or Iron Thimble Boots)** | *OoT* Iron Boots / *Minish Cap* | **Physical state modifier:** when worn, Sneak stands fast against howling cliff gales at **The Cliffs** without being pushed, weights heavy iron treadles that normal mouse weight cannot depress, and can drop down underwater steps in **The Stream / The Sea Caves** (at the cost of disabled Roll-jumps and sinking through cracked ice!). |
-| **Bramble-Stitch Cloak** | *Goose Game* / *MGS* Camo | Shrinks outdoor Immortal Wardens' outer striped detection band by `1` tile when Sneak stands still against hedges or tall grass. |
+| **1. Bramble-Stitch Cloak** | **1. The Brambles** *(gates deep thorn underbrush / **`T09` Canopy Maze**)* | Lets Sneak slip unharmed through needle-thorn underbrush that normally shoos him back, and shrinks outdoor Wardens' striped sight band by `1` tile in foliage *(at the cost of catching sparks `2×` faster near open flame!)*. |
+| **2. Lead-Button Waistcoat** | **3. The Cliffs** *(gates howling gale ridge to **`T27` Gull Ledge**)* | Anchors Sneak fast against howling cliff gales without being blown back, weights heavy iron treadles that normal mouse weight cannot depress, and walks underwater steps *(tradeoff: disables `1`-tile `B = Roll` gap leaps and sinks through cracked ice!)*. |
+| **3. Frostwool Coat** | **5. The Marsh** *(gates sub-zero deep-freeze Icehouse pocket)* | Grants immunity to sub-zero blizzard/icehouse chill that otherwise freezes Sneak back to the threshold, and prevents foot-slip on slick frost *(tradeoff: bulky wool prevents squeezing into tight `'m'` mouseholes while worn!)*. |
+| **4. Cinderweave Apron** | **6. The Mountain** *(gates white-hot **`T53` Kiln Vent Field** apron)* | Grants immunity to superheated kiln floors and cinder aprons on **The Mountain** *(tradeoff: stiff fireproof weave slows swimming/raft-paddling if worn in water)*. |
+
+*(Biomes **2. The Shore** and **4. The Quarry** intentionally have zero Tunic
+hard gates—every inch of those two biomes is `100%` solvable with the 7-Bomb
+kit on Visit 1.)*
 
 ---
 
@@ -432,38 +441,44 @@ and [`OVERWORLD.md`](OVERWORLD.md).
 
 ---
 
-## 6. Collectibles, Map Tools & The 60-Button Economy (`10` Buttons × `6` Biomes)
+## 6. Collectibles, Fast-Travel & Player-Choice Economy
 
-- **Grandma's Sewing Buttons (`60` total = `10` per Outer Biome):**
-  - **`54`** from the `54` Single-Screen **Trial Nooks (`T01–T54`)** (`9` Trial
-    Nooks in each of the `6` Outer Biomes = `54` Buttons, including `1–2`
-    **Hidden Nooks** per biome whose outdoor toybox/frame approach *is* the
-    trial).
-  - **`6`** from smashing the **`6` Outdoor Headwater Automaton Dams (`★1–★6`)**
-    (`1` Master Button per biome when you clear its dam and release its
-    Aqueduct Stream toward **The Clocktower Gate**).
-  - **What Buttons unlock (Grandma's Satchel & Tunic Stitching):**
-    Because all **`6` Bomb Nooks (`R1–R6`)** are solved on **The Central Island**
-    in Act 1 to unlock the rest of the world, Grandma's `60` Buttons are spent
-    exclusively on **Satchel Upgrades and Passive Environmental Tunics**:
-    - **`6` Buttons:** **Bramble-Stitch Cloak** *(shrinks Warden striped sight
-      band by `1` tile in foliage/hedges)*.
-    - **`12` Buttons:** Live Bombs **`2 → 3`**.
-    - **`18` Buttons:** **Frostwool Coat** *(unrestricted travel in deep sub-zero
-      frost/marsh pockets)*.
-    - **`26` Buttons:** Bomb Blast Reach **`1 → 2` tiles** *(Alchemist's Seam)*.
-    - **`34` Buttons:** **Cinderweave Apron** *(unrestricted travel across
-      superheated Mountain kiln aprons)*.
-    - **`40` Buttons:** Live Bombs **`3 → 4`**.
-    - **`48` Buttons:** **Lead-Button Waistcoat** *(stand fast in extreme Cliff
-      gales, weight heavy iron treadles, and walk underwater steps)*.
-    - **`60` Buttons:** **Golden Thread Cape & Proving Grounds Cellar
-      Mousehole**.
-- **The `6` Biome Streams (`N = 6`) → The Clocktower Gate:**
-  - Restoring and routing each biome's stream spins **Waterwheel Gates**, inks a
-    **live blue stream line across Grandma's Map**, and pours into one of the
-    **Six Hydraulic Waterwheel Latches** on **The Clocktower Gate**. When all
-    `6` Streams flow together, **The Clocktower** opens!
-- **Spools (`67` = `60` Nooks + `6` Biome Lookouts + `1` Central Overlook),
-  Sewing Pins (`red`, `blue`, `gold`, `green`), The Red Thread, Lost Thimbles &
-  Grandma's Sketches.**
+1. **Grandma's Sewing Buttons (`60` Total = `10` per Outer Biome, Player-Choice Menu):**
+   - **`54`** from the `54` Single-Screen **Trial Nooks (`T01–T54`, `9` per
+     Biome)** + **`6`** from the **`6` Outdoor Headwater Automaton Dams
+     (`★1–★6`, `1` per Biome)**.
+   - **Spend in ANY Order:** Because **The Estate Ring Road** lets you explore
+     all `6` Outer Biomes in any order, Grandma's **Pattern Book** lets you
+     spend Buttons **in whatever order fits the biome you're exploring** (`60`
+     Buttons total buys the entire shop):
+     - **`4` Wearable Tunics (`8` Buttons each = `32` Buttons):**
+       *Bramble-Stitch Cloak*, *Lead-Button Waistcoat*, *Frostwool Coat*, and
+       *Cinderweave Apron* (equip `1` at a time; §4.8).
+     - **`3` Bomb Satchel Upgrades (`8` + `10` + `10` = `28` Buttons):**
+       Live Bombs **`2 → 3`** (`8`), Bomb Blast Reach **`1 → 2` tiles** (`10`),
+       and Live Bombs **`3 → 4`** (`10`).
+     - **All `60` Buttons Collected Bonus:** Unlocks the **Golden Thread Cape**
+       & opens the secret Cellar mousehole to the **Developer Proving Grounds**.
+2. **Lean "Korok-Scale" Lost Beads (`~96` Total = `~16` per Outer Biome):**
+   - `5–10 second` wordless perceptual anomalies tucked every `2–3` viewports
+     across the Estate (missing pebble in a ring → `Rock`, jammed weathervane →
+     `Wind`, unlit lantern → `Fire`, buried tin cap → `Magnet`, unfrozen lily
+     gap → `Ice`, shy critter → `Decoy`).
+   - Stitched into **Grandma's Patchwork Quilt** inside the Mouse House to
+     unlock **cloak dye colors** and extra **Sewing Pin** slots on Grandma's Map
+     (only ~half needed for all Pin upgrades).
+3. **Mouse-House Curio Trophies (`12–18` Total = `2–3` per Outer Biome):**
+   - Iconic oversized toybox/household relics (*Grandma's Pocketwatch, Silver
+     Thimble, Spectacles, Brass Compass, Music-Box Key, Porcelain Teacup*) at
+     the end of quirky off-road vignettes. **Instant Tag & Haul:** tap `A` to
+     clip a red thread-tag onto the Curio, zipping it home to display on
+     Grandma's shelves!
+4. **`8` Map Fast-Travel Spools + Physical World-Knitting Shortcuts:**
+   - **Map Fast-Travel is restricted strictly to `8` nodes:** **Grandma's Mouse
+     House** + **Central Overlook (`▲0`)** + the **`6` Roadside Lookouts
+     (`▲1–▲6`)** (never at individual Nooks!).
+   - Instead, Nooks and off-road excursions kick open **permanent physical
+     shortcuts** (unrolling one-way **Spool Zip-Lines** down `3`-row cliffs,
+     unbarring gates, uncorking `m` mouseholes, lighting `1:1` Underworld
+     **Lantern Roots**), keeping **The Ring Road**, **`6.5 tiles/s` Aqueduct
+     Rafts**, **Mine-Cart lines**, and **Underworld caves** vital all game long!

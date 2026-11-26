@@ -153,11 +153,14 @@ governed by **where Sneak stands** (standard ground vs. **Overlook** tiles vs.
      Sneak stands on an **Overlook / Ridge Vista** region or Lookout platform.
    - **`Map` Zoom (`'map'`, Grandma's Map):** crossfades into a warm hand-inked
      cartographic parchment layer (`parchmentMap.ts`) showing cliff-ribbon
-     sketches, streams, landmark icons, blank parchment fog for un-inked zones,
-     glowing **Spools** (`60` Nooks + `7` Lookouts), player-placed **Sewing
-     Pins** (`red`, `blue`, `gold`, `green`), and Sneak's stitched **Red
-     Thread** route history. Unlocked per biome by climbing its roadside
-     **Lookout (`▲0–▲6`)** and viewable any time for already-inked zones.
+     sketches, streams, the Ring Road, blank parchment fog for un-inked zones,
+     glowing **Fast-Travel Spools (`8` nodes total: Mouse House + `▲0–▲6`
+     Lookouts)**, already-discovered Nook icons, player-placed **Sewing Pins**
+     (`red`, `blue`, `gold`, `green`), and Sneak's stitched **Red Thread** route
+     history. **BotW Tower Rule:** climbing a biome's **Lookout (`▲0–▲6`)** inks
+     only terrain, streams, and the Ring Road (never unfound Nooks/Beads/Curios),
+     inviting players to pan at `0.25×` Wide zoom from the tower and place their
+     own **Sewing Pins**.
 2. **Pure Continuous Scrolling Outdoors vs. Fixed Single-Screen Indoors:**
    - **Indoors (`Nooks`, `Clocktower`, `Proving Grounds`):** fixed `22 × 26`
      viewport with zero scrolling.
@@ -261,9 +264,13 @@ than twitchy (`INSPIRATION.md` Part I):
    - **Continuous World & Cliff-Ribbon Linter:** asserts every cliff ribbon
      terminates legally (ends in an explicit `ledgeCapW/E/N/S` on flat ground or
      T-junctions into a solid wall/tree/water border—*never* requiring closed
-     elevation contours), **The Estate Ring Road** forms a `100%` unblocked
-     `0`-Bomb loop, all `6` `HydrologyGraph` streams & `'t'` rail runs connect
-     continuously, and all `surface ↔ underworld` portals align `1:1` at `(x, y)`.
+     elevation contours), **The Estate Ring Road** (+ `5` Central Island Feeder
+     Bridges) forms a `100%` unblocked `0`-Bomb loop **and is the ONLY walkable
+     surface connection across sealed untraversable biome borders** (verified by
+     a surface flood-fill check with all `7` Bombs, while `zone: 'underworld'`
+     tunnels pass beneath), all `6` `HydrologyGraph` streams & `'t'` rail runs
+     connect continuously, and all `surface ↔ underworld` portals align `1:1` at
+     `(x, y)`.
    - **Staged Macro Solver & No-Softlock Verifier:** certifies every `22 × 26`
      Nook (`2–3` stages), outdoor toybox set-piece, Lookout climb, and
      Clocktower floor (`3–4` stages) in `< 5 s`.

@@ -33,19 +33,35 @@ breaks causal routing; authoring isolated `22 × 26` boxes prevents mechanisms
 from spanning across space. Instead, every biome is authored top-down across
 three composable scales in shared world `(x, y)` coordinates:
 
-### Scale L3 — Biome Skeleton & Arterial Corridors (`~176 × 234` Tiles)
+### Scale L3 — Biome Skeleton, Sealed Borders & Arterial Corridors (`~176 × 234` Tiles)
 Authored first in continuous world `(x, y)` across the entire biome:
-1. **The Unblocked Estate Ring Road (`3–4` tiles wide) & Roadside Lookout Plaza
-   (`▲1–▲6`):** Locks the zero-puzzle cobblestone loop, culvert bridges, and
-   tower sightlines so players can freely traverse the whole island first.
-2. **Hydrological Backbone (`★1–★6 → Y-Sluices → Aqueduct Trunk → Clocktower
+1. **Sealed Untraversable Surface Perimeters (`4–8` Tiles Thick):**
+   - **Hard rule:** On the Surface (`zone: 'estate'`), **the ONLY walkable
+     traversal between biomes is The Estate Ring Road (plus The Central Island's
+     `5` Feeder Bridges onto the Ring Road)**.
+   - Every other tile of an inter-biome surface boundary is **100% untraversable
+     natural terrain** (sheer canyon chasms, deep boundary rivers/sea inlets,
+     impassable volcanic ridges, ancient impenetrable canopy walls, and the
+     Central Island's deep moat)—even with all `7` Bombs in hand!
+   - **Authoring payoff:** Adjacent biomes are completely decoupled along their
+     perimeters except at: (a) the narrow `3–4`-tile **Ring Road pass/bridge**,
+     (b) non-walkable stone aqueduct sluices, and (c) the **`3` Zero-Note-Taking
+     Cross-Border Twin Nook Courtyards (`T08 ↔ T15`, `T19 ↔ T36`, `T46 ↔ T43`)**,
+     where each bank fires *its own biome's dominant mechanic* across a `6`-tile
+     untraversable chasm (`both halves visible on one 0.5× Survey screen`) while
+     Sneak must walk the long way around via the **Ring Road** (or tunnel
+     underneath via **`UW-0..UW-6`**)!
+2. **The Unblocked Estate Ring Road (`3–4` tiles wide) & Roadside Lookout Plaza
+   (`▲1–▲6`):** Locks the zero-puzzle cobblestone loop, border passes, culvert
+   bridges, and tower sightlines so players can freely traverse the whole island
+   first.
+3. **Hydrological Backbone (`★1–★6 → Y-Sluices → Aqueduct Trunk → Clocktower
    Latch`):** Places the biome's **Headwater Automaton Dam (`★`)**, forked
    local-vs-trunk Y-junction sluices, and `6.5 tiles/s` downstream raft canals.
-3. **Anchored Territory Barriers vs. Open Terrain:** Places only the macro
-   barriers that *intentionally* gate off-road progression (rivers `~`, canyon
-   walls, `B` bramble hedges, and **Anchored Barrier Cliffs**), plus the exact
-   `(x, y)` coordinates of the biome's **`9` Trial Nooks (`Txx`)** and **`1:1`
-   Underworld portals/skylights (`UW-*`)**.
+4. **Intra-Biome Anchored Barriers, Nooks & `1:1` Portals:** Places internal
+   barriers that gate off-road progression inside the biome, plus exact `(x, y)`
+   coordinates for the **`9` Trial Nooks (`Txx`)** and **`1:1` Underworld
+   portals/skylights (`UW-*`)**.
 
 ### Scale L2 — Large-Scale Multi-Viewport Contraptions (`40–100+` Tiles / `2–8` Viewports)
 Stamped second across `2–8` ruler squares of continuous terrain:
@@ -59,7 +75,7 @@ Stamped second across `2–8` ruler squares of continuous terrain:
     screen at `0.25×` Wide zoom** from the biome's roadside **Lookout (`▲`)** or
     an adjacent ridge **Overlook**.
 
-### Scale L1 — Viewport-Ruler Detailing, *Link's Awakening* Escher Cliffs & Patch Seams
+### Scale L1 — Viewport-Ruler Detailing, *Link's Awakening* Escher Cliffs & Living-World Density
 Authored last at `1×` (`22 × 26`) resolution across individual patches:
 1. ***Link's Awakening* Open Escher Cliff Ribbons (Zero Closed-Contour Law):**
    - Because tiles store **no `0 / 1 / 2` height integer** and projectiles/rays
@@ -76,7 +92,35 @@ Authored last at `1×` (`22 × 26`) resolution across individual patches:
      sea walls, `4 × 4` canopy trees, or rock walls **only** when a puzzle
      intentionally forbids walking around on foot (forcing `Wind` jump, `L`
      pillar, `m` cliff mousehole, or `Blowhole`).
-2. **Patch Seam Contracts (`EdgePort` Continuity):**
+2. **Per-Biome Pacing, Curiosity & Shortcut Budget (Zero-Trash-Mob Density):**
+   - **Subtle Toybox Blend:** Classic Zelda stone/wood/water terrain punctuated
+     by iconic oversized props (*Buttons, Spools, Brass Bells, Toy Boat Wreck,
+     Curios*).
+   - **Punctuated Warden Pockets (`~25–30%` of Off-Road Area):** `70%+` of
+     off-road woods/trails remain peaceful *BotW*-style exploration; **Immortal
+     Wardens** guard specific courtyards, bridges, ruins, and `★` Dam approaches.
+   - **30-Second Curiosity Layer per Biome:**
+     - **`~16` `5-Second` Lost Beads** (`1` every `~4–5` viewports: pebble
+       rings, weathervanes, unlit lamps, buried tin caps, lily rings).
+     - **`2–3` Instant-Haul Mouse-House Curio Trophies** tucked behind quirky
+       off-road vignettes.
+     - **`1–2` Shy "Blupee" Golden Dormice** (`Decoy Bomb` charms them into
+       scampering toward an unfound Hidden Nook), **blast-shakable `4 × 4`
+       trees/bushes** dropping Acorn/Berry lures, ambient `8 × 8` **"Tell"
+       sparrows/frogs** on `%` seams and solid lily pads, **"Squeak Was Here"**
+       visual gags, and **spatial audio / horizon plumes** (`2–3` viewports
+       range).
+   - **Hard Tunic Pocket (`4` Biomes Only, Never `★` Dams):** In **Brambles,
+     Cliffs, Marsh, and Mountain**, exactly `1` extreme sub-pocket / Hidden Nook
+     is hard-gated by that biome's stitchable Tunic (`GAME.md` §4.8); **Shore**
+     and **Quarry** have `0` Tunic gates, and **`★1–★6` Dams are never
+     Tunic-gated**.
+   - **World-Knitting Shortcuts (`Only 8 Fast-Travel Spools` Globally):** Since
+     Map Fast-Travel exists strictly at **Mouse House + `▲0–▲6` Lookouts**,
+     every Nook exit and `2–4`-viewport off-road excursion kicks open a
+     permanent physical shortcut (one-way **Spool Zip-Line**, unbarred gate, or
+     `m` mousehole) back to the **Ring Road** or **`6.5 tiles/s` Aqueduct**.
+3. **Patch Seam Contracts (`EdgePort` Continuity):**
    - Wherever modular terrain patches meet during authoring, declared seam ports
      (`road`, `stream`, `cliff`, `rail`, `pipe`, `laser`, `fuse`) must align to
      the exact world `(x, y)` tile and `ledgeFace` stack height.
@@ -171,15 +215,22 @@ Mountain**) will be authored and certified in five repeatable steps:
    stacks), Immortal Warden patrol loops, Overworld Lure Props, and off-road
    Nook approach yards.
 4. **Automated Continuous-World Linter (`tests/`):**
-   - Verifies **The Estate Ring Road** forms a `100%` unblocked `0`-Bomb loop
-     touching all `6` Lookouts (`▲1–▲6`) and Clocktower Gate Plaza `(242, 168)`.
-   - Verifies every cliff tile obeys local adjacency grammar (terminating in an
-     explicit `ledgeCapW/E/N/S` on flat ground or T-junctioning into a solid
+   - **Ring Road Continuity:** verifies **The Estate Ring Road** (+ `5` Central
+     Island Feeder Bridges) forms a `100%` unblocked `0`-Bomb loop touching all
+     `6` Lookouts (`▲1–▲6`) and Clocktower Gate Plaza `(242, 168)`.
+   - **Sealed Inter-Biome Surface Borders (Flood-Fill Isolation Check):**
+     temporarily blocks the narrow Ring Road border passes and Central Island
+     Feeder Bridges on `zone: 'estate'` and asserts—even with all `7` Bombs
+     available—that **zero surface traversal exists between any two biomes**
+     (confirming 100% untraversable perimeter barriers everywhere else on the
+     surface, while allowing `zone: 'underworld'` `UW-0..UW-6` tunnels below).
+   - **Cliff Adjacency Grammar:** verifies every cliff tile terminates in an
+     explicit `ledgeCapW/E/N/S` on flat ground or T-junctions into a solid
      wall/tree/water border, with **no** open `ledgeCap` inside a closed 4-mirror
-     Laser loop).
-   - Verifies continuous connectivity of all `6` `HydrologyGraph` streams, `'t'`
-     cart rails, brass steam pipes, and `1:1` `(x, y)` `surface ↔ underworld`
-     portals.
+     Laser loop.
+   - **Infrastructure & `1:1` Layer Parity:** verifies continuous connectivity
+     of all `6` `HydrologyGraph` streams, `'t'` cart rails, brass steam pipes,
+     and `1:1` `(x, y)` `surface ↔ underworld` portals.
 5. **Headless `60 Hz` Contraption & No-Softlock Certification (`tools/puzzle-lab/`):**
    - Replays each multi-viewport contraption and `★` Dam duel on the headless
      `60 Hz` world simulator, asserting solvability, `1`-active-Rock compliance,

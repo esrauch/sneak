@@ -30,10 +30,11 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     line-of-flight `Δ` tracking** on thrown bombs & Lasers, ramps `n/s/e/w`,
     raisable `'L'` floor pillars, local `lower`/`upper` bridge sub-layers, `m`
     cliff mouseholes, Spool lines, and fixed local updrafts).
-- [ ] **1.3 Active 7-Bomb kit & candidate passive Tunic hooks:**
+- [ ] **1.3 Active 7-Bomb kit & `4` wearable Tunics (equip `1` at a time):**
   - **Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**
-    (`1` active Rock max) + passive Tunic state flags (*Frostwool Coat*,
-    *Cinderweave Apron*, *Lead-Button Waistcoat*, *Bramble-Stitch Cloak*).
+    (`1` active Rock max) + `4` equip-one-at-a-time Tunics with physical
+    tradeoffs (*Bramble-Stitch Cloak*, *Lead-Button Waistcoat*, *Frostwool
+    Coat*, *Cinderweave Apron*).
 
 ---
 
@@ -56,9 +57,10 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     `60 Hz` simulation (`~5 × 5` chunks + live wavefronts/carts/lasers), and
     Edge-of-Screen Beacons.
 - [ ] **2.3 Grandma's Map (`parchmentMap.ts`):**
-  - Hand-inked parchment layer, roadside Lookout inking (`▲0–▲6`), blank
-    parchment fog, glowing **Spool** fast-travel (`67` nodes = `60` Nooks + `7`
-    Lookouts), 4-colour **Sewing Pins**, and **The Red Thread** route trail.
+  - Hand-inked parchment layer, *BotW*-style Lookout terrain/road/stream inking
+    (`▲0–▲6`, **zero** unfound-Nook icon vomit), blank parchment fog, **`8`
+    Fast-Travel Spool hubs** (Mouse House + `▲0–▲6`), expandable **Sewing Pins**
+    (upgraded via **Lost Beads**), and **The Red Thread** route trail.
 
 ---
 
@@ -83,16 +85,20 @@ Implementation burn-down for ***Sneak & Squeak*** across [`GAME.md`](GAME.md),
     housing all `6` Bomb Nooks `R1–R6` + Central Overlook):** solving `R1–R6`
     unlocks the full **7-Bomb Kit**, reveals the surrounding world, and drops
     the bridges/sluices into **Act 2 (`The 6 Outer Biomes`)**.
-  - **The Unblocked Estate Ring Road & `6` Outer Biomes** (**1. The Brambles**
-    [`Fire`], **2. The Shore** [`Decoy`], **3. The Cliffs** [`Wind`], **4. The
-    Quarry** [`Magnet`], **5. The Marsh** [`Ice`], and **6. The Mountain**
-    [`Rock`]): a slightly winding, completely unblocked cobblestone **Ring
-    Road** circles through all `6` biomes and past **The Clocktower Gate** with
-    **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road**, while
-    `54` Trial Nook entrances (`T01–T54`, **`9` per biome**), Immortal Wardens,
-    declarative `HydrologyGraph` wavefronts (`12 tiles/s`), Y-junction aqueduct
-    bypasses, `6.5 tiles/s` downstream raft transit, and **`6` Outdoor `22 × 26`
-    Headwater Automaton Dams (`★1–★6`)** sit off-road in the biome interiors.
+  - **The Unblocked Estate Ring Road & `6` Sealed-Border Outer Biomes** (**1.
+    The Brambles** [`Fire`], **2. The Shore** [`Decoy`], **3. The Cliffs**
+    [`Wind`], **4. The Quarry** [`Magnet`], **5. The Marsh** [`Ice`], and **6.
+    The Mountain** [`Rock`]): **all inter-biome surface boundaries are 100%
+    untraversable natural terrain** (chasms, deep rivers, ridges, canopy walls,
+    and the Central Island moat) **except for the slightly winding, completely
+    unblocked cobblestone Ring Road (+ `5` Central Island Feeder Bridges)**,
+    with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road**,
+    while `54` Trial Nook entrances (`T01–T54`, **`9` per biome**), Immortal
+    Wardens, declarative `HydrologyGraph` wavefronts (`12 tiles/s`), Y-junction
+    aqueduct bypasses, `6.5 tiles/s` downstream raft transit, and **`6` Outdoor
+    Headwater Automaton Dams (`★1–★6`)** sit off-road inside the self-contained
+    biome interiors (with secret cross-biome bypasses restricted strictly to the
+    `1:1` Underworld caves below).
   - **The `1:1` Underworld (`zone: 'underworld'`, `484 × 728` coordinate grid
     with `~25–30` carved screen-equivalents):** **The Grand Cistern** central
     subterranean hub + **`6` Regional Bypass Caves & Inverted-Siphon Culverts**
