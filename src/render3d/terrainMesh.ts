@@ -17,6 +17,7 @@ import {
   type TerrainAtlasData,
   type UvRect,
   type WaterKind,
+  worldToLocal,
 } from './types';
 
 export interface TerrainMeshHandle {
@@ -33,17 +34,57 @@ const OVERVIEW_CREASE_HIDE_SPAN = 140;
 const OUT_OF_BOUNDS_LOW_Y = -1.5;
 const SKIRT_EPS = 0.005;
 const WATER_FPS = 3.2;
-const SHORE_FOAM_WIDTH = 0.11;
 const SHORE_FOAM_INSET = 0.003;
-const SHORE_FOAM_Y_OFFSET = 0.005;
+const MAX_SHORE_DIST = 3.0;
 
 export interface WaterCelUniforms extends CelUniforms {
   uWaterTime: { value: number };
 }
 
+export interface HydrologyNodeSpec {
+  id: string;
+  kind: string;
+  x: number;
+  y: number;
+  radius?: number;
+}
+
+export interface HydrologySegmentSpec {
+  id: string;
+  from: string;
+  to: string;
+  branch?: string;
+  width?: number;
+}
+
+export interface HydrologyGraphSpec {
+  stream_id?: string;
+  nodes?: HydrologyNodeSpec[];
+  segments?: HydrologySegmentSpec[];
+}
+
+export interface BramblesWaterFields {
+  width: number;
+  height: number;
+  /** Per-cell flow vector [fx, fz] (length = width * height * 2). */
+  cellFlow: Float32Array;
+  /** Per-vertex flow vector [fx, fz] at grid corners (0..width, 0..height). */
+  cornerFlow: Float32Array;
+  /** Per-vertex shore distance 0..3 at grid corners (0..width, 0..height). */
+  cornerShoreDist: Float32Array;
+  cellFlowAt(lx: number, ly: number): { fx: number; fz: number };
+  cellFlowAtWorld(wx: number, wy: number): { fx: number; fz: number };
+  cornerFlowAt(vx: number, vz: number): { fx: number; fz: number };
+  cornerShoreDistAt(vx: number, vz: number): number;
+}
+
 const WATER_CEL_PARS_FRAGMENT = /* glsl */ `
 uniform float uWaterTime;
 varying float vIsShallow;
+varying vec2 vWaterFlow;
+varying float vShoreDist;
+varying float vWaterMode;
+varying vec2 vWaterfallUv;
 varying vec3 vWaterWorldPos;
 varying vec3 vWaterWorldNormal;
 
@@ -80,58 +121,190 @@ float wwGyroidWave( vec2 q ) {
 	return ( cos( q.x ) + cos( -0.5 * q.x + 0.8660254 * q.y ) + cos( -0.5 * q.x - 0.8660254 * q.y ) ) * 0.3333333;
 }
 
-vec3 evaluateWindWakerWaterLinear() {
-	// Great Sea cerulean deep water vs Outset Island luminous lagoon-aqua shallows
-	const vec3 deepSrgb = vec3( 0.16, 0.55, 0.86 );
-	const vec3 shallowSrgb = vec3( 0.30, 0.76, 0.84 );
-	const vec3 foamSrgb = vec3( 0.95, 0.99, 0.99 );
+vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
+	// 3-Part Wind Waker palette (sRGB -> linear)
+	const vec3 deepSrgb = vec3( 0.15, 0.54, 0.86 );
+	const vec3 midReefSrgb = vec3( 0.23, 0.68, 0.86 );
+	const vec3 lagoonSrgb = vec3( 0.35, 0.81, 0.85 );
+	const vec3 riverLaneSrgb = vec3( 0.28, 0.72, 0.90 );
+	const vec3 riverWhiteSrgb = vec3( 0.96, 1.0, 1.0 );
+
+	const vec3 wfGrooveSrgb = vec3( 0.17, 0.57, 0.88 );
+	const vec3 wfSheetSrgb = vec3( 0.40, 0.85, 0.95 );
+	const vec3 wfWhiteSrgb = vec3( 0.97, 1.0, 1.0 );
+
 	vec3 deepLin = pow( deepSrgb, vec3( 2.2 ) );
-	vec3 shallowLin = pow( shallowSrgb, vec3( 2.2 ) );
-	vec3 foamLin = pow( foamSrgb, vec3( 2.2 ) );
+	vec3 midReefLin = pow( midReefSrgb, vec3( 2.2 ) );
+	vec3 lagoonLin = pow( lagoonSrgb, vec3( 2.2 ) );
+	vec3 riverLaneLin = pow( riverLaneSrgb, vec3( 2.2 ) );
+	vec3 riverWhiteLin = pow( riverWhiteSrgb, vec3( 2.2 ) );
 
-	float shallowMix = clamp( vIsShallow, 0.0, 1.0 );
-	vec3 baseCol = mix( deepLin, shallowLin, shallowMix );
+	vec3 wfGrooveLin = pow( wfGrooveSrgb, vec3( 2.2 ) );
+	vec3 wfSheetLin = pow( wfSheetSrgb, vec3( 2.2 ) );
+	vec3 wfWhiteLin = pow( wfWhiteSrgb, vec3( 2.2 ) );
 
-	if ( abs( vWaterWorldNormal.y ) < 0.5 ) {
-		// Vertical / sloped waterfall cascades: crisp downward Wind Waker foam ribbons
-		float lateral = vWaterWorldPos.x + vWaterWorldPos.z;
-		float rush = vWaterWorldPos.y * 5.8 + uWaterTime * 4.6;
-		float stripeField = sin( lateral * 9.5 + sin( rush * 0.85 ) * 0.9 ) * 0.5 + 0.5;
-		float frothField = sin( rush * 2.2 + cos( lateral * 6.0 ) * 1.4 ) * 0.5 + 0.5;
-		float wfVal = stripeField * 0.65 + frothField * 0.35;
-		float wfAa = clamp( fwidth( wfVal ), 0.015, 0.12 );
-		float wfFoam = smoothstep( 0.54 - wfAa, 0.54 + wfAa, wfVal );
-		return mix( shallowLin, foamLin, wfFoam );
+	// Regime 3B: Plunge-Pool Churning Boil Pad (vWaterMode == 3.0)
+	if ( vWaterMode >= 2.5 ) {
+		float uAcross = vWaterfallUv.x;
+		float distImpact = clamp( vWaterfallUv.y, 0.0, 1.0 );
+		float scallop = 0.14 * sin( uAcross * 8.0 ) + 0.06 * cos( uAcross * 13.0 - uWaterTime * 3.1 );
+
+		// Scalloped splash crown right around waterfall impact (vWaterfallUv.y < 0.35)
+		float crownField = distImpact + scallop * 0.45;
+		float crownAa = clamp( fwidth( crownField ), 0.012, 0.065 );
+		float crownFoam = 1.0 - smoothstep( 0.35 - crownAa, 0.35 + crownAa, crownField );
+
+		// Expanding scalloped cel foam rings
+		float boilArg = distImpact * 2.2 - uWaterTime * 2.6 + scallop;
+		float boilPhase = fract( boilArg );
+		float boilAa = clamp( fwidth( boilArg ), 0.015, 0.085 );
+		float boilTaper = 1.0 - smoothstep( 0.22, 0.96, distImpact );
+		float ringHalfW = 0.21 * boilTaper;
+		float ringFoam = ( 1.0 - smoothstep( ringHalfW - boilAa, ringHalfW + boilAa, abs( boilPhase - 0.5 ) ) )
+			* step( 0.025, boilTaper );
+
+		float aquaCushion = 1.0 - smoothstep( 0.44, 0.68, distImpact + scallop * 0.3 );
+		float whiteBoil = max( crownFoam, ringFoam );
+		ioAlpha = clamp( max( whiteBoil, aquaCushion * 0.88 ), 0.0, 1.0 );
+		return mix( wfSheetLin, wfWhiteLin, whiteBoil );
 	}
 
-	// Horizontal water: 2 interfering cellular Voronoi + hex-gyroid wave fields
+	// Regime 3A: Vertical 3D Waterfall Curtain + Rolled Crest Lip (vWaterMode == 2.0)
+	if ( vWaterMode > 1.5 || abs( vWaterWorldNormal.y ) < 0.5 ) {
+		float uAcross = vWaterMode > 1.5 ? vWaterfallUv.x : ( vWaterWorldPos.x + vWaterWorldPos.z );
+		float vDown = vWaterMode > 1.5 ? clamp( vWaterfallUv.y, 0.0, 1.0 ) : fract( -vWaterWorldPos.y );
+		float scroll = vDown * 2.6 - uWaterTime * 3.8;
+
+		float fluteA = sin( uAcross * 6.28318 * 1.5 );
+		float fluteB = cos( uAcross * 6.28318 * 3.0 + sin( scroll ) * 0.6 );
+		float streakWave = sin( scroll * 3.2 + cos( uAcross * 9.0 ) * 1.5 );
+		float colField = fluteA * 0.36 + fluteB * 0.30 + streakWave * 0.34;
+		float wfAa = clamp( fwidth( colField ), 0.015, 0.12 );
+
+		// 3 flat graphic Wind Waker cel waterfall tones
+		float sheetMask = smoothstep( -0.22 - wfAa, -0.22 + wfAa, colField );
+		float ribbonMask = smoothstep( 0.30 - wfAa, 0.30 + wfAa, colField );
+
+		float crestWave = 0.022 * sin( uAcross * 6.28318 * 2.0 + uWaterTime * 3.2 );
+		float baseWave = 0.032 * sin( uAcross * 6.28318 * 2.5 - uWaterTime * 4.4 );
+		float crestFoam = 1.0 - smoothstep( 0.125, 0.155, vDown + crestWave );
+		float splashBaseFoam = smoothstep( 0.825, 0.855, vDown + baseWave );
+		float whiteMask = clamp( max( ribbonMask, max( crestFoam, splashBaseFoam ) ), 0.0, 1.0 );
+
+		vec3 wfCol = mix( wfGrooveLin, wfSheetLin, sheetMask );
+		return mix( wfCol, wfWhiteLin, whiteMask );
+	}
+
+	// Regimes 1 & 2: Horizontal Surface Water (Calm Ponds, Flowing Rivers & Near-Shore Surf)
 	vec2 p = vWaterWorldPos.xz;
-	vec2 swellWarp = vec2(
-		sin( p.y * 0.75 + uWaterTime * 0.45 ),
-		cos( p.x * 0.72 - uWaterTime * 0.40 )
-	) * 0.18;
 
-	float edgeA = wwVoronoiEdge(
-		( p + swellWarp ) * 0.56 + vec2( uWaterTime * 0.075, uWaterTime * 0.048 ),
-		uWaterTime * 0.72
+	// 2. Near-shore 2-step lagoon-aqua shallow rim + rhythmic double-band Wind Waker surf
+	float shoreWobble = 0.055 * sin( p.x * 2.2 + p.y * 1.9 + uWaterTime * 1.5 )
+		+ 0.03 * cos( p.x * 3.7 - p.y * 3.1 - uWaterTime * 1.1 );
+	float dShore = vShoreDist + shoreWobble;
+	float shoreAa = clamp( fwidth( dShore ), 0.008, 0.045 );
+
+	float midShallowBand = 1.0 - smoothstep( 1.10 - shoreAa, 1.10 + shoreAa, dShore );
+	float innerLagoonBand = max(
+		1.0 - smoothstep( 0.52 - shoreAa, 0.52 + shoreAa, dShore ),
+		smoothstep( 0.45, 0.55, vIsShallow )
 	);
-	float edgeB = wwVoronoiEdge(
-		( p - swellWarp * 0.7 ) * 0.92 + vec2( -uWaterTime * 0.062, uWaterTime * 0.082 ),
-		-uWaterTime * 0.58 + 1.7
+	vec3 baseCol = mix( deepLin, midReefLin, midShallowBand );
+	baseCol = mix( baseCol, lagoonLin, innerLagoonBand );
+
+	// 1. Calm Pond Voronoi Lace vs Anisotropic Flowing River Ribbons
+	float flowMag = length( vWaterFlow );
+	float riverMix = smoothstep( 0.12, 0.45, flowMag );
+	float openWaterFade = mix(
+		smoothstep( 0.32, 0.85, vShoreDist ),
+		smoothstep( 0.22, 0.62, vShoreDist ),
+		riverMix
 	);
-	float gyroid = wwGyroidWave( p * 1.65 + vec2( uWaterTime * 0.24, -uWaterTime * 0.19 ) );
 
-	float primaryWidth = 0.058 + 0.014 * gyroid;
-	float aaA = clamp( fwidth( edgeA ), 0.005, 0.035 );
-	float laceA = 1.0 - smoothstep( primaryWidth - aaA, primaryWidth + aaA, edgeA );
+	vec3 pondCol = baseCol;
+	if ( riverMix < 0.999 ) {
+		vec2 swellWarp = vec2(
+			sin( p.y * 0.75 + uWaterTime * 0.45 ),
+			cos( p.x * 0.72 - uWaterTime * 0.40 )
+		) * 0.18;
 
-	// Secondary delicate cross-web cusps where both wave lattices crest together
-	float cuspField = edgeA * 0.55 + edgeB * 0.45;
-	float aaC = clamp( fwidth( cuspField ), 0.005, 0.035 );
-	float laceB = 1.0 - smoothstep( 0.042 - aaC, 0.042 + aaC, cuspField );
+		float edgeA = wwVoronoiEdge(
+			( p + swellWarp ) * 0.56 + vec2( uWaterTime * 0.075, uWaterTime * 0.048 ),
+			uWaterTime * 0.72
+		);
+		float edgeB = wwVoronoiEdge(
+			( p - swellWarp * 0.7 ) * 0.92 + vec2( -uWaterTime * 0.062, uWaterTime * 0.082 ),
+			-uWaterTime * 0.58 + 1.7
+		);
+		float gyroid = wwGyroidWave( p * 1.65 + vec2( uWaterTime * 0.24, -uWaterTime * 0.19 ) );
 
-	float foamMask = max( laceA, laceB * 0.85 );
-	return mix( baseCol, foamLin, foamMask );
+		float primaryWidth = 0.058 + 0.014 * gyroid;
+		float aaA = clamp( fwidth( edgeA ), 0.005, 0.035 );
+		float laceA = 1.0 - smoothstep( primaryWidth - aaA, primaryWidth + aaA, edgeA );
+
+		float cuspField = edgeA * 0.55 + edgeB * 0.45;
+		float aaC = clamp( fwidth( cuspField ), 0.005, 0.035 );
+		float laceB = 1.0 - smoothstep( 0.042 - aaC, 0.042 + aaC, cuspField );
+
+		float pondFoam = max( laceA, laceB * 0.85 ) * openWaterFade;
+		pondCol = mix( baseCol, riverWhiteLin, pondFoam );
+	}
+
+	vec3 riverCol = baseCol;
+	if ( riverMix > 0.001 ) {
+		vec2 flowDir = vWaterFlow / max( flowMag, 0.0001 );
+		vec2 perpDir = vec2( -flowDir.y, flowDir.x );
+		float sAlong = dot( p, flowDir );
+		float sAcross = dot( p, perpDir );
+
+		float meander = 0.22 * sin( sAlong * 1.1 - uWaterTime * 1.6 );
+		float advect = sAlong * 0.85 - uWaterTime * ( 1.8 + 0.9 * flowMag );
+
+		// Layer 1: Subtle flat luminous aqua current lanes (0.28, 0.72, 0.90)
+		float laneWave = sin( ( sAcross + meander ) * 5.2 + sin( advect * 0.9 ) * 0.75 ) * 0.5 + 0.5;
+		float laneGate = sin( advect * 1.35 + sAcross * 1.9 ) * 0.5 + 0.5;
+		float laneVal = laneWave * 0.68 + laneGate * 0.32;
+		float laneAa = clamp( fwidth( laneVal ), 0.012, 0.08 );
+		float laneMask = smoothstep( 0.52 - laneAa, 0.52 + laneAa, laneVal ) * openWaterFade;
+
+		// Layer 2: 4.5x downstream-elongated Wind Waker white cel current streaks & V-eddies
+		vec2 riverVoronoiUv = vec2( advect * 0.42, ( sAcross + meander * 0.85 ) * 1.89 );
+		float vEddyEdge = wwVoronoiEdge( riverVoronoiUv, uWaterTime * 1.15 );
+		float vEddyAa = clamp( fwidth( vEddyEdge ), 0.008, 0.05 );
+		float vEddyMask = 1.0 - smoothstep( 0.050 - vEddyAa, 0.050 + vEddyAa, vEddyEdge );
+
+		float streakHarmonic = sin( ( sAcross + meander ) * 9.4 + cos( advect * 1.7 ) * 0.85 ) * 0.5 + 0.5;
+		float streakPulse = sin( advect * 2.3 + sin( sAcross * 4.2 ) * 1.1 ) * 0.5 + 0.5;
+		float streakVal = streakHarmonic * 0.62 + streakPulse * 0.38;
+		float streakAa = clamp( fwidth( streakVal ), 0.012, 0.09 );
+		float streakMask = smoothstep( 0.74 - streakAa, 0.74 + streakAa, streakVal );
+
+		float whiteStreamMask = max( streakMask, vEddyMask * 0.9 ) * openWaterFade;
+		riverCol = mix( baseCol, riverLaneLin, laneMask * 0.78 );
+		riverCol = mix( riverCol, riverWhiteLin, whiteStreamMask );
+	}
+
+	vec3 surfaceCol = mix( pondCol, riverCol, riverMix );
+
+	// Near-shore lapping surf (vShoreDist < 1.45): outer cel foam lip + inward-rolling secondary surf ring
+	if ( vShoreDist < 1.45 ) {
+		float lipThresh = 0.19 + 0.045 * sin( uWaterTime * 2.0 + p.x * 1.4 + p.y * 1.6 );
+		float outerLipFoam = 1.0 - smoothstep( lipThresh - shoreAa, lipThresh + shoreAa, dShore );
+
+		float ringArg = dShore * 1.25 + uWaterTime * 0.42;
+		float ringCoord = fract( ringArg );
+		float ringAa = clamp( fwidth( ringArg ), 0.012, 0.07 );
+		float ringTaper = smoothstep( 0.22, 0.36, dShore ) * ( 1.0 - smoothstep( 0.80, 1.18, dShore ) );
+		ringTaper *= mix( 1.0, 0.48, riverMix );
+		float halfW = 0.085 * ringTaper;
+		float secondarySurfRing = ( 1.0 - smoothstep( halfW - ringAa, halfW + ringAa, abs( ringCoord - 0.52 ) ) )
+			* step( 0.008, halfW );
+
+		float shoreSurfMask = max( outerLipFoam, secondarySurfRing );
+		surfaceCol = mix( surfaceCol, riverWhiteLin, shoreSurfMask );
+	}
+
+	return surfaceCol;
 }
 `;
 
@@ -146,15 +319,20 @@ export function applyWaterCelShaderPatch(
   const vertBeginAnchor = '#include <begin_vertex>';
   const fragCommonAnchor = '#include <common>';
   const fragMapAnchor = '#include <map_fragment>';
+  const celDirectShadeAnchor = 'vec3 celShade = mix( bandShadow, bandSun, sunBand );';
+  const celIndirectShadeAnchor =
+    'reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 0.43, 0.54, 0.72 );';
 
   if (
     !shader.vertexShader.includes(vertCommonAnchor) ||
     !shader.vertexShader.includes(vertBeginAnchor) ||
     !shader.fragmentShader.includes(fragCommonAnchor) ||
-    !shader.fragmentShader.includes(fragMapAnchor)
+    !shader.fragmentShader.includes(fragMapAnchor) ||
+    !shader.fragmentShader.includes(celDirectShadeAnchor) ||
+    !shader.fragmentShader.includes(celIndirectShadeAnchor)
   ) {
     throw new Error(
-      'Water MeshStandardMaterial shader missing expected Three.js r174 #include anchors',
+      'Water MeshStandardMaterial shader missing expected Three.js r174 / cel anchors',
     );
   }
 
@@ -163,7 +341,15 @@ export function applyWaterCelShaderPatch(
       vertCommonAnchor,
       `${vertCommonAnchor}
 attribute float aIsShallow;
+attribute vec2 aWaterFlow;
+attribute float aShoreDist;
+attribute float aWaterMode;
+attribute vec2 aWaterfallUv;
 varying float vIsShallow;
+varying vec2 vWaterFlow;
+varying float vShoreDist;
+varying float vWaterMode;
+varying vec2 vWaterfallUv;
 varying vec3 vWaterWorldPos;
 varying vec3 vWaterWorldNormal;`,
     )
@@ -171,6 +357,10 @@ varying vec3 vWaterWorldNormal;`,
       vertBeginAnchor,
       `${vertBeginAnchor}
 	vIsShallow = aIsShallow;
+	vWaterFlow = aWaterFlow;
+	vShoreDist = aShoreDist;
+	vWaterMode = aWaterMode;
+	vWaterfallUv = aWaterfallUv;
 	vWaterWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 	vWaterWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`,
     );
@@ -178,10 +368,27 @@ varying vec3 vWaterWorldNormal;`,
   shader.fragmentShader = shader.fragmentShader
     .replace(fragCommonAnchor, `${fragCommonAnchor}\n${WATER_CEL_PARS_FRAGMENT}`)
     .replace(
+      celDirectShadeAnchor,
+      `vec3 celShade = vWaterMode > 1.5
+			? mix( vec3( 0.88, 0.93, 0.99 ), vec3( 1.04, 1.03, 0.98 ), sunBand )
+			: mix( bandShadow, bandSun, sunBand );`,
+    )
+    .replace(
+      celIndirectShadeAnchor,
+      `reflectedLight.indirectDiffuse += material.diffuseColor * ( vWaterMode > 1.5 ? vec3( 0.88, 0.93, 0.99 ) : vec3( 0.43, 0.54, 0.72 ) );`,
+    )
+    .replace(
       fragMapAnchor,
       `${fragMapAnchor}
 	if ( uCelEnabled > 0.5 ) {
-		diffuseColor.rgb = evaluateWindWakerWaterLinear();
+		float wwWaterAlpha = 1.0;
+		diffuseColor.rgb = evaluateWindWakerWaterLinear( wwWaterAlpha );
+		if ( vWaterMode >= 2.5 ) {
+			if ( wwWaterAlpha < 0.02 ) {
+				discard;
+			}
+			diffuseColor.a *= wwWaterAlpha;
+		}
 	}`,
     );
 }
@@ -243,9 +450,11 @@ interface WaterBuffers {
   positions: number[];
   normals: number[];
   isShallow: number[];
+  waterFlows: number[];
+  shoreDists: number[];
+  waterModes: number[];
+  waterfallUvs: number[];
   uvFrames: [number[], number[], number[]];
-  foamPositions: number[];
-  foamNormals: number[];
 }
 
 function isRoadNeighbourChar(ch: string): boolean {
@@ -844,48 +1053,781 @@ function emitBox(
   }
 }
 
-function pushWaterQuad(
+interface WaterVertexAttrs {
+  x: number;
+  y: number;
+  z: number;
+  fx: number;
+  fz: number;
+  shoreDist: number;
+  waterMode: number;
+  wfU: number;
+  wfV: number;
+  uFrame0: [number, number];
+  uFrame1: [number, number];
+  uFrame2: [number, number];
+}
+
+function pushWaterTri(
   wbuf: WaterBuffers,
-  atlas: TerrainAtlasData,
-  waterKind: WaterKind,
-  x0: number,
-  y0: number,
-  z0: number,
-  x1: number,
-  y1: number,
-  z1: number,
-  x2: number,
-  y2: number,
-  z2: number,
-  x3: number,
-  y3: number,
-  z3: number,
+  shallowVal: number,
   nx: number,
   ny: number,
   nz: number,
+  vA: WaterVertexAttrs,
+  vB: WaterVertexAttrs,
+  vC: WaterVertexAttrs,
 ): void {
-  const shallowVal = waterKind === 'shallow' ? 1.0 : 0.0;
-  wbuf.positions.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, x0, y0, z0, x2, y2, z2, x3, y3, z3);
-  for (let i = 0; i < 6; i++) {
+  const verts: [WaterVertexAttrs, WaterVertexAttrs, WaterVertexAttrs] = [vA, vB, vC];
+  for (let i = 0; i < 3; i++) {
+    const v = verts[i];
+    wbuf.positions.push(v.x, v.y, v.z);
     wbuf.normals.push(nx, ny, nz);
     wbuf.isShallow.push(shallowVal);
-  }
-  for (let frame = 0; frame < 3; frame++) {
-    const uv = atlas.resolveWaterUv(waterKind, frame);
-    const dst = wbuf.uvFrames[frame];
-    if (dst) {
-      dst.push(uv.u0, uv.v0, uv.u0, uv.v1, uv.u1, uv.v1, uv.u0, uv.v0, uv.u1, uv.v1, uv.u1, uv.v0);
-    }
+    wbuf.waterFlows.push(v.fx, v.fz);
+    wbuf.shoreDists.push(v.shoreDist);
+    wbuf.waterModes.push(v.waterMode);
+    wbuf.waterfallUvs.push(v.wfU, v.wfV);
+    wbuf.uvFrames[0].push(v.uFrame0[0], v.uFrame0[1]);
+    wbuf.uvFrames[1].push(v.uFrame1[0], v.uFrame1[1]);
+    wbuf.uvFrames[2].push(v.uFrame2[0], v.uFrame2[1]);
   }
 }
 
+function resolveAtlasWaterFrames(
+  atlas: TerrainAtlasData,
+  waterKind: WaterKind,
+): [UvRect, UvRect, UvRect] {
+  return [
+    atlas.resolveWaterUv(waterKind, 0),
+    atlas.resolveWaterUv(waterKind, 1),
+    atlas.resolveWaterUv(waterKind, 2),
+  ];
+}
+
+function pushSurfaceWaterQuad(
+  wbuf: WaterBuffers,
+  atlas: TerrainAtlasData,
+  waterFields: BramblesWaterFields,
+  waterKind: WaterKind,
+  lx: number,
+  ly: number,
+  wx0: number,
+  wx1: number,
+  wz0: number,
+  wz1: number,
+  wy: number,
+): void {
+  const shallowVal = waterKind === 'shallow' ? 1.0 : 0.0;
+  const [f0, f1, f2] = resolveAtlasWaterFrames(atlas, waterKind);
+
+  const flowNW = waterFields.cornerFlowAt(lx, ly);
+  const flowSW = waterFields.cornerFlowAt(lx, ly + 1);
+  const flowSE = waterFields.cornerFlowAt(lx + 1, ly + 1);
+  const flowNE = waterFields.cornerFlowAt(lx + 1, ly);
+
+  const dNW = waterFields.cornerShoreDistAt(lx, ly);
+  const dSW = waterFields.cornerShoreDistAt(lx, ly + 1);
+  const dSE = waterFields.cornerShoreDistAt(lx + 1, ly + 1);
+  const dNE = waterFields.cornerShoreDistAt(lx + 1, ly);
+
+  const vNW: WaterVertexAttrs = {
+    x: wx0,
+    y: wy,
+    z: wz0,
+    fx: flowNW.fx,
+    fz: flowNW.fz,
+    shoreDist: dNW,
+    waterMode: 0.0,
+    wfU: 0.0,
+    wfV: 0.0,
+    uFrame0: [f0.u0, f0.v0],
+    uFrame1: [f1.u0, f1.v0],
+    uFrame2: [f2.u0, f2.v0],
+  };
+  const vSW: WaterVertexAttrs = {
+    x: wx0,
+    y: wy,
+    z: wz1,
+    fx: flowSW.fx,
+    fz: flowSW.fz,
+    shoreDist: dSW,
+    waterMode: 0.0,
+    wfU: 0.0,
+    wfV: 0.0,
+    uFrame0: [f0.u0, f0.v1],
+    uFrame1: [f1.u0, f1.v1],
+    uFrame2: [f2.u0, f2.v1],
+  };
+  const vSE: WaterVertexAttrs = {
+    x: wx1,
+    y: wy,
+    z: wz1,
+    fx: flowSE.fx,
+    fz: flowSE.fz,
+    shoreDist: dSE,
+    waterMode: 0.0,
+    wfU: 0.0,
+    wfV: 0.0,
+    uFrame0: [f0.u1, f0.v1],
+    uFrame1: [f1.u1, f1.v1],
+    uFrame2: [f2.u1, f2.v1],
+  };
+  const vNE: WaterVertexAttrs = {
+    x: wx1,
+    y: wy,
+    z: wz0,
+    fx: flowNE.fx,
+    fz: flowNE.fz,
+    shoreDist: dNE,
+    waterMode: 0.0,
+    wfU: 0.0,
+    wfV: 0.0,
+    uFrame0: [f0.u1, f0.v0],
+    uFrame1: [f1.u1, f1.v0],
+    uFrame2: [f2.u1, f2.v0],
+  };
+
+  // Pick rotation-symmetric quad diagonal so concave/convex 90-degree bank corners curve smoothly
+  if (dNW + dSE >= dNE + dSW) {
+    pushWaterTri(wbuf, shallowVal, 0, 1, 0, vNW, vSW, vSE);
+    pushWaterTri(wbuf, shallowVal, 0, 1, 0, vNW, vSE, vNE);
+  } else {
+    pushWaterTri(wbuf, shallowVal, 0, 1, 0, vNW, vSW, vNE);
+    pushWaterTri(wbuf, shallowVal, 0, 1, 0, vSW, vSE, vNE);
+  }
+}
+
+function pushWaterfallStripQuad(
+  wbuf: WaterBuffers,
+  atlas: TerrainAtlasData,
+  x0: number,
+  x1: number,
+  yTop: number,
+  zTop: number,
+  yBot: number,
+  zBot: number,
+  u0: number,
+  u1: number,
+  vTop: number,
+  vBot: number,
+  dirSign: 1 | -1,
+): void {
+  const [f0, f1, f2] = resolveAtlasWaterFrames(atlas, 'waterfall');
+  const dy = Math.max(1e-4, yTop - yBot);
+  const dz = Math.abs(zBot - zTop);
+  const nLen = Math.hypot(dy, dz) || 1;
+  const ny = dz / nLen;
+  const nz = (dirSign * dy) / nLen;
+
+  if (dirSign === 1) {
+    // Pouring South (+Z): TL(x0,top) -> BL(x0,bot) -> BR(x1,bot) -> TR(x1,top)
+    const vTL: WaterVertexAttrs = {
+      x: x0,
+      y: yTop,
+      z: zTop,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u0,
+      wfV: vTop,
+      uFrame0: [f0.u0, f0.v0],
+      uFrame1: [f1.u0, f1.v0],
+      uFrame2: [f2.u0, f2.v0],
+    };
+    const vBL: WaterVertexAttrs = {
+      x: x0,
+      y: yBot,
+      z: zBot,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u0,
+      wfV: vBot,
+      uFrame0: [f0.u0, f0.v1],
+      uFrame1: [f1.u0, f1.v1],
+      uFrame2: [f2.u0, f2.v1],
+    };
+    const vBR: WaterVertexAttrs = {
+      x: x1,
+      y: yBot,
+      z: zBot,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u1,
+      wfV: vBot,
+      uFrame0: [f0.u1, f0.v1],
+      uFrame1: [f1.u1, f1.v1],
+      uFrame2: [f2.u1, f2.v1],
+    };
+    const vTR: WaterVertexAttrs = {
+      x: x1,
+      y: yTop,
+      z: zTop,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u1,
+      wfV: vTop,
+      uFrame0: [f0.u1, f0.v0],
+      uFrame1: [f1.u1, f1.v0],
+      uFrame2: [f2.u1, f2.v0],
+    };
+    pushWaterTri(wbuf, 0.0, 0, ny, nz, vTL, vBL, vBR);
+    pushWaterTri(wbuf, 0.0, 0, ny, nz, vTL, vBR, vTR);
+  } else {
+    // Pouring North (-Z): TL(x1,top) -> BL(x1,bot) -> BR(x0,bot) -> TR(x0,top)
+    const vTL: WaterVertexAttrs = {
+      x: x1,
+      y: yTop,
+      z: zTop,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u1,
+      wfV: vTop,
+      uFrame0: [f0.u1, f0.v0],
+      uFrame1: [f1.u1, f1.v0],
+      uFrame2: [f2.u1, f2.v0],
+    };
+    const vBL: WaterVertexAttrs = {
+      x: x1,
+      y: yBot,
+      z: zBot,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u1,
+      wfV: vBot,
+      uFrame0: [f0.u1, f0.v1],
+      uFrame1: [f1.u1, f1.v1],
+      uFrame2: [f2.u1, f2.v1],
+    };
+    const vBR: WaterVertexAttrs = {
+      x: x0,
+      y: yBot,
+      z: zBot,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u0,
+      wfV: vBot,
+      uFrame0: [f0.u0, f0.v1],
+      uFrame1: [f1.u0, f1.v1],
+      uFrame2: [f2.u0, f2.v1],
+    };
+    const vTR: WaterVertexAttrs = {
+      x: x0,
+      y: yTop,
+      z: zTop,
+      fx: 0,
+      fz: 0,
+      shoreDist: MAX_SHORE_DIST,
+      waterMode: 2.0,
+      wfU: u0,
+      wfV: vTop,
+      uFrame0: [f0.u0, f0.v0],
+      uFrame1: [f1.u0, f1.v0],
+      uFrame2: [f2.u0, f2.v0],
+    };
+    pushWaterTri(wbuf, 0.0, 0, ny, nz, vTL, vBL, vBR);
+    pushWaterTri(wbuf, 0.0, 0, ny, nz, vTL, vBR, vTR);
+  }
+}
+
+function pushPlungeBoilQuad(
+  wbuf: WaterBuffers,
+  atlas: TerrainAtlasData,
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  y: number,
+  u0: number,
+  u1: number,
+  distAtZ0: number,
+  distAtZ1: number,
+): void {
+  const [f0, f1, f2] = resolveAtlasWaterFrames(atlas, 'shallow');
+  const vNW: WaterVertexAttrs = {
+    x: x0,
+    y,
+    z: z0,
+    fx: 0,
+    fz: 0,
+    shoreDist: MAX_SHORE_DIST,
+    waterMode: 3.0,
+    wfU: u0,
+    wfV: distAtZ0,
+    uFrame0: [f0.u0, f0.v0],
+    uFrame1: [f1.u0, f1.v0],
+    uFrame2: [f2.u0, f2.v0],
+  };
+  const vSW: WaterVertexAttrs = {
+    x: x0,
+    y,
+    z: z1,
+    fx: 0,
+    fz: 0,
+    shoreDist: MAX_SHORE_DIST,
+    waterMode: 3.0,
+    wfU: u0,
+    wfV: distAtZ1,
+    uFrame0: [f0.u0, f0.v1],
+    uFrame1: [f1.u0, f1.v1],
+    uFrame2: [f2.u0, f2.v1],
+  };
+  const vSE: WaterVertexAttrs = {
+    x: x1,
+    y,
+    z: z1,
+    fx: 0,
+    fz: 0,
+    shoreDist: MAX_SHORE_DIST,
+    waterMode: 3.0,
+    wfU: u1,
+    wfV: distAtZ1,
+    uFrame0: [f0.u1, f0.v1],
+    uFrame1: [f1.u1, f1.v1],
+    uFrame2: [f2.u1, f2.v1],
+  };
+  const vNE: WaterVertexAttrs = {
+    x: x1,
+    y,
+    z: z0,
+    fx: 0,
+    fz: 0,
+    shoreDist: MAX_SHORE_DIST,
+    waterMode: 3.0,
+    wfU: u1,
+    wfV: distAtZ0,
+    uFrame0: [f0.u1, f0.v0],
+    uFrame1: [f1.u1, f1.v0],
+    uFrame2: [f2.u1, f2.v0],
+  };
+  pushWaterTri(wbuf, 1.0, 0, 1, 0, vNW, vSW, vSE);
+  pushWaterTri(wbuf, 1.0, 0, 1, 0, vNW, vSE, vNE);
+}
+
+export function computeBramblesWaterFields(
+  map: BramblesMapData,
+  heightfield: BramblesHeightfield,
+): BramblesWaterFields {
+  const width = heightfield.width;
+  const height = heightfield.height;
+  const totalCells = width * height;
+  const cornerStride = width + 1;
+  const totalCorners = cornerStride * (height + 1);
+
+  const safeCellAt = (lx: number, ly: number): CellColumnSpec | null => {
+    if (lx < 0 || lx >= width || ly < 0 || ly >= height) {
+      return null;
+    }
+    return heightfield.cellAt(lx, ly);
+  };
+
+  // 1. Parse hydrology_graph directed segments & source/sink basin exclusions
+  const hydro = (map as { hydrology_graph?: HydrologyGraphSpec }).hydrology_graph;
+  const nodeById = new Map<string, HydrologyNodeSpec>();
+  const rawNodes = hydro?.nodes ?? [];
+  for (let i = 0; i < rawNodes.length; i++) {
+    const n = rawNodes[i];
+    if (n) {
+      nodeById.set(n.id, n);
+    }
+  }
+
+  interface LocalSegment {
+    ax: number;
+    az: number;
+    bx: number;
+    bz: number;
+    ux: number;
+    uz: number;
+    len: number;
+    maxDist: number;
+    sourceExcludeAlong: number;
+    sinkExcludeRadius: number;
+  }
+
+  const localSegments: LocalSegment[] = [];
+  const rawSegments = hydro?.segments ?? [];
+  for (let i = 0; i < rawSegments.length; i++) {
+    const seg = rawSegments[i];
+    if (!seg) {
+      continue;
+    }
+    const fromNode = nodeById.get(seg.from);
+    const toNode = nodeById.get(seg.to);
+    if (!fromNode || !toNode) {
+      continue;
+    }
+    const pA = worldToLocal(map.window, fromNode.x, fromNode.y);
+    const pB = worldToLocal(map.window, toNode.x, toNode.y);
+    const dx = pB.lx - pA.lx;
+    const dz = pB.ly - pA.ly;
+    const len = Math.hypot(dx, dz);
+    if (len <= 1e-4) {
+      continue;
+    }
+    const srcRadius = fromNode.kind === 'source' ? (fromNode.radius ?? 5) : 0;
+    const sinkRadius = toNode.kind === 'local_sink' ? (toNode.radius ?? 5) : 0;
+    localSegments.push({
+      ax: pA.lx + 0.5,
+      az: pA.ly + 0.5,
+      bx: pB.lx + 0.5,
+      bz: pB.ly + 0.5,
+      ux: dx / len,
+      uz: dz / len,
+      len,
+      maxDist: (seg.width ?? 3) * 0.5 + 0.45,
+      sourceExcludeAlong: srcRadius > 2 ? srcRadius - 2 : 0,
+      sinkExcludeRadius: sinkRadius > 0 ? Math.max(1.8, sinkRadius * 0.45) : 0,
+    });
+  }
+
+  const cellFlow = new Float32Array(totalCells * 2);
+  const seededMask = new Uint8Array(totalCells);
+
+  // Pass 1A: Explicit current tiles ('1'..'4') and directed hydrology_graph stream segments
+  for (let ly = 0; ly < height; ly++) {
+    for (let lx = 0; lx < width; lx++) {
+      const idx = ly * width + lx;
+      const cell = heightfield.cellAt(lx, ly);
+      if (cell.waterKind === 'none') {
+        continue;
+      }
+
+      if (cell.waterKind === 'current_n' || cell.char === '1') {
+        cellFlow[idx * 2] = 0.0;
+        cellFlow[idx * 2 + 1] = -1.0;
+        seededMask[idx] = 1;
+        continue;
+      }
+      if (cell.waterKind === 'current_s' || cell.char === '2') {
+        cellFlow[idx * 2] = 0.0;
+        cellFlow[idx * 2 + 1] = 1.0;
+        seededMask[idx] = 1;
+        continue;
+      }
+      if (cell.waterKind === 'current_e' || cell.char === '3') {
+        cellFlow[idx * 2] = 1.0;
+        cellFlow[idx * 2 + 1] = 0.0;
+        seededMask[idx] = 1;
+        continue;
+      }
+      if (cell.waterKind === 'current_w' || cell.char === '4') {
+        cellFlow[idx * 2] = -1.0;
+        cellFlow[idx * 2 + 1] = 0.0;
+        seededMask[idx] = 1;
+        continue;
+      }
+
+      const px = lx + 0.5;
+      const pz = ly + 0.5;
+      let accX = 0.0;
+      let accZ = 0.0;
+      let bestWeight = 0.0;
+
+      for (let s = 0; s < localSegments.length; s++) {
+        const seg = localSegments[s];
+        if (!seg) {
+          continue;
+        }
+        const relX = px - seg.ax;
+        const relZ = pz - seg.az;
+        const along = relX * seg.ux + relZ * seg.uz;
+        if (along < -0.75 || along > seg.len + 0.75) {
+          continue;
+        }
+        if (seg.sourceExcludeAlong > 0 && along < seg.sourceExcludeAlong) {
+          continue;
+        }
+        if (seg.sinkExcludeRadius > 0) {
+          const distSink = Math.hypot(px - seg.bx, pz - seg.bz);
+          if (distSink < seg.sinkExcludeRadius) {
+            continue;
+          }
+        }
+        const clampedAlong = Math.max(0, Math.min(seg.len, along));
+        const nearX = seg.ax + seg.ux * clampedAlong;
+        const nearZ = seg.az + seg.uz * clampedAlong;
+        const perpDist = Math.hypot(px - nearX, pz - nearZ);
+        if (perpDist <= seg.maxDist) {
+          const w = 1.0 - (perpDist / (seg.maxDist + 0.5)) * 0.25;
+          accX += seg.ux * w;
+          accZ += seg.uz * w;
+          if (w > bestWeight) {
+            bestWeight = w;
+          }
+        }
+      }
+
+      const accLen = Math.hypot(accX, accZ);
+      if (accLen > 1e-4 && bestWeight > 0) {
+        const speed = 0.85 + 0.15 * Math.min(1.0, bestWeight);
+        cellFlow[idx * 2] = (accX / accLen) * speed;
+        cellFlow[idx * 2 + 1] = (accZ / accLen) * speed;
+        seededMask[idx] = 1;
+      }
+    }
+  }
+
+  // Pass 1B: Narrow-channel fallback (width <= 4 tiles, calm wide basins stay (0, 0))
+  const countSpan = (lx: number, ly: number, dx: number, dz: number, maxSteps: number): number => {
+    let steps = 0;
+    for (let k = 1; k <= maxSteps; k++) {
+      const c = safeCellAt(lx + dx * k, ly + dz * k);
+      if (c && c.waterKind !== 'none') {
+        steps++;
+      } else {
+        break;
+      }
+    }
+    return steps;
+  };
+
+  for (let ly = 0; ly < height; ly++) {
+    for (let lx = 0; lx < width; lx++) {
+      const idx = ly * width + lx;
+      if (seededMask[idx] === 1) {
+        continue;
+      }
+      const cell = heightfield.cellAt(lx, ly);
+      if (cell.waterKind === 'none') {
+        continue;
+      }
+
+      const dryN = isDryShoreBank(safeCellAt(lx, ly - 1));
+      const dryS = isDryShoreBank(safeCellAt(lx, ly + 1));
+      const dryW = isDryShoreBank(safeCellAt(lx - 1, ly));
+      const dryE = isDryShoreBank(safeCellAt(lx + 1, ly));
+
+      const spanNS = 1 + countSpan(lx, ly, 0, -1, 5) + countSpan(lx, ly, 0, 1, 5);
+      const spanWE = 1 + countSpan(lx, ly, -1, 0, 5) + countSpan(lx, ly, 1, 0, 5);
+
+      const strictHoriz = dryN && dryS && !dryW && !dryE;
+      const strictVert = dryW && dryE && !dryN && !dryS;
+      const corridorHoriz = spanNS <= 4 && spanWE >= 6;
+      const corridorVert = spanWE <= 4 && spanNS >= 6;
+
+      if (strictHoriz || corridorHoriz) {
+        // Orient toward any seeded downstream flow along +/-X, defaulting to +X
+        let signX = 1.0;
+        for (let step = 1; step <= 6; step++) {
+          const rIdx = lx + step < width ? ly * width + (lx + step) : -1;
+          const lIdx = lx - step >= 0 ? ly * width + (lx - step) : -1;
+          if (rIdx >= 0 && seededMask[rIdx] === 1 && Math.abs(cellFlow[rIdx * 2] ?? 0) > 0.1) {
+            signX = (cellFlow[rIdx * 2] ?? 1) >= 0 ? 1.0 : -1.0;
+            break;
+          }
+          if (lIdx >= 0 && seededMask[lIdx] === 1 && Math.abs(cellFlow[lIdx * 2] ?? 0) > 0.1) {
+            signX = (cellFlow[lIdx * 2] ?? 1) >= 0 ? 1.0 : -1.0;
+            break;
+          }
+        }
+        cellFlow[idx * 2] = 0.55 * signX;
+        cellFlow[idx * 2 + 1] = 0.0;
+      } else if (strictVert || corridorVert) {
+        let signZ = 1.0;
+        for (let step = 1; step <= 6; step++) {
+          const dIdx = ly + step < height ? (ly + step) * width + lx : -1;
+          const uIdx = ly - step >= 0 ? (ly - step) * width + lx : -1;
+          if (dIdx >= 0 && seededMask[dIdx] === 1 && Math.abs(cellFlow[dIdx * 2 + 1] ?? 0) > 0.1) {
+            signZ = (cellFlow[dIdx * 2 + 1] ?? 1) >= 0 ? 1.0 : -1.0;
+            break;
+          }
+          if (uIdx >= 0 && seededMask[uIdx] === 1 && Math.abs(cellFlow[uIdx * 2 + 1] ?? 0) > 0.1) {
+            signZ = (cellFlow[uIdx * 2 + 1] ?? 1) >= 0 ? 1.0 : -1.0;
+            break;
+          }
+        }
+        cellFlow[idx * 2] = 0.0;
+        cellFlow[idx * 2 + 1] = 0.55 * signZ;
+      }
+    }
+  }
+
+  // Pass 1C: 3 bounded Jacobi smoothing passes over connected water cells
+  const scratchFlow = new Float32Array(totalCells * 2);
+  const dirs4: readonly [number, number][] = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ];
+  for (let pass = 0; pass < 3; pass++) {
+    for (let ly = 0; ly < height; ly++) {
+      for (let lx = 0; lx < width; lx++) {
+        const idx = ly * width + lx;
+        const cell = heightfield.cellAt(lx, ly);
+        if (cell.waterKind === 'none') {
+          scratchFlow[idx * 2] = 0;
+          scratchFlow[idx * 2 + 1] = 0;
+          continue;
+        }
+        const selfWeight = seededMask[idx] === 1 ? 2.0 : 1.0;
+        let sumX = (cellFlow[idx * 2] ?? 0) * selfWeight;
+        let sumZ = (cellFlow[idx * 2 + 1] ?? 0) * selfWeight;
+        let sumW = selfWeight;
+
+        for (let d = 0; d < 4; d++) {
+          const delta = dirs4[d];
+          if (!delta) {
+            continue;
+          }
+          const nx = lx + delta[0];
+          const ny = ly + delta[1];
+          const nCell = safeCellAt(nx, ny);
+          if (nCell && nCell.waterKind !== 'none') {
+            const nIdx = ny * width + nx;
+            sumX += cellFlow[nIdx * 2] ?? 0;
+            sumZ += cellFlow[nIdx * 2 + 1] ?? 0;
+            sumW += 1.0;
+          }
+        }
+
+        scratchFlow[idx * 2] = sumX / sumW;
+        scratchFlow[idx * 2 + 1] = sumZ / sumW;
+      }
+    }
+    cellFlow.set(scratchFlow);
+  }
+
+  // Pass 1D: Sample connected water flow at all (width + 1) x (height + 1) grid corners
+  const cornerFlow = new Float32Array(totalCorners * 2);
+  for (let vz = 0; vz <= height; vz++) {
+    for (let vx = 0; vx <= width; vx++) {
+      const cIdx = vz * cornerStride + vx;
+      let sumX = 0.0;
+      let sumZ = 0.0;
+      let count = 0;
+      for (let oz = -1; oz <= 0; oz++) {
+        for (let ox = -1; ox <= 0; ox++) {
+          const cx = vx + ox;
+          const cz = vz + oz;
+          const c = safeCellAt(cx, cz);
+          if (c && c.waterKind !== 'none') {
+            const cellIdx = cz * width + cx;
+            sumX += cellFlow[cellIdx * 2] ?? 0;
+            sumZ += cellFlow[cellIdx * 2 + 1] ?? 0;
+            count++;
+          }
+        }
+      }
+      if (count > 0) {
+        cornerFlow[cIdx * 2] = sumX / count;
+        cornerFlow[cIdx * 2 + 1] = sumZ / count;
+      }
+    }
+  }
+
+  // 2. Smooth Corner Shore-Distance Field (0.0 at shore bank corners, 3-pass chamfer propagation)
+  const cornerShoreDist = new Float32Array(totalCorners);
+  for (let vz = 0; vz <= height; vz++) {
+    for (let vx = 0; vx <= width; vx++) {
+      const cIdx = vz * cornerStride + vx;
+      const cNW = safeCellAt(vx - 1, vz - 1);
+      const cNE = safeCellAt(vx, vz - 1);
+      const cSW = safeCellAt(vx - 1, vz);
+      const cSE = safeCellAt(vx, vz);
+      const touchesDryBank =
+        isDryShoreBank(cNW) || isDryShoreBank(cNE) || isDryShoreBank(cSW) || isDryShoreBank(cSE);
+      cornerShoreDist[cIdx] = touchesDryBank ? 0.0 : MAX_SHORE_DIST;
+    }
+  }
+
+  const scratchDist = new Float32Array(totalCorners);
+  for (let pass = 0; pass < 3; pass++) {
+    scratchDist.set(cornerShoreDist);
+    for (let vz = 0; vz <= height; vz++) {
+      for (let vx = 0; vx <= width; vx++) {
+        const cIdx = vz * cornerStride + vx;
+        let best = cornerShoreDist[cIdx] ?? MAX_SHORE_DIST;
+        if (best <= 0.0) {
+          continue;
+        }
+        for (let dz = -1; dz <= 1; dz++) {
+          const nz = vz + dz;
+          if (nz < 0 || nz > height) {
+            continue;
+          }
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dz === 0) {
+              continue;
+            }
+            const nx = vx + dx;
+            if (nx < 0 || nx > width) {
+              continue;
+            }
+            const stepCost = dx !== 0 && dz !== 0 ? 1.38 : 1.0;
+            const cand = (cornerShoreDist[nz * cornerStride + nx] ?? MAX_SHORE_DIST) + stepCost;
+            if (cand < best) {
+              best = cand;
+            }
+          }
+        }
+        scratchDist[cIdx] = Math.min(MAX_SHORE_DIST, best);
+      }
+    }
+    cornerShoreDist.set(scratchDist);
+  }
+
+  const cellFlowAt = (lx: number, ly: number): { fx: number; fz: number } => {
+    const ix = Math.max(0, Math.min(width - 1, Math.floor(lx)));
+    const iy = Math.max(0, Math.min(height - 1, Math.floor(ly)));
+    const idx = (iy * width + ix) * 2;
+    return { fx: cellFlow[idx] ?? 0, fz: cellFlow[idx + 1] ?? 0 };
+  };
+
+  const cellFlowAtWorld = (wx: number, wy: number): { fx: number; fz: number } => {
+    const local = worldToLocal(map.window, wx, wy);
+    return cellFlowAt(local.lx, local.ly);
+  };
+
+  const cornerFlowAt = (vx: number, vz: number): { fx: number; fz: number } => {
+    const ix = Math.max(0, Math.min(width, Math.round(vx)));
+    const iz = Math.max(0, Math.min(height, Math.round(vz)));
+    const idx = (iz * cornerStride + ix) * 2;
+    return { fx: cornerFlow[idx] ?? 0, fz: cornerFlow[idx + 1] ?? 0 };
+  };
+
+  const cornerShoreDistAt = (vx: number, vz: number): number => {
+    const ix = Math.max(0, Math.min(width, Math.round(vx)));
+    const iz = Math.max(0, Math.min(height, Math.round(vz)));
+    return cornerShoreDist[iz * cornerStride + ix] ?? MAX_SHORE_DIST;
+  };
+
+  return {
+    width,
+    height,
+    cellFlow,
+    cornerFlow,
+    cornerShoreDist,
+    cellFlowAt,
+    cellFlowAtWorld,
+    cornerFlowAt,
+    cornerShoreDistAt,
+  };
+}
+
 export function buildBramblesTerrainGroup(
-  _map: BramblesMapData,
+  map: BramblesMapData,
   heightfield: BramblesHeightfield,
   atlas: TerrainAtlasData,
 ): TerrainMeshHandle {
   const group = new THREE.Group();
   group.name = 'BramblesTerrainGroup';
+
+  const waterFields = computeBramblesWaterFields(map, heightfield);
 
   const rgbaData = new Uint8Array(atlas.rgba.buffer, atlas.rgba.byteOffset, atlas.rgba.byteLength);
   const terrainTex = new THREE.DataTexture(
@@ -933,7 +1875,7 @@ export function buildBramblesTerrainGroup(
     uWaterTime: { value: 0.0 },
   };
   (waterMat.userData as { celUniforms?: CelUniforms }).celUniforms = waterUniforms;
-  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v2';
+  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v3';
   waterMat.onBeforeCompile = (shader) => {
     applyWaterCelShaderPatch(shader, waterUniforms);
   };
@@ -942,16 +1884,6 @@ export function buildBramblesTerrainGroup(
     color: 0x2d2019,
     opacity: 0.64,
     viewDepthBias: 0.008,
-  });
-
-  const shoreFoamMat = new THREE.MeshBasicMaterial({
-    color: 0xf7fcfb,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
   });
 
   const gridW = heightfield.width;
@@ -1024,9 +1956,11 @@ export function buildBramblesTerrainGroup(
       positions: [],
       normals: [],
       isShallow: [],
+      waterFlows: [],
+      shoreDists: [],
+      waterModes: [],
+      waterfallUvs: [],
       uvFrames: [[], [], []],
-      foamPositions: [],
-      foamNormals: [],
     });
   }
 
@@ -1328,19 +2262,18 @@ export function buildBramblesTerrainGroup(
             }
           }
 
-          // Animated water & waterfall quads + 1px shoreline foam rim (partitioned into 64x64 sectors)
+          // Animated 3-part Wind Waker water, stone waterfall spouts & plunge-pool boils (64x64 sectors)
           if (cell.waterKind !== 'none') {
             const wsx = Math.min(waterSectorsX - 1, Math.floor(lx / WATER_SECTOR_SIZE));
             const wsy = Math.min(waterSectorsY - 1, Math.floor(ly / WATER_SECTOR_SIZE));
             const sectorWaterBuf = waterSectorBufs[wsy * waterSectorsX + wsx];
-            const cellNW = safeCellAt(lx - 1, ly - 1);
-            const cellNE = safeCellAt(lx + 1, ly - 1);
-            const cellSW = safeCellAt(lx - 1, ly + 1);
-            const cellSE = safeCellAt(lx + 1, ly + 1);
             if (sectorWaterBuf) {
               emitCellWater(
+                buf,
                 sectorWaterBuf,
                 atlas,
+                heightfield,
+                waterFields,
                 cell,
                 lx,
                 ly,
@@ -1348,10 +2281,6 @@ export function buildBramblesTerrainGroup(
                 cellS,
                 cellW,
                 cellE,
-                cellNW,
-                cellNE,
-                cellSW,
-                cellSE,
               );
             }
           }
@@ -1478,71 +2407,46 @@ export function buildBramblesTerrainGroup(
     }
   }
 
-  // Build frustum-culled 64x64 sector water & shore-foam meshes (skipping empty sectors)
+  // Build frustum-culled 64x64 sector water meshes (skipping empty sectors)
   const waterSectors: Array<{
     geo: THREE.BufferGeometry;
     uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
   }> = [];
-  const shoreFoamGeometries: THREE.BufferGeometry[] = [];
   let namedPrimaryWater = false;
-  let namedPrimaryFoam = false;
 
   for (let wsy = 0; wsy < waterSectorsY; wsy++) {
     for (let wsx = 0; wsx < waterSectorsX; wsx++) {
       const wbuf = waterSectorBufs[wsy * waterSectorsX + wsx];
-      if (!wbuf) {
+      if (!wbuf || wbuf.positions.length === 0) {
         continue;
       }
 
-      if (wbuf.positions.length > 0) {
-        const waterGeo = new THREE.BufferGeometry();
-        waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(wbuf.positions, 3));
-        waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wbuf.normals, 3));
-        waterGeo.setAttribute('aIsShallow', new THREE.Float32BufferAttribute(wbuf.isShallow, 1));
+      const waterGeo = new THREE.BufferGeometry();
+      waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(wbuf.positions, 3));
+      waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wbuf.normals, 3));
+      waterGeo.setAttribute('aIsShallow', new THREE.Float32BufferAttribute(wbuf.isShallow, 1));
+      waterGeo.setAttribute('aWaterFlow', new THREE.Float32BufferAttribute(wbuf.waterFlows, 2));
+      waterGeo.setAttribute('aShoreDist', new THREE.Float32BufferAttribute(wbuf.shoreDists, 1));
+      waterGeo.setAttribute('aWaterMode', new THREE.Float32BufferAttribute(wbuf.waterModes, 1));
+      waterGeo.setAttribute('aWaterfallUv', new THREE.Float32BufferAttribute(wbuf.waterfallUvs, 2));
 
-        const uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] = [
-          new THREE.Float32BufferAttribute(wbuf.uvFrames[0], 2),
-          new THREE.Float32BufferAttribute(wbuf.uvFrames[1], 2),
-          new THREE.Float32BufferAttribute(wbuf.uvFrames[2], 2),
-        ];
-        waterGeo.setAttribute('uv', uvFrames[0]);
-        waterGeo.computeBoundingBox();
-        waterGeo.computeBoundingSphere();
+      const uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] = [
+        new THREE.Float32BufferAttribute(wbuf.uvFrames[0], 2),
+        new THREE.Float32BufferAttribute(wbuf.uvFrames[1], 2),
+        new THREE.Float32BufferAttribute(wbuf.uvFrames[2], 2),
+      ];
+      waterGeo.setAttribute('uv', uvFrames[0]);
+      waterGeo.computeBoundingBox();
+      waterGeo.computeBoundingSphere();
 
-        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-        waterMesh.name = namedPrimaryWater
-          ? `BramblesWaterMesh_${wsx}_${wsy}`
-          : 'BramblesWaterMesh';
-        namedPrimaryWater = true;
-        waterMesh.castShadow = false;
-        waterMesh.receiveShadow = true;
-        waterMesh.frustumCulled = true;
-        group.add(waterMesh);
-        waterSectors.push({ geo: waterGeo, uvFrames });
-      }
-
-      if (wbuf.foamPositions.length > 0) {
-        const shoreFoamGeo = new THREE.BufferGeometry();
-        shoreFoamGeo.setAttribute(
-          'position',
-          new THREE.Float32BufferAttribute(wbuf.foamPositions, 3),
-        );
-        shoreFoamGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wbuf.foamNormals, 3));
-        shoreFoamGeo.computeBoundingBox();
-        shoreFoamGeo.computeBoundingSphere();
-
-        const shoreFoamMesh = new THREE.Mesh(shoreFoamGeo, shoreFoamMat);
-        shoreFoamMesh.name = namedPrimaryFoam
-          ? `BramblesShoreFoamMesh_${wsx}_${wsy}`
-          : 'BramblesShoreFoamMesh';
-        namedPrimaryFoam = true;
-        shoreFoamMesh.castShadow = false;
-        shoreFoamMesh.receiveShadow = false;
-        shoreFoamMesh.frustumCulled = true;
-        shoreFoamMesh.renderOrder = 1;
-        group.add(shoreFoamMesh);
-        shoreFoamGeometries.push(shoreFoamGeo);
-      }
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.name = namedPrimaryWater ? `BramblesWaterMesh_${wsx}_${wsy}` : 'BramblesWaterMesh';
+      namedPrimaryWater = true;
+      waterMesh.castShadow = false;
+      waterMesh.receiveShadow = true;
+      waterMesh.frustumCulled = true;
+      group.add(waterMesh);
+      waterSectors.push({ geo: waterGeo, uvFrames });
     }
   }
 
@@ -1589,7 +2493,6 @@ export function buildBramblesTerrainGroup(
           }
         }
       }
-      shoreFoamMat.opacity = 0.92 + 0.05 * Math.sin(clampedSec * WATER_FPS * Math.PI);
     },
     dispose(): void {
       for (let i = 0; i < chunkGeometries.length; i++) {
@@ -1601,13 +2504,9 @@ export function buildBramblesTerrainGroup(
       for (let i = 0; i < waterSectors.length; i++) {
         waterSectors[i]?.geo.dispose();
       }
-      for (let i = 0; i < shoreFoamGeometries.length; i++) {
-        shoreFoamGeometries[i]?.dispose();
-      }
       terrainMat.dispose();
       waterMat.dispose();
       terrainCreaseMat.dispose();
-      shoreFoamMat.dispose();
       terrainTex.dispose();
     },
   };
@@ -1617,26 +2516,86 @@ function isDryShoreBank(neighbour: CellColumnSpec | null): boolean {
   return Boolean(neighbour && neighbour.waterKind === 'none' && !neighbour.isDeckSpan);
 }
 
-function pushShoreFoamRect(
+function findHorizontalWaterfallRun(
+  heightfield: BramblesHeightfield,
+  lx: number,
+  ly: number,
+): { runStartLx: number; runEndLx: number } {
+  let runStartLx = lx;
+  for (let step = 1; step <= heightfield.width; step++) {
+    const tx = lx - step;
+    if (tx >= 0 && heightfield.cellAt(tx, ly).waterKind === 'waterfall') {
+      runStartLx = tx;
+    } else {
+      break;
+    }
+  }
+
+  let runEndLx = lx;
+  for (let step = 1; step <= heightfield.width; step++) {
+    const tx = lx + step;
+    if (tx < heightfield.width && heightfield.cellAt(tx, ly).waterKind === 'waterfall') {
+      runEndLx = tx;
+    } else {
+      break;
+    }
+  }
+
+  return { runStartLx, runEndLx };
+}
+
+function effectiveWaterfallNeighbourScore(c: CellColumnSpec | null): number {
+  if (!c) {
+    return 0;
+  }
+  if (c.waterKind !== 'none') {
+    return c.waterY - 0.5;
+  }
+  if (c.isDeckSpan) {
+    return c.yUnderFloor;
+  }
+  return c.yTop;
+}
+
+function emitCurvedWaterfallSheet(
   wbuf: WaterBuffers,
-  xa: number,
-  xb: number,
-  za: number,
-  zb: number,
-  y: number,
-): void {
-  if (xb - xa <= 1e-4 || zb - za <= 1e-4) {
-    return;
-  }
-  wbuf.foamPositions.push(xa, y, za, xa, y, zb, xb, y, zb, xa, y, za, xb, y, zb, xb, y, za);
-  for (let i = 0; i < 6; i++) {
-    wbuf.foamNormals.push(0, 1, 0);
-  }
+  atlas: TerrainAtlasData,
+  x0: number,
+  x1: number,
+  u0: number,
+  u1: number,
+  crestY: number,
+  lipDrop: number,
+  poolY: number,
+  zOrigin: number,
+  dirSign: 1 | -1,
+): number {
+  const y0 = crestY;
+  const y1 = crestY - lipDrop * 0.2;
+  const y2 = crestY - lipDrop * 0.55;
+  const y3 = crestY - lipDrop;
+  const y4 = poolY;
+
+  const z0 = zOrigin;
+  const z1 = zOrigin + dirSign * 0.09;
+  const z2 = zOrigin + dirSign * 0.17;
+  const z3 = zOrigin + dirSign * 0.22;
+  const z4 = zOrigin + dirSign * 0.25;
+
+  pushWaterfallStripQuad(wbuf, atlas, x0, x1, y0, z0, y1, z1, u0, u1, 0.0, 0.05, dirSign);
+  pushWaterfallStripQuad(wbuf, atlas, x0, x1, y1, z1, y2, z2, u0, u1, 0.05, 0.1, dirSign);
+  pushWaterfallStripQuad(wbuf, atlas, x0, x1, y2, z2, y3, z3, u0, u1, 0.1, 0.14, dirSign);
+  pushWaterfallStripQuad(wbuf, atlas, x0, x1, y3, z3, y4, z4, u0, u1, 0.14, 1.0, dirSign);
+
+  return z4;
 }
 
 function emitCellWater(
+  chunkBuf: ChunkBuffers,
   wbuf: WaterBuffers,
   atlas: TerrainAtlasData,
+  heightfield: BramblesHeightfield,
+  waterFields: BramblesWaterFields,
   cell: CellColumnSpec,
   lx: number,
   ly: number,
@@ -1644,360 +2603,252 @@ function emitCellWater(
   cellS: CellColumnSpec | null,
   cellW: CellColumnSpec | null,
   cellE: CellColumnSpec | null,
-  cellNW: CellColumnSpec | null,
-  cellNE: CellColumnSpec | null,
-  cellSW: CellColumnSpec | null,
-  cellSE: CellColumnSpec | null,
 ): void {
   const x0 = lx;
   const x1 = lx + 1;
   const z0 = ly;
   const z1 = ly + 1;
-  const wy = cell.waterY;
 
   const dryN = isDryShoreBank(cellN);
   const dryS = isDryShoreBank(cellS);
   const dryW = isDryShoreBank(cellW);
   const dryE = isDryShoreBank(cellE);
 
-  // Subtle inset from vertical riverbank walls prevents grazing Z-fighting on deeper -0.22 skirts
   const wx0 = dryW ? x0 + SHORE_FOAM_INSET : x0;
   const wx1 = dryE ? x1 - SHORE_FOAM_INSET : x1;
   const wz0 = dryN ? z0 + SHORE_FOAM_INSET : z0;
   const wz1 = dryS ? z1 - SHORE_FOAM_INSET : z1;
 
-  // Base horizontal water quad at cell.waterY
-  pushWaterQuad(
-    wbuf,
-    atlas,
-    cell.waterKind,
-    wx0,
-    wy,
-    wz0,
-    wx0,
-    wy,
-    wz1,
-    wx1,
-    wy,
-    wz1,
-    wx1,
-    wy,
-    wz0,
-    0,
-    1,
-    0,
-  );
-
-  // 1px-style bright shoreline foam rim along dry riverbanks (skip under deck spans so bridges stay shadowed)
-  if (!cell.isDeckSpan) {
-    const foamY = wy + SHORE_FOAM_Y_OFFSET;
-    const fw = SHORE_FOAM_WIDTH;
-    if (dryN) {
-      pushShoreFoamRect(wbuf, wx0, wx1, wz0, wz0 + fw, foamY);
-    }
-    if (dryS) {
-      pushShoreFoamRect(wbuf, wx0, wx1, wz1 - fw, wz1, foamY);
-    }
-    const zTrim0 = dryN ? wz0 + fw : wz0;
-    const zTrim1 = dryS ? wz1 - fw : wz1;
-    if (dryW) {
-      pushShoreFoamRect(wbuf, wx0, wx0 + fw, zTrim0, zTrim1, foamY);
-    }
-    if (dryE) {
-      pushShoreFoamRect(wbuf, wx1 - fw, wx1, zTrim0, zTrim1, foamY);
-    }
-
-    // Diagonal convex corner 1px foam pips where land juts into water
-    if (!dryN && !dryW && isDryShoreBank(cellNW)) {
-      pushShoreFoamRect(wbuf, wx0, wx0 + fw, wz0, wz0 + fw, foamY);
-    }
-    if (!dryN && !dryE && isDryShoreBank(cellNE)) {
-      pushShoreFoamRect(wbuf, wx1 - fw, wx1, wz0, wz0 + fw, foamY);
-    }
-    if (!dryS && !dryW && isDryShoreBank(cellSW)) {
-      pushShoreFoamRect(wbuf, wx0, wx0 + fw, wz1 - fw, wz1, foamY);
-    }
-    if (!dryS && !dryE && isDryShoreBank(cellSE)) {
-      pushShoreFoamRect(wbuf, wx1 - fw, wx1, wz1 - fw, wz1, foamY);
-    }
-  }
-
   if (cell.waterKind !== 'waterfall') {
+    pushSurfaceWaterQuad(
+      wbuf,
+      atlas,
+      waterFields,
+      cell.waterKind,
+      lx,
+      ly,
+      wx0,
+      wx1,
+      wz0,
+      wz1,
+      cell.waterY,
+    );
     return;
   }
 
-  // Waterfall ('|') angled/vertical cascade quads connecting upper-to-lower water or cliff sluices
-  let emittedCascade = false;
+  // Group contiguous horizontal runs of '|' waterfall cells
+  const { runStartLx, runEndLx } = findHorizontalWaterfallRun(heightfield, lx, ly);
+  const midLx = Math.floor((runStartLx + runEndLx) * 0.5);
+  const midN = ly - 1 >= 0 ? heightfield.cellAt(midLx, ly - 1) : null;
+  const midS = ly + 1 < heightfield.height ? heightfield.cellAt(midLx, ly + 1) : null;
 
-  const tryUpperWaterCascade = (
-    neighbour: CellColumnSpec | null,
-    edge: 'n' | 's' | 'w' | 'e',
-  ): void => {
-    if (!neighbour) {
-      return;
-    }
-    let upperY: number | null = null;
-    if (neighbour.waterKind !== 'none' && neighbour.waterY > wy + 0.02) {
-      upperY = neighbour.waterY;
-    } else if (
-      neighbour.waterKind === 'none' &&
-      !neighbour.isDeckSpan &&
-      neighbour.yTop > wy + 0.25
-    ) {
-      // Sluice pouring off adjacent rock/canal wall into waterfall cell
-      const oppositeHasWater =
-        (edge === 'n' && cellS?.waterKind !== 'none') ||
-        (edge === 's' && cellN?.waterKind !== 'none') ||
-        (edge === 'w' && cellE?.waterKind !== 'none') ||
-        (edge === 'e' && cellW?.waterKind !== 'none');
-      if (oppositeHasWater) {
-        upperY = Math.min(neighbour.yTop - 0.06, wy + 0.72);
-      }
-    }
-    if (upperY === null) {
-      return;
-    }
+  const isRiverDripVeil = Boolean(
+    midN &&
+    midN.waterKind !== 'none' &&
+    !midN.isDeckSpan &&
+    midS &&
+    midS.waterKind !== 'none' &&
+    !midS.isDeckSpan,
+  );
 
-    emittedCascade = true;
-    const inset = 0.34;
-    if (edge === 'n') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x0,
-        upperY,
-        z0 + 0.02,
-        x0,
-        wy,
-        z0 + inset,
-        x1,
-        wy,
-        z0 + inset,
-        x1,
-        upperY,
-        z0 + 0.02,
-        0,
-        0.4,
-        0.92,
-      );
-    } else if (edge === 's') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x1,
-        upperY,
-        z1 - 0.02,
-        x1,
-        wy,
-        z1 - inset,
-        x0,
-        wy,
-        z1 - inset,
-        x0,
-        upperY,
-        z1 - 0.02,
-        0,
-        0.4,
-        -0.92,
-      );
-    } else if (edge === 'w') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x0 + 0.02,
-        upperY,
-        z1,
-        x0 + inset,
-        wy,
-        z1,
-        x0 + inset,
-        wy,
-        z0,
-        x0 + 0.02,
-        upperY,
-        z0,
-        0.92,
-        0.4,
-        0,
-      );
-    } else {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x1 - 0.02,
-        upperY,
-        z0,
-        x1 - inset,
-        wy,
-        z0,
-        x1 - inset,
-        wy,
-        z1,
-        x1 - 0.02,
-        upperY,
-        z1,
-        -0.92,
-        0.4,
-        0,
+  const masonryUv = atlas.resolveBuildingUv('dam_masonry');
+  const parapetUv = atlas.resolveBuildingUv('dam_parapet');
+  const uAcross0 = lx - runStartLx;
+  const uAcross1 = lx + 1 - runStartLx;
+
+  if (isRiverDripVeil && midN && midS) {
+    // 1. River Drip-Veil Waterfall (e.g. (153..155, 589) Briar Brook North of Owl Dam)
+    const wy = Math.min(cell.waterY, midN.waterY, midS.waterY);
+    pushSurfaceWaterQuad(wbuf, atlas, waterFields, 'deep', lx, ly, wx0, wx1, wz0, wz1, wy);
+
+    // Stone Weir / Aqueduct Spout Arch: twin 0.45 x 1.65 x 0.65 outer piers + overhead y=1.28..1.52 lintel
+    if (lx === runStartLx) {
+      emitBox(
+        chunkBuf,
+        lx - 0.4,
+        lx + 0.05,
+        -0.13,
+        1.52,
+        ly + 0.175,
+        ly + 0.825,
+        parapetUv,
+        masonryUv,
+        false,
       );
     }
-  };
-
-  // Also connect downward if this waterfall cell sits higher than a lower neighbour's waterY
-  const tryLowerWaterCascade = (
-    neighbour: CellColumnSpec | null,
-    edge: 'n' | 's' | 'w' | 'e',
-  ): void => {
-    if (!neighbour || neighbour.waterKind === 'none' || wy <= neighbour.waterY + 0.02) {
-      return;
-    }
-    emittedCascade = true;
-    const lowerY = neighbour.waterY;
-    if (edge === 's') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x0,
-        wy,
-        z1 - 0.12,
-        x0,
-        lowerY,
-        z1 + 0.04,
-        x1,
-        lowerY,
-        z1 + 0.04,
-        x1,
-        wy,
-        z1 - 0.12,
-        0,
-        0.28,
-        0.96,
-      );
-    } else if (edge === 'n') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x1,
-        wy,
-        z0 + 0.12,
-        x1,
-        lowerY,
-        z0 - 0.04,
-        x0,
-        lowerY,
-        z0 - 0.04,
-        x0,
-        wy,
-        z0 + 0.12,
-        0,
-        0.28,
-        -0.96,
-      );
-    } else if (edge === 'e') {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x1 - 0.12,
-        wy,
-        z1,
-        x1 + 0.04,
-        lowerY,
-        z1,
-        x1 + 0.04,
-        lowerY,
-        z0,
-        x1 - 0.12,
-        wy,
-        z0,
-        0.96,
-        0.28,
-        0,
-      );
-    } else {
-      pushWaterQuad(
-        wbuf,
-        atlas,
-        'waterfall',
-        x0 + 0.12,
-        wy,
-        z0,
-        x0 - 0.04,
-        lowerY,
-        z0,
-        x0 - 0.04,
-        lowerY,
-        z1,
-        x0 + 0.12,
-        wy,
-        z1,
-        -0.96,
-        0.28,
-        0,
+    if (lx === runEndLx) {
+      emitBox(
+        chunkBuf,
+        lx + 0.95,
+        lx + 1.4,
+        -0.13,
+        1.52,
+        ly + 0.175,
+        ly + 0.825,
+        parapetUv,
+        masonryUv,
+        false,
       );
     }
-  };
+    emitBox(chunkBuf, lx, lx + 1, 1.28, 1.52, ly + 0.2, ly + 0.64, parapetUv, masonryUv, true, {
+      n: false,
+      s: false,
+      w: lx > runStartLx,
+      e: lx < runEndLx,
+    });
 
-  tryUpperWaterCascade(cellN, 'n');
-  tryUpperWaterCascade(cellS, 's');
-  tryUpperWaterCascade(cellW, 'w');
-  tryUpperWaterCascade(cellE, 'e');
-
-  tryLowerWaterCascade(cellN, 'n');
-  tryLowerWaterCascade(cellS, 's');
-  tryLowerWaterCascade(cellW, 'w');
-  tryLowerWaterCascade(cellE, 'e');
-
-  // If upper & lower pools share similar base waterY (e.g. spillway weir rapids),
-  // emit a sculpted foam weir step cascading toward South (+Z) so the waterfall reads clearly in 3D.
-  if (!emittedCascade) {
-    const crestY = wy + 0.18;
-    const zCrest = z0 + 0.28;
-    pushWaterQuad(
+    const curtainX0 = lx === runStartLx ? lx + 0.05 : lx;
+    const curtainX1 = lx === runEndLx ? lx + 0.95 : lx + 1;
+    const zImpact = emitCurvedWaterfallSheet(
       wbuf,
       atlas,
-      'waterfall',
-      x0,
+      curtainX0,
+      curtainX1,
+      uAcross0,
+      uAcross1,
+      1.32,
+      0.2,
       wy,
-      z0,
-      x0,
-      crestY,
-      zCrest,
-      x1,
-      crestY,
-      zCrest,
-      x1,
-      wy,
-      z0,
-      0,
-      0.84,
-      -0.54,
+      ly + 0.5,
+      1,
     );
-    pushWaterQuad(
+
+    const boilY = wy + 0.012;
+    pushPlungeBoilQuad(
       wbuf,
       atlas,
-      'waterfall',
-      x0,
-      crestY,
-      zCrest,
-      x0,
-      wy,
-      z1,
-      x1,
-      wy,
-      z1,
-      x1,
-      crestY,
-      zCrest,
-      0,
-      0.97,
-      0.24,
+      curtainX0,
+      curtainX1,
+      zImpact - 0.65,
+      zImpact,
+      boilY,
+      uAcross0,
+      uAcross1,
+      1.0,
+      0.0,
+    );
+    pushPlungeBoilQuad(
+      wbuf,
+      atlas,
+      curtainX0,
+      curtainX1,
+      zImpact,
+      zImpact + 0.65,
+      boilY,
+      uAcross0,
+      uAcross1,
+      0.0,
+      1.0,
+    );
+    return;
+  }
+
+  // 2. Cliff / Ravine Sluice Waterfall (e.g. (179..181, 581) & (179..181, 583))
+  const scoreN = effectiveWaterfallNeighbourScore(midN);
+  const scoreS = effectiveWaterfallNeighbourScore(midS);
+  const pourDir: 'n' | 's' = scoreN < scoreS ? 'n' : 's';
+  const dirSign: 1 | -1 = pourDir === 's' ? 1 : -1;
+  const lowerCell = pourDir === 's' ? midS : midN;
+
+  let poolY = cell.waterY;
+  if (lowerCell) {
+    if (lowerCell.waterKind !== 'none') {
+      poolY = Math.min(cell.waterY, lowerCell.waterY);
+    } else if (lowerCell.isDeckSpan) {
+      poolY = Math.min(cell.waterY, lowerCell.yUnderFloor + 0.02);
+    } else if (lowerCell.yTop < cell.waterY) {
+      poolY = lowerCell.yTop + 0.02;
+    }
+  }
+
+  pushSurfaceWaterQuad(wbuf, atlas, waterFields, 'deep', lx, ly, wx0, wx1, wz0, wz1, poolY);
+
+  // Stone sluice lip at y = +0.78 on the upper headwall edge
+  if (pourDir === 's') {
+    emitBox(chunkBuf, lx, lx + 1, cell.yTop, 0.78, ly, ly + 0.26, parapetUv, masonryUv, false, {
+      n: false,
+      s: false,
+      w: lx > runStartLx,
+      e: lx < runEndLx,
+    });
+  } else {
+    emitBox(chunkBuf, lx, lx + 1, cell.yTop, 0.78, ly + 0.74, ly + 1, parapetUv, masonryUv, false, {
+      n: false,
+      s: false,
+      w: lx > runStartLx,
+      e: lx < runEndLx,
+    });
+  }
+
+  const zOrigin = pourDir === 's' ? ly + 0.22 : ly + 0.78;
+  const zImpact = emitCurvedWaterfallSheet(
+    wbuf,
+    atlas,
+    wx0,
+    wx1,
+    uAcross0,
+    uAcross1,
+    0.8,
+    0.18,
+    poolY,
+    zOrigin,
+    dirSign,
+  );
+
+  const boilY = poolY + 0.012;
+  if (pourDir === 's') {
+    pushPlungeBoilQuad(
+      wbuf,
+      atlas,
+      wx0,
+      wx1,
+      Math.max(ly + 0.24, zImpact - 0.22),
+      zImpact,
+      boilY,
+      uAcross0,
+      uAcross1,
+      0.45,
+      0.0,
+    );
+    pushPlungeBoilQuad(
+      wbuf,
+      atlas,
+      wx0,
+      wx1,
+      zImpact,
+      Math.min(ly + 1.0, zImpact + 0.56),
+      boilY,
+      uAcross0,
+      uAcross1,
+      0.0,
+      1.0,
+    );
+  } else {
+    pushPlungeBoilQuad(
+      wbuf,
+      atlas,
+      wx0,
+      wx1,
+      Math.max(ly, zImpact - 0.56),
+      zImpact,
+      boilY,
+      uAcross0,
+      uAcross1,
+      1.0,
+      0.0,
+    );
+    pushPlungeBoilQuad(
+      wbuf,
+      atlas,
+      wx0,
+      wx1,
+      zImpact,
+      Math.min(ly + 0.76, zImpact + 0.22),
+      boilY,
+      uAcross0,
+      uAcross1,
+      0.0,
+      0.45,
     );
   }
 }
