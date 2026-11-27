@@ -35,7 +35,8 @@ const OUT_OF_BOUNDS_LOW_Y = -1.5;
 const SKIRT_EPS = 0.005;
 const WATER_FPS = 3.2;
 const SHORE_FOAM_INSET = 0.003;
-const MAX_SHORE_DIST = 3.0;
+const MAX_SHORE_DIST = 8.0;
+const SHORE_CHAMFER_PASSES = 8;
 
 export interface WaterCelUniforms extends CelUniforms {
   uWaterTime: { value: number };
@@ -70,7 +71,7 @@ export interface BramblesWaterFields {
   cellFlow: Float32Array;
   /** Per-vertex flow vector [fx, fz] at grid corners (0..width, 0..height). */
   cornerFlow: Float32Array;
-  /** Per-vertex shore distance 0..3 at grid corners (0..width, 0..height). */
+  /** Per-vertex shore distance 0..8 at grid corners (0..width, 0..height). */
   cornerShoreDist: Float32Array;
   cellFlowAt(lx: number, ly: number): { fx: number; fz: number };
   cellFlowAtWorld(wx: number, wy: number): { fx: number; fz: number };
@@ -212,42 +213,30 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 	vec3 baseCol = mix( deepLin, midReefLin, midShallowBand );
 	baseCol = mix( baseCol, lagoonLin, innerLagoonBand );
 
-	// 1. Calm Pond Voronoi Lace vs Anisotropic Flowing River Ribbons
+	// 1. Calm Open-Lake Voronoi Lace (far from shore only) vs Flowing River / Placid Canal Ribbons
 	float flowMag = length( vWaterFlow );
-	float riverMix = smoothstep( 0.12, 0.45, flowMag );
-	float openWaterFade = mix(
-		smoothstep( 0.32, 0.85, vShoreDist ),
-		smoothstep( 0.22, 0.62, vShoreDist ),
-		riverMix
-	);
+	float riverMix = smoothstep( 0.22, 0.60, flowMag );
+	float openWaterFade = smoothstep( 3.5, 6.8, vShoreDist );
 
 	vec3 pondCol = baseCol;
 	if ( riverMix < 0.999 ) {
 		vec2 swellWarp = vec2(
-			sin( p.y * 0.75 + uWaterTime * 0.45 ),
-			cos( p.x * 0.72 - uWaterTime * 0.40 )
-		) * 0.18;
+			sin( p.y * 0.62 + uWaterTime * 0.38 ),
+			cos( p.x * 0.58 - uWaterTime * 0.34 )
+		) * 0.20;
 
 		float edgeA = wwVoronoiEdge(
-			( p + swellWarp ) * 0.56 + vec2( uWaterTime * 0.075, uWaterTime * 0.048 ),
-			uWaterTime * 0.72
+			( p + swellWarp ) * 0.34 + vec2( uWaterTime * 0.052, uWaterTime * 0.036 ),
+			uWaterTime * 0.56
 		);
-		float edgeB = wwVoronoiEdge(
-			( p - swellWarp * 0.7 ) * 0.92 + vec2( -uWaterTime * 0.062, uWaterTime * 0.082 ),
-			-uWaterTime * 0.58 + 1.7
-		);
-		float gyroid = wwGyroidWave( p * 1.65 + vec2( uWaterTime * 0.24, -uWaterTime * 0.19 ) );
+		float gyroid = wwGyroidWave( p * 1.15 + vec2( uWaterTime * 0.18, -uWaterTime * 0.14 ) );
 
-		float primaryWidth = 0.058 + 0.014 * gyroid;
-		float aaA = clamp( fwidth( edgeA ), 0.005, 0.035 );
+		float primaryWidth = 0.032 + 0.008 * gyroid;
+		float aaA = clamp( fwidth( edgeA ), 0.005, 0.028 );
 		float laceA = 1.0 - smoothstep( primaryWidth - aaA, primaryWidth + aaA, edgeA );
 
-		float cuspField = edgeA * 0.55 + edgeB * 0.45;
-		float aaC = clamp( fwidth( cuspField ), 0.005, 0.035 );
-		float laceB = 1.0 - smoothstep( 0.042 - aaC, 0.042 + aaC, cuspField );
-
-		float pondFoam = max( laceA, laceB * 0.85 ) * openWaterFade;
-		pondCol = mix( baseCol, riverWhiteLin, pondFoam );
+		vec3 calmOpenTint = mix( midReefLin, riverWhiteLin, 0.78 );
+		pondCol = mix( baseCol, calmOpenTint, laceA * 0.62 * openWaterFade );
 	}
 
 	vec3 riverCol = baseCol;
@@ -257,31 +246,28 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 		float sAlong = dot( p, flowDir );
 		float sAcross = dot( p, perpDir );
 
-		float meander = 0.22 * sin( sAlong * 1.1 - uWaterTime * 1.6 );
-		float advect = sAlong * 0.85 - uWaterTime * ( 1.8 + 0.9 * flowMag );
+		float channelCenterFade = smoothstep( 0.45, 0.95, vShoreDist );
+		float briskGate = smoothstep( 0.42, 0.80, flowMag ) * channelCenterFade;
+		float meander = 0.14 * sin( sAlong * 0.55 - uWaterTime * 0.85 );
 
-		// Layer 1: Subtle flat luminous aqua current lanes (0.28, 0.72, 0.90)
-		float laneWave = sin( ( sAcross + meander ) * 5.2 + sin( advect * 0.9 ) * 0.75 ) * 0.5 + 0.5;
-		float laneGate = sin( advect * 1.35 + sAcross * 1.9 ) * 0.5 + 0.5;
-		float laneVal = laneWave * 0.68 + laneGate * 0.32;
-		float laneAa = clamp( fwidth( laneVal ), 0.012, 0.08 );
-		float laneMask = smoothstep( 0.52 - laneAa, 0.52 + laneAa, laneVal ) * openWaterFade;
+		// Layer 1: Single wide (~1.5-tile), slow-drifting soft-aqua center-channel tone ribbon
+		float canalAdvect = sAlong * 0.45 - uWaterTime * ( 0.65 + 0.80 * flowMag );
+		float laneWave = sin( ( sAcross + meander ) * 1.8 + sin( canalAdvect * 0.65 ) * 0.32 ) * 0.5 + 0.5;
+		float laneGate = sin( canalAdvect * 0.75 + sAcross * 0.85 ) * 0.5 + 0.5;
+		float laneVal = laneWave * 0.72 + laneGate * 0.28;
+		float laneAa = clamp( fwidth( laneVal ), 0.012, 0.065 );
+		float laneMask = smoothstep( 0.58 - laneAa, 0.58 + laneAa, laneVal ) * channelCenterFade;
+		float laneStrength = mix( 0.22, 0.44, briskGate );
 
-		// Layer 2: 4.5x downstream-elongated Wind Waker white cel current streaks & V-eddies
-		vec2 riverVoronoiUv = vec2( advect * 0.42, ( sAcross + meander * 0.85 ) * 1.89 );
-		float vEddyEdge = wwVoronoiEdge( riverVoronoiUv, uWaterTime * 1.15 );
-		float vEddyAa = clamp( fwidth( vEddyEdge ), 0.008, 0.05 );
-		float vEddyMask = 1.0 - smoothstep( 0.050 - vEddyAa, 0.050 + vEddyAa, vEddyEdge );
+		// Layer 2: Sparse, wide, long Wind Waker white cel current strokes (brisk streams only)
+		float streamAdvect = sAlong * 0.36 - uWaterTime * ( 1.45 + 0.85 * flowMag );
+		float strokeAcross = sin( ( sAcross + meander * 0.8 ) * 2.4 ) * 0.5 + 0.5;
+		float strokeAlong = sin( streamAdvect + sin( sAcross * 1.2 ) * 1.6 ) * 0.5 + 0.5;
+		float strokeField = strokeAcross * 0.54 + strokeAlong * 0.46;
+		float strokeMask = smoothstep( 0.84, 0.88, strokeField );
 
-		float streakHarmonic = sin( ( sAcross + meander ) * 9.4 + cos( advect * 1.7 ) * 0.85 ) * 0.5 + 0.5;
-		float streakPulse = sin( advect * 2.3 + sin( sAcross * 4.2 ) * 1.1 ) * 0.5 + 0.5;
-		float streakVal = streakHarmonic * 0.62 + streakPulse * 0.38;
-		float streakAa = clamp( fwidth( streakVal ), 0.012, 0.09 );
-		float streakMask = smoothstep( 0.74 - streakAa, 0.74 + streakAa, streakVal );
-
-		float whiteStreamMask = max( streakMask, vEddyMask * 0.9 ) * openWaterFade;
-		riverCol = mix( baseCol, riverLaneLin, laneMask * 0.78 );
-		riverCol = mix( riverCol, riverWhiteLin, whiteStreamMask );
+		riverCol = mix( baseCol, riverLaneLin, laneMask * laneStrength );
+		riverCol = mix( riverCol, riverWhiteLin, strokeMask * briskGate );
 	}
 
 	vec3 surfaceCol = mix( pondCol, riverCol, riverMix );
@@ -1456,6 +1442,16 @@ export function computeBramblesWaterFields(
     maxDist: number;
     sourceExcludeAlong: number;
     sinkExcludeRadius: number;
+    impoundedKind: 'none' | 'dam' | 'sluice';
+  }
+
+  const damBackwaterNodes: Array<{ x: number; z: number }> = [];
+  for (let i = 0; i < rawNodes.length; i++) {
+    const n = rawNodes[i];
+    if (n && (n.kind === 'dam' || n.kind === 'y_sluice')) {
+      const p = worldToLocal(map.window, n.x, n.y);
+      damBackwaterNodes.push({ x: p.lx + 0.5, z: p.ly + 0.5 });
+    }
   }
 
   const localSegments: LocalSegment[] = [];
@@ -1480,6 +1476,8 @@ export function computeBramblesWaterFields(
     }
     const srcRadius = fromNode.kind === 'source' ? (fromNode.radius ?? 5) : 0;
     const sinkRadius = toNode.kind === 'local_sink' ? (toNode.radius ?? 5) : 0;
+    const impoundedKind: 'none' | 'dam' | 'sluice' =
+      toNode.kind === 'dam' ? 'dam' : toNode.kind === 'y_sluice' ? 'sluice' : 'none';
     localSegments.push({
       ax: pA.lx + 0.5,
       az: pA.ly + 0.5,
@@ -1491,13 +1489,40 @@ export function computeBramblesWaterFields(
       maxDist: (seg.width ?? 3) * 0.5 + 0.45,
       sourceExcludeAlong: srcRadius > 2 ? srcRadius - 2 : 0,
       sinkExcludeRadius: sinkRadius > 0 ? Math.max(1.8, sinkRadius * 0.45) : 0,
+      impoundedKind,
     });
+  }
+
+  // Collect waterfall cells and their downstream pour direction for tailrace boosts
+  const waterfallTailraces: Array<{ x: number; z: number; dz: 1 | -1 }> = [];
+  for (let ly = 0; ly < height; ly++) {
+    for (let lx = 0; lx < width; lx++) {
+      if (heightfield.cellAt(lx, ly).waterKind !== 'waterfall') {
+        continue;
+      }
+      const cN = safeCellAt(lx, ly - 1);
+      const cS = safeCellAt(lx, ly + 1);
+      const isDripVeil = Boolean(
+        cN &&
+        cN.waterKind !== 'none' &&
+        !cN.isDeckSpan &&
+        cS &&
+        cS.waterKind !== 'none' &&
+        !cS.isDeckSpan,
+      );
+      const dz: 1 | -1 = isDripVeil
+        ? 1
+        : effectiveWaterfallNeighbourScore(cN) < effectiveWaterfallNeighbourScore(cS)
+          ? -1
+          : 1;
+      waterfallTailraces.push({ x: lx + 0.5, z: ly + 0.5, dz });
+    }
   }
 
   const cellFlow = new Float32Array(totalCells * 2);
   const seededMask = new Uint8Array(totalCells);
 
-  // Pass 1A: Explicit current tiles ('1'..'4') and directed hydrology_graph stream segments
+  // Pass 1A: Explicit current tiles ('1'..'4'), directed hydrology_graph segments & waterfall tailraces
   for (let ly = 0; ly < height; ly++) {
     for (let lx = 0; lx < width; lx++) {
       const idx = ly * width + lx;
@@ -1535,7 +1560,8 @@ export function computeBramblesWaterFields(
       const pz = ly + 0.5;
       let accX = 0.0;
       let accZ = 0.0;
-      let bestWeight = 0.0;
+      let weightedSpeedSum = 0.0;
+      let totalSegWeight = 0.0;
 
       for (let s = 0; s < localSegments.length; s++) {
         const seg = localSegments[s];
@@ -1545,7 +1571,7 @@ export function computeBramblesWaterFields(
         const relX = px - seg.ax;
         const relZ = pz - seg.az;
         const along = relX * seg.ux + relZ * seg.uz;
-        if (along < -0.75 || along > seg.len + 0.75) {
+        if (along < -1.25 || along > seg.len + 1.25) {
           continue;
         }
         if (seg.sourceExcludeAlong > 0 && along < seg.sourceExcludeAlong) {
@@ -1563,17 +1589,51 @@ export function computeBramblesWaterFields(
         const perpDist = Math.hypot(px - nearX, pz - nearZ);
         if (perpDist <= seg.maxDist) {
           const w = 1.0 - (perpDist / (seg.maxDist + 0.5)) * 0.25;
+          let segSpeed = 0.82 + 0.16 * w;
+          if (seg.impoundedKind === 'dam') {
+            const distToDam = Math.max(0, seg.len - clampedAlong);
+            const nearDamT = Math.min(1.0, distToDam / 4.0);
+            segSpeed = 0.28 + 0.08 * nearDamT;
+          } else if (seg.impoundedKind === 'sluice') {
+            segSpeed = 0.31 + 0.05 * w;
+          }
           accX += seg.ux * w;
           accZ += seg.uz * w;
-          if (w > bestWeight) {
-            bestWeight = w;
+          weightedSpeedSum += segSpeed * w;
+          totalSegWeight += w;
+        }
+      }
+
+      // Free-falling waterfall tailraces within 2.5 tiles downstream (unless pooled behind a dam/sluice)
+      let nearImpoundedGate = false;
+      for (let b = 0; b < damBackwaterNodes.length; b++) {
+        const dn = damBackwaterNodes[b];
+        if (dn && Math.hypot(px - dn.x, pz - dn.z) <= 4.5) {
+          nearImpoundedGate = true;
+          break;
+        }
+      }
+      if (!nearImpoundedGate) {
+        for (let t = 0; t < waterfallTailraces.length; t++) {
+          const wf = waterfallTailraces[t];
+          if (!wf) {
+            continue;
+          }
+          const downDist = (pz - wf.z) * wf.dz;
+          const latDist = Math.abs(px - wf.x);
+          if (downDist >= -0.25 && downDist <= 2.5 && latDist <= 0.75) {
+            const tw = 1.0 - Math.max(0, downDist) / 3.2;
+            const tailSpeed = 0.78 + 0.18 * tw;
+            accZ += wf.dz * tw;
+            weightedSpeedSum += tailSpeed * tw;
+            totalSegWeight += tw;
           }
         }
       }
 
       const accLen = Math.hypot(accX, accZ);
-      if (accLen > 1e-4 && bestWeight > 0) {
-        const speed = 0.85 + 0.15 * Math.min(1.0, bestWeight);
+      if (accLen > 1e-4 && totalSegWeight > 0) {
+        const speed = weightedSpeedSum / totalSegWeight;
         cellFlow[idx * 2] = (accX / accLen) * speed;
         cellFlow[idx * 2 + 1] = (accZ / accLen) * speed;
         seededMask[idx] = 1;
@@ -1620,38 +1680,48 @@ export function computeBramblesWaterFields(
       const corridorVert = spanWE <= 4 && spanNS >= 6;
 
       if (strictHoriz || corridorHoriz) {
-        // Orient toward any seeded downstream flow along +/-X, defaulting to +X
+        // Orient toward any seeded downstream flow along +/-X, matching gentle canal speed
         let signX = 1.0;
+        let refSpeed = 0.34;
         for (let step = 1; step <= 6; step++) {
           const rIdx = lx + step < width ? ly * width + (lx + step) : -1;
           const lIdx = lx - step >= 0 ? ly * width + (lx - step) : -1;
           if (rIdx >= 0 && seededMask[rIdx] === 1 && Math.abs(cellFlow[rIdx * 2] ?? 0) > 0.1) {
-            signX = (cellFlow[rIdx * 2] ?? 1) >= 0 ? 1.0 : -1.0;
+            const rFx = cellFlow[rIdx * 2] ?? 0.34;
+            signX = rFx >= 0 ? 1.0 : -1.0;
+            refSpeed = Math.min(0.55, Math.abs(rFx));
             break;
           }
           if (lIdx >= 0 && seededMask[lIdx] === 1 && Math.abs(cellFlow[lIdx * 2] ?? 0) > 0.1) {
-            signX = (cellFlow[lIdx * 2] ?? 1) >= 0 ? 1.0 : -1.0;
+            const lFx = cellFlow[lIdx * 2] ?? 0.34;
+            signX = lFx >= 0 ? 1.0 : -1.0;
+            refSpeed = Math.min(0.55, Math.abs(lFx));
             break;
           }
         }
-        cellFlow[idx * 2] = 0.55 * signX;
+        cellFlow[idx * 2] = refSpeed * signX;
         cellFlow[idx * 2 + 1] = 0.0;
       } else if (strictVert || corridorVert) {
         let signZ = 1.0;
+        let refSpeed = 0.34;
         for (let step = 1; step <= 6; step++) {
           const dIdx = ly + step < height ? (ly + step) * width + lx : -1;
           const uIdx = ly - step >= 0 ? (ly - step) * width + lx : -1;
           if (dIdx >= 0 && seededMask[dIdx] === 1 && Math.abs(cellFlow[dIdx * 2 + 1] ?? 0) > 0.1) {
-            signZ = (cellFlow[dIdx * 2 + 1] ?? 1) >= 0 ? 1.0 : -1.0;
+            const dFz = cellFlow[dIdx * 2 + 1] ?? 0.34;
+            signZ = dFz >= 0 ? 1.0 : -1.0;
+            refSpeed = Math.min(0.55, Math.abs(dFz));
             break;
           }
           if (uIdx >= 0 && seededMask[uIdx] === 1 && Math.abs(cellFlow[uIdx * 2 + 1] ?? 0) > 0.1) {
-            signZ = (cellFlow[uIdx * 2 + 1] ?? 1) >= 0 ? 1.0 : -1.0;
+            const uFz = cellFlow[uIdx * 2 + 1] ?? 0.34;
+            signZ = uFz >= 0 ? 1.0 : -1.0;
+            refSpeed = Math.min(0.55, Math.abs(uFz));
             break;
           }
         }
         cellFlow[idx * 2] = 0.0;
-        cellFlow[idx * 2 + 1] = 0.55 * signZ;
+        cellFlow[idx * 2 + 1] = refSpeed * signZ;
       }
     }
   }
@@ -1730,7 +1800,7 @@ export function computeBramblesWaterFields(
     }
   }
 
-  // 2. Smooth Corner Shore-Distance Field (0.0 at shore bank corners, 3-pass chamfer propagation)
+  // 2. Smooth Corner Shore-Distance Field (0.0 at shore bank corners, 8-pass chamfer propagation)
   const cornerShoreDist = new Float32Array(totalCorners);
   for (let vz = 0; vz <= height; vz++) {
     for (let vx = 0; vx <= width; vx++) {
@@ -1746,7 +1816,7 @@ export function computeBramblesWaterFields(
   }
 
   const scratchDist = new Float32Array(totalCorners);
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < SHORE_CHAMFER_PASSES; pass++) {
     scratchDist.set(cornerShoreDist);
     for (let vz = 0; vz <= height; vz++) {
       for (let vx = 0; vx <= width; vx++) {
@@ -1768,7 +1838,7 @@ export function computeBramblesWaterFields(
             if (nx < 0 || nx > width) {
               continue;
             }
-            const stepCost = dx !== 0 && dz !== 0 ? 1.38 : 1.0;
+            const stepCost = dx !== 0 && dz !== 0 ? 1.414 : 1.0;
             const cand = (cornerShoreDist[nz * cornerStride + nx] ?? MAX_SHORE_DIST) + stepCost;
             if (cand < best) {
               best = cand;
@@ -1875,7 +1945,7 @@ export function buildBramblesTerrainGroup(
     uWaterTime: { value: 0.0 },
   };
   (waterMat.userData as { celUniforms?: CelUniforms }).celUniforms = waterUniforms;
-  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v3';
+  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v4';
   waterMat.onBeforeCompile = (shader) => {
     applyWaterCelShaderPatch(shader, waterUniforms);
   };

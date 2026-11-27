@@ -37,43 +37,83 @@ describe('3-Part Wind Waker Water System (Rivers, Near-Shore Surf & Vertical 3D 
   const heightfield = solveBramblesHeightfield(map, schema);
   const waterFields = computeBramblesWaterFields(map, heightfield);
 
-  it('synthesizes downstream Briar Brook river flow while keeping Mirror Pond calm', () => {
-    // 1. Briar Brook (154, 591): Southward stream from spring_head -> dam_star1
+  it('synthesizes placid impounded canal flow by Owl Dam, brisk chute flow to Toad Hollow, and calm Mirror Pond', () => {
+    // 1. Briar Brook (154, 591): impounded pool North of ★1 Owl Dam — gentle southward drift (no brisk white strands)
     const southBrook = waterFields.cellFlowAtWorld(154, 591);
     const southSpeed = Math.hypot(southBrook.fx, southBrook.fz);
-    expect(southSpeed).toBeGreaterThan(0.5);
-    expect(southBrook.fz).toBeGreaterThan(0.5);
-    expect(Math.abs(southBrook.fx)).toBeLessThan(0.2);
+    expect(southBrook.fz).toBeGreaterThan(0.2);
+    expect(southSpeed).toBeLessThan(0.42);
+    expect(Math.abs(southBrook.fx)).toBeLessThan(0.1);
 
-    // 2. Briar Brook (162, 594): Eastward channel from dam_star1 -> y_sluice
+    // 2. Briar Brook (162, 594): flat low-ground canal East of ★1 Owl Dam -> y_sluice — gentle eastward drift
     const eastBrook = waterFields.cellFlowAtWorld(162, 594);
     const eastSpeed = Math.hypot(eastBrook.fx, eastBrook.fz);
-    expect(eastSpeed).toBeGreaterThan(0.5);
-    expect(eastBrook.fx).toBeGreaterThan(0.5);
-    expect(Math.abs(eastBrook.fz)).toBeLessThan(0.2);
+    expect(eastBrook.fx).toBeGreaterThan(0.22);
+    expect(eastSpeed).toBeLessThan(0.42);
+    expect(Math.abs(eastBrook.fz)).toBeLessThan(0.1);
 
-    // 3. Smooth 90-degree bend around ★1 Briar Owl Dam (154, 594): diagonal SE turn, finite corners
+    // 3. Smooth 90-degree bend around ★1 Briar Owl Dam (154, 594): diagonal SE turn, finite placid corners
     const damBendLocal = worldToLocal(map.window, 154, 594);
     const cornerAtBend = waterFields.cornerFlowAt(damBendLocal.lx + 1, damBendLocal.ly + 1);
-    expect(Math.hypot(cornerAtBend.fx, cornerAtBend.fz)).toBeGreaterThan(0.4);
-    expect(cornerAtBend.fx).toBeGreaterThan(0.1);
-    expect(cornerAtBend.fz).toBeGreaterThan(0.1);
+    expect(Math.hypot(cornerAtBend.fx, cornerAtBend.fz)).toBeGreaterThan(0.15);
+    expect(cornerAtBend.fx).toBeGreaterThan(0.05);
+    expect(cornerAtBend.fz).toBeGreaterThan(0.05);
 
-    // 4. Mirror Pond center (151, 485): calm wide basin
-    const mirrorCenter = waterFields.cellFlowAtWorld(151, 485);
-    expect(Math.hypot(mirrorCenter.fx, mirrorCenter.fz)).toBeLessThan(0.15);
+    // 4. Free-flowing Toad Hollow chute seg_ysluice_local (173, 600): brisk southward stream (> 2x Owl Dam canal)
+    const toadChute = waterFields.cellFlowAtWorld(173, 600);
+    const toadSpeed = Math.hypot(toadChute.fx, toadChute.fz);
+    expect(toadChute.fz).toBeGreaterThan(0.65);
+    expect(Math.abs(toadChute.fx)).toBeLessThan(0.15);
+    expect(toadSpeed).toBeGreaterThan(eastSpeed * 2.0);
+    expect(toadSpeed).toBeGreaterThan(southSpeed * 2.0);
+
+    // 5. Mirror Pond (151, 485) & (161, 474): calm wide basin (0 flow)
+    const mirrorSouth = waterFields.cellFlowAtWorld(151, 485);
+    const mirrorEast = waterFields.cellFlowAtWorld(161, 474);
+    expect(Math.hypot(mirrorSouth.fx, mirrorSouth.fz)).toBeLessThan(0.05);
+    expect(Math.hypot(mirrorEast.fx, mirrorEast.fz)).toBeLessThan(0.05);
   });
 
-  it('computes smooth corner shore-distance field (0 at banks, >= 2 in pond interiors)', () => {
-    // West bank of Briar Brook at (153, 591): cell (152, 591) is dry land, so corner (lx=153, ly) is 0
+  it('propagates 8-pass corner shore-distance (0 at banks, <= 2 in 3-tile canals, > 3.5 in Mirror Pond moat, >= 5 in open lakes)', () => {
+    // 1. Dry banks and Mirror Pond's central (151, 482) island have shore distance 0.0
     const brookBank = worldToLocal(map.window, 153, 591);
+    const centralIsland = worldToLocal(map.window, 151, 482);
     expect(waterFields.cornerShoreDistAt(brookBank.lx, brookBank.ly)).toBe(0);
+    expect(waterFields.cornerShoreDistAt(centralIsland.lx, centralIsland.ly)).toBe(0);
 
-    // Mirror Pond interior corners >= 2 tiles from both outer shore and central (151,483) island
-    const southBasin = worldToLocal(map.window, 151, 486);
-    const eastBasin = worldToLocal(map.window, 158, 485);
-    expect(waterFields.cornerShoreDistAt(southBasin.lx, southBasin.ly)).toBeGreaterThanOrEqual(2);
-    expect(waterFields.cornerShoreDistAt(eastBasin.lx, eastBasin.ly)).toBeGreaterThanOrEqual(2);
+    // 2. Narrow 3-tile Owl Dam canals stay <= 2.0 everywhere (well below 3.5 open-water Voronoi fade)
+    for (let wx = 154; wx <= 171; wx++) {
+      for (let wy = 593; wy <= 596; wy++) {
+        const pt = worldToLocal(map.window, wx, wy);
+        expect(waterFields.cornerShoreDistAt(pt.lx, pt.ly)).toBeLessThanOrEqual(2.0);
+      }
+    }
+
+    // 3. Mirror Pond annular moat around the central island reaches > 4.0 tiles (exceeding 3.5 fade threshold)
+    const eastMoat = worldToLocal(map.window, 161, 474);
+    const westMoat = worldToLocal(map.window, 143, 476);
+    const southMoat = worldToLocal(map.window, 152, 488);
+    expect(waterFields.cornerShoreDistAt(eastMoat.lx, eastMoat.ly)).toBeGreaterThan(4.0);
+    expect(waterFields.cornerShoreDistAt(westMoat.lx, westMoat.ly)).toBeGreaterThan(4.0);
+    expect(waterFields.cornerShoreDistAt(southMoat.lx, southMoat.ly)).toBeGreaterThanOrEqual(4.0);
+
+    // 4. Island-free 20x20 open lake reaches >= 5.0 (up to full 8.0-tile 8-pass chamfer horizon)
+    const openRows = Array.from({ length: 20 }, (_, y) =>
+      Array.from({ length: 20 }, (_, x) =>
+        x === 0 || x === 19 || y === 0 || y === 19 ? '.' : '~',
+      ).join(''),
+    );
+    const openLakeMap: BramblesMapData = {
+      ...map,
+      window: { wx0: 0, wy0: 0, w: 20, h: 20 },
+      rows: openRows,
+      default_owner: 'shore',
+      owner_rle: Array.from({ length: 20 }, (): ['shore', number][] => [['shore', 20]]),
+    };
+    const openHf = solveBramblesHeightfield(openLakeMap, schema);
+    const openWaterFields = computeBramblesWaterFields(openLakeMap, openHf);
+    expect(openWaterFields.cornerShoreDistAt(10, 10)).toBeGreaterThanOrEqual(8.0);
+    expect(openWaterFields.cornerShoreDistAt(6, 10)).toBeGreaterThanOrEqual(5.0);
   });
 
   it('emits tall vertical cascade curtains (aWaterMode=2, height > 0.8) and plunge-pool boils (aWaterMode=3) on all 9 waterfall cells', () => {
@@ -193,5 +233,11 @@ describe('3-Part Wind Waker Water System (Rivers, Near-Shore Surf & Vertical 3D 
       expect(resolvedFrag).toContain(vary);
     }
     expect(resolvedFrag).toContain('evaluateWindWakerWaterLinear');
+    expect(resolvedFrag).toContain('smoothstep( 3.5, 6.8, vShoreDist )');
+    expect(resolvedFrag).toContain('outerLipFoam');
+    expect(resolvedFrag).toContain('secondarySurfRing');
+    expect(resolvedFrag).not.toContain('vEddyEdge');
+    expect(resolvedFrag).not.toContain('edgeB');
+    expect(resolvedFrag).not.toContain('9.4');
   });
 });
