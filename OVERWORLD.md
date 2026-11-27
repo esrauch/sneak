@@ -233,7 +233,7 @@ unlock mechanism**:
 | **0. The Central Island (`The Garden`)** | **Teaches All `7` Bombs** *(`4`-Room Cellar + `R1–R6`)* | `1.` Clear the **`4`-room Cellar** under the Mouse House for **The Bomb Satchel (`Bomb`)** → `2.` Solve all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)** arranged around the moat-ringed **Central Island** → `3.` Climb the **Central Garden Overlook** to reveal the surrounding Estate and open the **Central Sluice & Six Biome Bridges**, unlocking the entire outer territory! | Unlocks **All `7` Bombs** & opens the **`6` Outer Biomes** |
 | **1. The Brambles** *(Stream 1: Briar Brook)* | **`1. Fire Bomb`** *(Fuse Lines, Smoke Clouds & Rope Burns)* | `1.` Burn entry `B` brambles and aim the `1st` **Sun-Mirror** north through the hollow hedge → `2.` In **Owl Clearing**, ignite downwind `,` leaf litter (`5 s` **Fire** smoke cloud blinds the **Perched Owl** & shields crate `W`) to raise an **`L` Mirror Periscope** → `3.` Burn the counterweight ropes over the rain-hollow drip veil (`\|`) and defeat **`★1` The Briar Owl Dam** (`+1` Button) to release **Briar Brook**! | **`★1` The Briar Owl Dam** → **Clocktower Latch 1** |
 | **2. The Shore** *(Stream 2: The Tidal Canal)* | **`2. Decoy Bomb`** *(Creature Lures, `5 s` Daze & Tidy Gatekeepers)* | `1.` Crack the Millpond culvert to wash the **Dozing Toad** onto a steam cap (`▲2` approach) and lure a **Gatekeeper Beetle** out of its locked tide-yard with **Decoy** → `2.` Outsmart the **Pack-Otter Thieves** across Crescent Cove and Driftwood Bank using **Decoy** relays and `5 s` daze-puffs → `3.` Clear **`★2` The Pack-Otter Sea-Lock** below **`▲2` The Lighthouse** (`+1` Button), releasing **The Tidal Canal**! | **`★2` The Pack-Otter Sea-Lock** → **Clocktower Latch 2** |
-| **3. The Cliffs** *(Stream 3: The Cliff Runnel)* | **`3. Wind Bomb`** *(`5 s` Whirlwind Catapults, Blast-Jumps & Wind Vanes)* | `1.` Blast-jump the retaining-wall terraces and blow sand-buried circuits clean with **Wind** to reach **`▲3` The Watchpost** → `2.` Catapult bombs and downwind embers across chasm gorges via `5 s` **Wind** whirlwinds to spin the **Cliff Wind-Vane Turbines** → `3.` Ground **`★3` The Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern**, releasing **The Cliff Runnel**! | **`★3` The Weathervane Bird Dam** → **Clocktower Latch 3** |
+| **3. The Cliffs** *(Stream 3: The Cliff Runnel)* | **`3. Wind Bomb`** *(`5 s` Whirlwind Catapults, Horizontal Gap-Jumps & Wind Vanes)* | `1.` Ride environmental cliff updrafts (`V`), blast-jump horizontally across chasm gaps, and blow sand-buried circuits clean with **Wind** to reach **`▲3` The Watchpost** → `2.` Catapult bombs and downwind embers across chasm gorges via `5 s` **Wind** whirlwinds to spin the **Cliff Wind-Vane Turbines** → `3.` Ground **`★3` The Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern**, releasing **The Cliff Runnel**! | **`★3` The Weathervane Bird Dam** → **Clocktower Latch 3** |
 | **4. The Quarry** *(Stream 4: The Quarry Sluice)* | **`4. Magnet Bomb`** *(Mag-Rails `M`, Mobile Magnet Mine-Carts & Iron Hulks)* | `1.` Bait the **Clockwork Quarry Ram** into a `%` crib to level the broken trestle, then rotate the `3 × 3` **Mine-Cart Roundhouse** to reach **`▲4` The Crane** → `2.` Send a **Magnet Bomb** riding a `'t'` **Mine Cart** along the gorge viaduct so its moving field drags two **Iron Hulk Wardens** and the iron aqueduct spans into their sockets → `3.` Topple **`★4` The Quarry Excavator Dam** (`+1` Button) at the pit rim, releasing **The Quarry Sluice**! | **`★4` The Quarry Excavator Dam** → **Clocktower Latch 4** |
 | **5. The Marsh** *(Stream 5: The Marsh Cascade)* | **`5. Ice Bomb`** *(Frozen Waterfalls, Drift-Raft Grounding, Curling Frost & `Ice-Sneak`)* | `1.` Ride respawning **Drift-Logs** down the marsh rapids and divert the Y-weir to spin **`▲5` The Sluicehouse** waterwheel (floating two **Shell Tortoises** into a relay ferry) → `2.` Freeze shallow `;` reed flats into **slick curling frost** (skimming frost-coated `W` crates and **`Ice-Sneak`** across `'g'` grates) and freeze the **Upper Waterfall (`\|`)** mid-cycle to ground three drift-rafts as a bridge → `3.` Shatter **`★5` The Frost Automaton Dam** (`+1` Button) at the sunken **Icehouse Yard**, releasing **The Marsh Cascade**! | **`★5` The Frost Automaton Dam** → **Clocktower Latch 5** |
 | **6. The Mountain** *(Stream 6: The Hot-Spring Flume)* | **`6. Rock Bomb`** *(Geyser Pressure Caps, Calm-Lee Windbreaks, Laser Shutters & Glaze Backstops)* | `1.` Cap two lower steam vents with a **Rock** block and a boulder to boost the sister geyser into a cliff-climbing **`lift` updraft** up to **`▲6` The Chimney** → `2.` Place **Rock** laser shutters, cross-gale windbreaks, and glazed-slag curling backstops across the kiln terraces → `3.` Defeat **`★6` The Boiler Serpent Dam** (`+1` Button) at **The Furnace Yard**, releasing **The Hot-Spring Flume**! | **`★6` The Boiler Serpent Dam** → **Clocktower Latch 6** |
@@ -303,15 +303,18 @@ Survey zoom):
 
 ### 3.1 Master Layout Diagram (`22 × 28` Screens = `484 × 728` Tiles, Layout A + Sealed Borders & Ring Road)
 
-- **Sealed Untraversable Surface Borders (Surface Traversal = Ring Road & Feeder Bridges ONLY):**
-  Every surface boundary (`#####`) between adjacent Outer Biomes—and around **The
-  Central Island**, **North Causeway**, and **Clocktower Basin**—is **100%
-  untraversable natural terrain** (`4–8`-tile-thick sheer canyon chasms, deep
-  boundary rivers/inlets, volcanic ridges, impenetrable canopy walls, and the
-  Central Island's deep moat). **On the surface (`zone: 'estate'`), the ONLY
-  walkable paths between biomes are The Estate Ring Road passes/bridges and The
-  Central Island's `5` Feeder Bridges onto the Ring Road** (plus non-walkable
-  stone aqueduct channels carrying water).
+- **Hard-Split Raised Elevation Borders (Surface Traversal = Ring Road & Feeder Passes ONLY):**
+  Adjacent biomes do **not** rely on bottomless chasms or `Ice`-freezable `~`
+  water to stay separated. Instead, every surface boundary (`#####`) between
+  Outer Biomes—and around **The Central Island** plateau, **North Causeway**, and
+  **Clocktower Basin**—is a **raised `2+`-tier elevation ridge wall standing UP
+  from both sides** (`2–3`-row un-climbable cliff faces facing inward toward
+  each biome with a solid ridge crest between them, impenetrable to all `7`
+  Bombs since `Wind` only jumps flat gaps and never climbs cliffs, and there is
+  no `Ice`-freezable border water). **On the surface (`zone: 'estate'`), the
+  ONLY walkable paths between biomes are The Estate Ring Road passes and The
+  Central Island's `5` Feeder Ramps/Bridges** (plus non-walkable stone aqueduct
+  culverts carrying water).
 - **Secret `1:1` Underworld Cross-Biome Tunnels (`zone: 'underworld'`):**
   While surface borders are completely sealed outside the Ring Road, the **`1:1`
   Underworld caves (`UW-0..UW-6`)** tunnel *underneath* those impassable surface
@@ -417,18 +420,18 @@ serving as the game's single Underworld Cave Nook**:
 | | **T05** *"No Match, Borrow the Ray"* | `surface:(212, 562)` | `(9, 21)` | Sunbeam mirror glade east of the SW Feeder Lane |
 | | **T06** *"Smoke the Perch"* | `surface:(38, 668)` | `(1, 25)` | Southwest fern bluff outside the Ring Road loop |
 | | **T07** *"The Burning Bridge"* | `surface:(118, 672)` | `(5, 25)` | South of the Ring Road & **`★1` The Briar Owl Dam `(154, 594)`** |
-| | **T08** *"Ember Downwind"* *(Cross-Chasm Twin w/ `T15`)* | `surface:(229, 672)` | `(10, 25)` | West bank of the `x = 242` South Chasm (`26` tiles from `T15`); fires **Sunbeam Laser** East to drop `T15`'s bridge, unsealed West via `T15`'s **Decoy Horn**! |
+| | **T08** *"Ember Downwind"* *(Cross-Border Twin w/ `T15`)* | `surface:(229, 672)` | `(10, 25)` | West bank of the `x = 242` sunken dry South Divide (`26` tiles from `T15`); fires **Sunbeam Laser** East to drop `T15`'s bridge, unsealed West via `T15`'s **Decoy Horn**! |
 | | **T09** *"The Canopy Maze"* *(Hidden Nook)* | `surface:(154, 706)` | `(7, 27)` | Deep southern `4 × 4` **Canopy Hedge Maze** (Play zoom locked tight) |
 | **2. The Shore** *(`Decoy` Dominant — SE)* | **T10** *"Beetle Relay"* | `surface:(318, 544)` | `(14, 20)` | Off the SE Feeder Lane south of the Central Island SE Drawbridge `(298, 498)` |
 | | **T11** *"Mirror Steps"* | `surface:(368, 558)` | `(16, 21)` | Clover terrace west of roadside **`▲2` The Lighthouse `(398, 566)`** |
 | | **T12** *"Bait the Drop"* | `surface:(450, 526)` | `(20, 20)` | Northeast shingle bluff east of the Ring Road |
 | | **T13** *"Mousehole Messenger"* | `surface:(274, 562)` | `(12, 21)` | Walled tide-yard northwest of **`★2` The Pack-Otter Sea-Lock `(338, 594)`** |
 | | **T14** *"Chirp and Chute"* | `surface:(448, 596)` | `(20, 22)` | Seaward headland southeast of **`▲2` The Lighthouse `(398, 566)`** |
-| | **T15** *"Lock Out the Keeper"* *(Cross-Chasm Twin w/ `T08`)* | `surface:(255, 672)` | `(11, 25)` | East bank of the `x = 242` South Chasm (`26` tiles from `T08`); projects **Decoy Horn `♪`** West to unlatch `T08`, unsealed East via `T08`'s **Sunbeam Laser**! |
+| | **T15** *"Lock Out the Keeper"* *(Cross-Border Twin w/ `T08`)* | `surface:(255, 672)` | `(11, 25)` | East bank of the `x = 242` sunken dry South Divide (`26` tiles from `T08`); projects **Decoy Horn `♪`** West to unlatch `T08`, unsealed East via `T08`'s **Sunbeam Laser**! |
 | | **T16** *"Tidal Bell Relay"* | `surface:(358, 672)` | `(16, 25)` | Driftwood Bank south of the Ring Road & Sea-Lock |
 | | **T17** *"The Dazed Ferry"* | `surface:(446, 664)` | `(20, 25)` | Outer basalt sea stacks |
 | | **T18** *"The Sunken Hold"* *(Hidden Nook)* | `surface:(402, 706)` | `(18, 27)` | Inside the stranded **Toy Boat Wreck** at the southern tip |
-| **3. The Cliffs** *(`Wind` Dominant — NW)* | **T19** *"Whirlwind Artillery"* *(Cross-Gorge Twin w/ `T36`)* | `surface:(172, 221)` | `(7, 8)` | North rim of the `y = 234` West Gorge (`26` tiles from `T36`); **Wind** vortex catapults **Bomb** South to crack `T36`, unsealed North by `T36`'s **Magnet Crane-Cart**! |
+| **3. The Cliffs** *(`Wind` Dominant — NW)* | **T19** *"Whirlwind Artillery"* *(Cross-Divide Twin w/ `T36`)* | `surface:(172, 221)` | `(7, 8)` | North rim of the `y = 234` sunken dry West Divide (`26` tiles from `T36`); **Wind** vortex catapults **Bomb** South to crack `T36`, unsealed North by `T36`'s **Magnet Crane-Cart**! |
 | | **T20** *"Buried Circuit"* | `surface:(124, 198)` | `(5, 7)` | Sand-swept step east of the Ring Road `(88, 198)` |
 | | **T21** *"Updraft Delivery"* | `surface:(34, 178)` | `(1, 6)` | Western sea-cliff overlook west of the Ring Road |
 | | **T22** *"Hop the Flip"* | `surface:(114, 152)` | `(5, 5)` | Directly beside the upward **Blowhole exit `(112, 148)`** |
@@ -445,17 +448,17 @@ serving as the game's single Underworld Cave Nook**:
 | | **T33** *"Roundhouse Pull"* | `surface:(36, 314)` | `(1, 12)` | Outer terrace southwest of roadside **`▲4` The Crane `(82, 296)`** |
 | | **T34** *"Polarity Reversal"* | `surface:(144, 292)` | `(6, 11)` | Upper crane gantry east of **`▲4` `(82, 296)`** and north of `★4` |
 | | **T35** *"Thunder Ridge"* *(Hidden Nook)* | `surface:(34, 272)` | `(1, 10)` | Storm-lashed northwest iron mesa (drag metal onto rod with **Magnet** to call down lightning) |
-| | **T36** *"The Iron Bridge"* *(Cross-Gorge Twin w/ `T19`)* | `surface:(172, 247)` | `(7, 9)` | South rim of the `y = 234` West Gorge (`26` tiles from `T19`); **Magnet** Mine-Cart cantilever boom yanks `T19`'s bar open North, unsealed South by `T19`'s **Wind** catapult! |
+| | **T36** *"The Iron Bridge"* *(Cross-Divide Twin w/ `T19`)* | `surface:(172, 247)` | `(7, 9)` | South rim of the `y = 234` sunken dry West Divide (`26` tiles from `T19`); **Magnet** Mine-Cart cantilever boom yanks `T19`'s bar open North, unsealed South by `T19`'s **Wind** catapult! |
 | **5. The Marsh** *(`Ice` Dominant — E)* | **T37** *"Frozen Mid-Drift"* | `surface:(346, 434)` | `(15, 16)` | Just south of the East Feeder Lane `(312, 428 → 382, 428)` |
 | | **T38** *"Curling Cube"* | `surface:(434, 426)` | `(19, 16)` | Wide shallow `;` lily flat east of the Ring Road `(382, 428)` |
 | | **T39** *"Melt and Sink"* | `surface:(346, 380)` | `(15, 14)` | Surface bank beside the **Upper Marsh Waterfall `(336, 368)`**, west of the Ring Road |
 | | **T40** *"Coat of Rime"* | `surface:(448, 376)` | `(20, 14)` | Eastern reed-grate channel outside the Ring Road |
 | | **T41** *"Too Wide to Roll"* | `surface:(296, 304)` | `(13, 11)` | Weir terrace northwest of **`★5` The Frost Automaton Dam `(346, 332)`** |
 | | **T42** *"Drift-Log Bridge"* | `surface:(448, 322)` | `(20, 12)` | Southeast of roadside **`▲5` The Sluicehouse `(402, 296)`** |
-| | **T43** *"The Floating Switch"* *(Cross-Gorge Twin w/ `T46`)* | `surface:(312, 247)` | `(14, 9)` | South rim of the `y = 234` East Gorge (`26` tiles from `T46`); curls a **Frost Cube** North through a `'g'`-grated trough onto `T46`'s slag switch, thawed South by `T46`'s **Boiler Steam Pipe**! |
+| | **T43** *"The Floating Switch"* *(Cross-Divide Twin w/ `T46`)* | `surface:(312, 247)` | `(14, 9)` | South rim of the `y = 234` sunken dry East Divide (`26` tiles from `T46`); curls a **Frost Cube** North through a `'g'`-grated trough onto `T46`'s slag switch, thawed South by `T46`'s **Boiler Steam Pipe**! |
 | | **T44** *"Sink Stone, Float Pine"* | `surface:(454, 268)` | `(20, 10)` | Northeast cascade headwaters east of the Ring Road |
 | | **`T45` *"Behind the Curtain"* (THE 1 CAVE NOOK!)** | **`underworld:(304, 384)`** | **`(13, 14)`** | **The game's ONLY subterranean Nook!** First glimpsed across the underground chasm from **0. The Grand Cistern `(278, 384)`**; reached by freezing/diverting the surface **Upper Marsh Waterfall at `surface:(336, 368)`** to drain the **Sub-Marsh Siphon** and walk west to `underworld:(304, 384)`! |
-| **6. The Mountain** *(`Rock` Dominant — NE)* | **T46** *"Glaze Bank Shot"* *(Cross-Gorge Twin w/ `T43`)* | `surface:(312, 221)` | `(14, 8)` | North rim of the `y = 234` East Gorge (`26` tiles from `T43`); caps two vents (`Boulder + Rock Bomb`) to blast steam South across the gorge pipe & melt `T43`'s glacier, unsealed North by `T43`'s **Ice** curling flume! |
+| **6. The Mountain** *(`Rock` Dominant — NE)* | **T46** *"Glaze Bank Shot"* *(Cross-Divide Twin w/ `T43`)* | `surface:(312, 221)` | `(14, 8)` | North rim of the `y = 234` sunken dry East Divide (`26` tiles from `T43`); caps two vents (`Boulder + Rock Bomb`) to blast steam South across the divide pipe & melt `T43`'s glacier, unsealed North by `T43`'s **Ice** curling flume! |
 | | **T47** *"Quench the Ripple"* | `surface:(448, 204)` | `(20, 7)` | Outer cinder terrace east of the Ring Road |
 | | **T48** *"The Curling Backstop"* | `surface:(310, 172)` | `(14, 6)` | Slag-channel bank south of the Ring Road `(316, 142)` |
 | | **T49** *"Calm in the Gale"* | `surface:(452, 156)` | `(20, 6)` | Eastern steam-vent field east of the Ring Road |
@@ -517,21 +520,23 @@ Play view) on the **continuous-scrolling `484 × 728` canvas** (rendered via
      field/countdown in transit until reaching a bumper, obstruction, or burrow
      (`TECHNICAL.md` §4, §6).
 4. **Three Zero-Note-Taking Cross-Border Twin Nook Pairs (`1` Twin Nook per Biome):**
-   - Across three of the `6`-tile untraversable biome chasms, two Nook
-     courtyards sit `26` tiles apart—**both halves visible simultaneously on one
-     `0.5×` Survey screen** (zero note-taking!), while Sneak cannot cross the
-     chasm directly and must hike the long way around via **The Estate Ring
-     Road**.
+   - Across three of the raised inter-biome border ridges—stepping down locally
+     between stone abutments into a **`7`-tile sunken dry stone divide walled
+     `2+` rows UP on both banks** (un-climbable from either side while optically
+     and acoustically open)—two Nook courtyards sit `26` tiles apart: **both
+     halves visible simultaneously on one `0.5×` Survey screen** (zero
+     note-taking!), while Sneak cannot cross the divide directly and must hike
+     the long way around via **The Estate Ring Road**.
    - **100% order-independent:** whichever biome you visit first, its courtyard
      uses **that biome's dominant mechanic** to permanently unseal the **opposite
-     biome's Nook** right across the chasm (`NOOKS_AND_DUNGEONS.md` Part I.B):
-     - **South Chasm (`x = 242`, `T08 ↔ T15`):** Brambles **`Fire / Sunbeam
+     biome's Nook** right across the sunken divide (`NOOKS_AND_DUNGEONS.md` Part I.B):
+     - **South Divide (`x = 242`, `T08 ↔ T15`):** Brambles **`Fire / Sunbeam
        Laser`** burns `T15`'s bridge rope East ↔ Shore **`Decoy / Ear-Trumpet
        Horn`** lures `T08`'s Gatekeeper Beetle West.
-     - **West Gorge (`y = 234`, `T19 ↔ T36`):** Cliffs **`Wind` Whirlwind
+     - **West Divide (`y = 234`, `T19 ↔ T36`):** Cliffs **`Wind` Whirlwind
        Artillery** catapults a Bomb South into `T36`'s `%` crib ↔ Quarry
        **`Magnet` Cantilever Mine-Cart Boom** yanks `T19`'s iron bar North.
-     - **East Gorge (`y = 234`, `T46 ↔ T43`):** Mountain **`Rock` Boiler-Pipe
+     - **East Divide (`y = 234`, `T46 ↔ T43`):** Mountain **`Rock` Boiler-Pipe
        Steam Cap** blasts steam South to thaw `T43`'s glacier ↔ Marsh **`Ice`
        Grated Curling Trough** slides a frost cube North onto `T46`'s slag switch.
 
@@ -598,11 +603,12 @@ and chasm gorges:
   Estate Ring Road** along the northwest ridge; turret climb that inks **The
   Cliffs** and unlocks its roadside **Spool**.
 - **Master Hydrological Chain & Headwater Dam (`★3` The Weathervane Bird Dam):**
-  Use **Wind** blast-jumps to scale cliff rings, blow sand piles off buried
-  `, ` fuse circuits and magnetic rails, sail **Floating Rafts** across cross-
-  current coves, carry downwind embers (`Fire + Gust Lane`) `4` tiles across
-  chasms, spin the **Cliff Wind-Vane Turbines**, and defeat **`★3` The
-  Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern** to release
+  Ride environmental cliff updrafts (`V`) and `UW-3` **Blowholes** to scale cliff
+  rings while using horizontal **Wind** blast-jumps across chasm gaps, blow sand
+  piles off buried `,` fuse circuits and magnetic rails, sail **Floating Rafts**
+  across cross-current coves, carry downwind embers (`Fire + Gust Lane`) `4`
+  tiles across chasms, spin the **Cliff Wind-Vane Turbines**, and defeat **`★3`
+  The Weathervane Bird Dam** (`+1` Button) at the **Cliff Cistern** to release
   **Stream 3 (The Cliff Runnel)** into **Clocktower Latch 3**.
 - **Trial Nooks (`9` = `T19–T27`):** `7–8` indoor `Wind`-dominant Nooks
   (whirlwind artillery, sand circuits, wind-vane platforms, and cross-gust

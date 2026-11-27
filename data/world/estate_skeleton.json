@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "world_size": { "w": 484, "h": 728, "viewport_w": 22, "viewport_h": 26 },
+  "biomes": [
+    {
+      "id": "the-garden",
+      "title": "0. The Central Island (The Garden)",
+      "dominant_bomb": "bomb",
+      "lookout": { "id": "▲0", "name": "Central Overlook", "x": 242, "y": 396 },
+      "dam": null
+    },
+    {
+      "id": "the-brambles",
+      "title": "1. The Brambles",
+      "dominant_bomb": "fire",
+      "lookout": { "id": "▲1", "name": "The Old Oak", "x": 90, "y": 562 },
+      "dam": { "id": "★1", "name": "The Briar Owl Dam", "x": 154, "y": 594 }
+    },
+    {
+      "id": "the-shore",
+      "title": "2. The Shore",
+      "dominant_bomb": "decoy",
+      "lookout": { "id": "▲2", "name": "The Lighthouse", "x": 398, "y": 566 },
+      "dam": { "id": "★2", "name": "The Pack-Otter Sea-Lock", "x": 338, "y": 594 }
+    },
+    {
+      "id": "the-cliffs",
+      "title": "3. The Cliffs",
+      "dominant_bomb": "wind",
+      "lookout": { "id": "▲3", "name": "The Watchpost", "x": 84, "y": 96 },
+      "dam": { "id": "★3", "name": "The Weathervane Bird Dam", "x": 154, "y": 62 }
+    },
+    {
+      "id": "the-quarry",
+      "title": "4. The Quarry",
+      "dominant_bomb": "magnet",
+      "lookout": { "id": "▲4", "name": "The Crane", "x": 82, "y": 296 },
+      "dam": { "id": "★4", "name": "The Quarry Excavator Dam", "x": 142, "y": 332 }
+    },
+    {
+      "id": "the-marsh",
+      "title": "5. The Marsh",
+      "dominant_bomb": "ice",
+      "lookout": { "id": "▲5", "name": "The Sluicehouse", "x": 402, "y": 296 },
+      "dam": { "id": "★5", "name": "The Frost Automaton Dam", "x": 346, "y": 332 }
+    },
+    {
+      "id": "the-mountain",
+      "title": "6. The Mountain",
+      "dominant_bomb": "rock",
+      "lookout": { "id": "▲6", "name": "The Chimney", "x": 400, "y": 96 },
+      "dam": { "id": "★6", "name": "The Boiler Serpent Dam", "x": 332, "y": 62 }
+    }
+  ],
+  "nooks": [
+    { "id": "R1", "name": "The Fire Nook",   "biome": "the-garden",   "layer": "surface",    "x": 242, "y": 476, "kind": "bomb" },
+    { "id": "R2", "name": "The Decoy Nook",  "biome": "the-garden",   "layer": "surface",    "x": 286, "y": 460, "kind": "bomb" },
+    { "id": "R3", "name": "The Wind Nook",   "biome": "the-garden",   "layer": "surface",    "x": 196, "y": 460, "kind": "bomb" },
+    { "id": "R4", "name": "The Magnet Nook", "biome": "the-garden",   "layer": "surface",    "x": 196, "y": 408, "kind": "bomb" },
+    { "id": "R5", "name": "The Ice Nook",    "biome": "the-garden",   "layer": "surface",    "x": 286, "y": 408, "kind": "bomb" },
+    { "id": "R6", "name": "The Rock Nook",   "biome": "the-garden",   "layer": "surface",    "x": 198, "y": 388, "kind": "bomb" },
+
+    { "id": "T01", "name": "Twin Fuse Race",            "biome": "the-brambles", "layer": "surface",    "x": 166, "y": 540, "kind": "trial" },
+    { "id": "T02", "name": "The Firebreak",             "biome": "the-brambles", "layer": "surface",    "x": 122, "y": 542, "kind": "trial" },
+    { "id": "T03", "name": "Drop the Weight",           "biome": "the-brambles", "layer": "surface",    "x": 36,  "y": 526, "kind": "trial" },
+    { "id": "T04", "name": "Melt in Order",             "biome": "the-brambles", "layer": "surface",    "x": 42,  "y": 596, "kind": "trial" },
+    { "id": "T05", "name": "No Match, Borrow the Ray",  "biome": "the-brambles", "layer": "surface",    "x": 212, "y": 562, "kind": "trial" },
+    { "id": "T06", "name": "Smoke the Perch",           "biome": "the-brambles", "layer": "surface",    "x": 38,  "y": 668, "kind": "trial" },
+    { "id": "T07", "name": "The Burning Bridge",        "biome": "the-brambles", "layer": "surface",    "x": 118, "y": 672, "kind": "trial" },
+    { "id": "T08", "name": "Ember Downwind",            "biome": "the-brambles", "layer": "surface",    "x": 229, "y": 672, "kind": "twin", "twin_with": "T15" },
+    { "id": "T09", "name": "The Canopy Maze",           "biome": "the-brambles", "layer": "surface",    "x": 154, "y": 706, "kind": "hidden" },
+
+    { "id": "T10", "name": "Beetle Relay",              "biome": "the-shore",    "layer": "surface",    "x": 318, "y": 544, "kind": "trial" },
+    { "id": "T11", "name": "Mirror Steps",              "biome": "the-shore",    "layer": "surface",    "x": 368, "y": 558, "kind": "trial" },
+    { "id": "T12", "name": "Bait the Drop",             "biome": "the-shore",    "layer": "surface",    "x": 450, "y": 526, "kind": "trial" },
+    { "id": "T13", "name": "Mousehole Messenger",       "biome": "the-shore",    "layer": "surface",    "x": 274, "y": 562, "kind": "trial" },
+    { "id": "T14", "name": "Chirp and Chute",           "biome": "the-shore",    "layer": "surface",    "x": 448, "y": 596, "kind": "trial" },
+    { "id": "T15", "name": "Lock Out the Keeper",       "biome": "the-shore",    "layer": "surface",    "x": 255, "y": 672, "kind": "twin", "twin_with": "T08" },
+    { "id": "T16", "name": "Tidal Bell Relay",          "biome": "the-shore",    "layer": "surface",    "x": 358, "y": 672, "kind": "trial" },
+    { "id": "T17", "name": "The Dazed Ferry",           "biome": "the-shore",    "layer": "surface",    "x": 446, "y": 664, "kind": "trial" },
+    { "id": "T18", "name": "The Sunken Hold",           "biome": "the-shore",    "layer": "surface",    "x": 402, "y": 706, "kind": "hidden" },
+
+    { "id": "T19", "name": "Whirlwind Artillery",       "biome": "the-cliffs",   "layer": "surface",    "x": 172, "y": 221, "kind": "twin", "twin_with": "T36" },
+    { "id": "T20", "name": "Buried Circuit",            "biome": "the-cliffs",   "layer": "surface",    "x": 124, "y": 198, "kind": "trial" },
+    { "id": "T21", "name": "Updraft Delivery",          "biome": "the-cliffs",   "layer": "surface",    "x": 34,  "y": 178, "kind": "trial" },
+    { "id": "T22", "name": "Hop the Flip",              "biome": "the-cliffs",   "layer": "surface",    "x": 114, "y": 152, "kind": "trial" },
+    { "id": "T23", "name": "Gale Vane Chain",           "biome": "the-cliffs",   "layer": "surface",    "x": 158, "y": 102, "kind": "trial" },
+    { "id": "T24", "name": "Cross-Gust Catapult",       "biome": "the-cliffs",   "layer": "surface",    "x": 36,  "y": 112, "kind": "trial" },
+    { "id": "T25", "name": "Sailed on the Squall",      "biome": "the-cliffs",   "layer": "surface",    "x": 104, "y": 48,  "kind": "trial" },
+    { "id": "T26", "name": "Eye of the Parapet",        "biome": "the-cliffs",   "layer": "surface",    "x": 36,  "y": 46,  "kind": "trial" },
+    { "id": "T27", "name": "Gull Ledge",                "biome": "the-cliffs",   "layer": "surface",    "x": 156, "y": 30,  "kind": "hidden" },
+
+    { "id": "T28", "name": "Bent Trajectory",           "biome": "the-quarry",   "layer": "surface",    "x": 146, "y": 404, "kind": "trial" },
+    { "id": "T29", "name": "Rail Tug",                  "biome": "the-quarry",   "layer": "surface",    "x": 64,  "y": 426, "kind": "trial" },
+    { "id": "T30", "name": "Magnetic Ferry",            "biome": "the-quarry",   "layer": "surface",    "x": 36,  "y": 374, "kind": "trial" },
+    { "id": "T31", "name": "Sphere Pinball",            "biome": "the-quarry",   "layer": "surface",    "x": 134, "y": 372, "kind": "trial" },
+    { "id": "T32", "name": "Attractor Lure",            "biome": "the-quarry",   "layer": "surface",    "x": 186, "y": 346, "kind": "trial" },
+    { "id": "T33", "name": "Roundhouse Pull",           "biome": "the-quarry",   "layer": "surface",    "x": 36,  "y": 314, "kind": "trial" },
+    { "id": "T34", "name": "Polarity Reversal",         "biome": "the-quarry",   "layer": "surface",    "x": 144, "y": 292, "kind": "trial" },
+    { "id": "T35", "name": "Thunder Ridge",             "biome": "the-quarry",   "layer": "surface",    "x": 34,  "y": 272, "kind": "hidden" },
+    { "id": "T36", "name": "The Iron Bridge",           "biome": "the-quarry",   "layer": "surface",    "x": 172, "y": 247, "kind": "twin", "twin_with": "T19" },
+
+    { "id": "T37", "name": "Frozen Mid-Drift",          "biome": "the-marsh",    "layer": "surface",    "x": 346, "y": 434, "kind": "trial" },
+    { "id": "T38", "name": "Curling Cube",              "biome": "the-marsh",    "layer": "surface",    "x": 434, "y": 426, "kind": "trial" },
+    { "id": "T39", "name": "Melt and Sink",             "biome": "the-marsh",    "layer": "surface",    "x": 346, "y": 380, "kind": "trial" },
+    { "id": "T40", "name": "Coat of Rime",              "biome": "the-marsh",    "layer": "surface",    "x": 448, "y": 376, "kind": "trial" },
+    { "id": "T41", "name": "Too Wide to Roll",          "biome": "the-marsh",    "layer": "surface",    "x": 296, "y": 304, "kind": "trial" },
+    { "id": "T42", "name": "Drift-Log Bridge",          "biome": "the-marsh",    "layer": "surface",    "x": 448, "y": 322, "kind": "trial" },
+    { "id": "T43", "name": "The Floating Switch",       "biome": "the-marsh",    "layer": "surface",    "x": 312, "y": 247, "kind": "twin", "twin_with": "T46" },
+    { "id": "T44", "name": "Sink Stone, Float Pine",    "biome": "the-marsh",    "layer": "surface",    "x": 454, "y": 268, "kind": "trial" },
+    { "id": "T45", "name": "Behind the Curtain",        "biome": "the-marsh",    "layer": "underworld", "x": 304, "y": 384, "kind": "cave" },
+
+    { "id": "T46", "name": "Glaze Bank Shot",           "biome": "the-mountain", "layer": "surface",    "x": 312, "y": 221, "kind": "twin", "twin_with": "T43" },
+    { "id": "T47", "name": "Quench the Ripple",         "biome": "the-mountain", "layer": "surface",    "x": 448, "y": 204, "kind": "trial" },
+    { "id": "T48", "name": "The Curling Backstop",      "biome": "the-mountain", "layer": "surface",    "x": 310, "y": 172, "kind": "trial" },
+    { "id": "T49", "name": "Calm in the Gale",          "biome": "the-mountain", "layer": "surface",    "x": 452, "y": 156, "kind": "trial" },
+    { "id": "T50", "name": "Rock the Beam",             "biome": "the-mountain", "layer": "surface",    "x": 284, "y": 194, "kind": "trial" },
+    { "id": "T51", "name": "Shut the Shaft",            "biome": "the-mountain", "layer": "surface",    "x": 454, "y": 108, "kind": "trial" },
+    { "id": "T52", "name": "Geyser Cap",                "biome": "the-mountain", "layer": "surface",    "x": 318, "y": 36,  "kind": "trial" },
+    { "id": "T53", "name": "Kiln Vent Field",           "biome": "the-mountain", "layer": "surface",    "x": 454, "y": 44,  "kind": "hidden" },
+    { "id": "T54", "name": "The Sevenfold Chain",       "biome": "the-mountain", "layer": "surface",    "x": 376, "y": 48,  "kind": "trial" }
+  ]
+}

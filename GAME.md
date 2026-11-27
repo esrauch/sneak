@@ -19,7 +19,7 @@ box**.
 | **Zero hearts anywhere** | **No health bar, no Heart Pieces, no Heart Containers.** Your own bomb blasts **never hurt you** (just a crisp `1`-tile knockback hop). Hazards (pits `^`, lava, deep water `~`, spikes `!`, flame jets, lasers) and startled overworld Wardens pop/shoo **Sneak** back to the last safe ledge, bush, or threshold (`0.35 s`). Boss hits reset the current 1-of-3 puzzle phase rather than killing you. |
 | **Seamless `484 × 728` Surface + `1:1` Coordinate-Registered Underworld, Fixed `22 × 26` Nooks & Clocktower** | The **Mouse House & The Cellar** (`zone: 'cellar'`, `4` rooms) keep cozy `11 × 13`-tile (`176 × 208 px`) screens inside **The Central Island** tutorial plateau. Outside, **The Estate** (`zone: 'estate'`) is **one seamless `22 × 28`-screen surface (`484 × 728` tiles**, `16 × 23` cached `32 × 32` chunks, `~490` land screen-equivalents) paired with a **`1:1` coordinate-registered `484 × 728` Underworld layer (`zone: 'underworld'`, sparsely populated across `~25–30` carved screen-equivalents: `The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**. Cave mouths, wells, sinkholes, and blowholes traverse `surface ↔ underworld` at the **exact same `(x, y)` coordinate**, so walking near a cavern wall or zooming to `0.5×` Survey lets you glimpse neighboring unreached cave chambers and surface skylight shafts as soft spatial hints (`OVERWORLD.md` §2.5). **Every Nook (`60` total) and every floor of `The Clocktower` (`1F–4F`) remains strictly `1` fixed `22 × 26` screen (`14 × 18` interior, zero scrolling).** |
 | **Pure 2D orthographic sprite art & delta-tracked pseudo-elevation ONLY** | **Zero 3D meshes, zero 2.5D billboards, zero camera tilt, zero Three.js, and no stored `0 / 1 / 2` tile-height grid.** Elevation uses the authentic Game Boy Color Zelda tile illusion (`TECHNICAL.md` §3): flat `16 × 16` tiles where cliffs are simply **directional one-way ledge tiles** (`S / E / W` hop-down edges and solid `N` rims), overhead bridges use local `lower` / `upper` collision sub-layers, and **thrown/launched bombs track only their relative traversed cliff delta (`Δ`)** as they cross ledge tiles (§1.2). |
-| **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → Unblocked Ring Road & 6 Sealed-Border Outer Biomes** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook**, and drops the `5` feeder bridges onto **The Estate Ring Road**—a slightly winding, **completely unblocked cobblestone loop** that is **the ONLY surface path between the `6` Outer Biomes** (all other surface biome borders are sealed by untraversable chasms, rivers, ridges, and canopy walls, crossed secretly underground only via the `1:1` Underworld caves!), with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road** (`OVERWORLD.md` §3)! |
+| **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → Unblocked Ring Road & 6 Sealed-Border Outer Biomes** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook**, and drops the `5` feeder bridges onto **The Estate Ring Road**—a slightly winding, **completely unblocked cobblestone loop** that is **the ONLY surface path between the `6` Outer Biomes** (all other surface biome borders are hard-split by **raised `2+`-tier elevation ridge walls standing UP from both sides**—relying on neither bottomless chasms nor `Ice`-freezable water, and crossed secretly underground only via the `1:1` Underworld caves!), with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road** (`OVERWORLD.md` §3)! |
 | **Bomb-only active kit (`7` bombs, sharp non-overlapping jobs) + Passive Tunics** | **Firm rule:** every active switch, mechanism, route, creature, and boss is actuated with bombs (**Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**). **Plain `Bomb` strictly breaks (`%`) and shoves (`1` tile)—it never lures creatures** (luring belongs strictly to **Decoy Bomb** and **overworld lure props** like Hanging Brass Bells, berries/acorns, water taps, and snuffed torches). Details of secondary/off-label bomb interactions outside the starter set remain open to tuning during prototyping, and Grandma stitches **passive Tunics / Outfits** that unlock environmental/physical gating (like *BotW*'s fire/ice armor or *Ocarina*'s Iron Boots; §4.8). |
 | **6 Biome Streams (`N = 6`) → The Clocktower Gate** | **No separate 15–24-room legacy indoor dungeons or abstract key items.** Instead, Squeak dammed each of the **`6` Outer Biomes' Streams (`Stream 1–6`)** with a regional **Headwater Automaton Dam (`★1–★6`)**. Blocking, unblocking, and redirecting each stream (via Y-junction bypass sluices that divert water *out* of local hazards and *into* the stone aqueduct trunks) opens territories and sends all **`6` Streams** pouring into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate** (`OVERWORLD.md` §2.4). |
 | **60 Nooks (`6` Bomb + `54` Trial) + 6 Lookouts + 6 Automaton Dams + The Clocktower** | **The Cellar** (`4` rooms → **Bomb**), **`6` Bomb Nooks `R1–R6`** on **The Central Island** (unlocking **Fire, Decoy, Wind, Magnet, Ice, Rock**), **`54` Trial Nooks `T01–T54`** across the `6` Outer Biomes (**exactly `9` Trial Nooks per biome**, including `1–2` **Hidden Nooks** per biome whose outdoor approach *is* the puzzle), **`6` regional Lookouts (`▲1–▲6`, `1` per biome)** + the **Central Overlook**, **`6` Outdoor Headwater Automaton Dams (`★1–★6`, `1` per biome)**, and **The Clocktower** finale (`4` single-screen `22 × 26` floors, `NOOKS_AND_DUNGEONS.md`). |
@@ -148,11 +148,15 @@ box**.
     *through* the rock or brick wall (carried items cannot fit).
   - **Spool lines:** fixed straight thread-cable runs from Lookout tops and high
     walls down to lower ground.
-  - **Fixed local updrafts & Wind jumps:** rising air columns (`lift` columns
-    carrying Sneak or a dropped bomb up across a cliff edge; `hover` vents
-    floating Sneak across a short gap) and **Wind Bomb** blast-jumps (`+1`
-    upward cliff crossing). A `5 s` **Fire** patch over a **heat grate** creates
-    a temporary hover updraft; **Ice** snuffs warm vents and **Rock** caps them.
+  - **Fixed local environmental updrafts (`V`) & Spring Pads (`J`):** rising
+    environmental air/steam columns (`lift` columns carrying Sneak or a dropped
+    bomb up across a cliff edge; `hover` vents floating Sneak across a short
+    gap) and mechanical **Spring Pads (`J`)**. **Hard rule:** **Wind Bomb**
+    blast-jumps Sneak **`2` tiles horizontally across flat gaps (`^`) only—it
+    NEVER climbs up a cliff** (upward cliff ascent requires fixed environmental
+    updrafts `V`, Spring Pads `J`, Raisable Pillars `L`, Cliff Mouseholes `m`,
+    or Ramps `n/s/e/w`). A `5 s` **Fire** patch over a **heat grate** creates a
+    temporary hover updraft; **Ice** snuffs warm vents and **Rock** caps them.
 
 ---
 
@@ -246,10 +250,10 @@ controls on `#topbar` and `#stage`:
 ## 3. Story and Setting: *Sneak & Squeak*
 
 Overnight, your loud troublemaker brother **Squeak** raided Grandpa's workshop
-notes, dammed and diverted the Estate's **`8` Streams** so the hydraulic
-**Clocktower Gate** would lock shut, stationed `4` giant clockwork **Automaton
-Dams** at the regional headwaters, locked himself at the top of **The
-Clocktower** on the northern **Terrace**, and scattered Grandma's **`60` Sewing
+notes, dammed and diverted the Estate's **`6` Biome Streams** so the hydraulic
+**Clocktower Gate** would lock shut, stationed `6` giant clockwork **Automaton
+Dams (`★1–★6`)** at the regional headwaters, locked himself at the top of **The
+Clocktower** on the northern **Basin**, and scattered Grandma's **`60` Sewing
 Buttons** inside mechanical puzzle **Nooks** all across **The Estate**.
 
 You play **Sneak**—the quiet brother—waking up **inside the Mouse House** on
@@ -360,9 +364,11 @@ Gate** in the north (`OVERWORLD.md`):
   **`5 s` lingering whirlwind vortex** is catapulted `3–4` tiles downwind across
   wide chasms or walls.
 - **Secondary & off-label:** standing on or beside a Wind Bomb when it pops
-  **blast-jumps Sneak `2` tiles** across gaps or **up `1` cliff ring**; blows
-  sand piles clear, spins wind-vane switches, and propels rafts and frozen ice
-  cubes (never open flight).
+  **blast-jumps Sneak `2` tiles horizontally** across flat gaps/pits (`^`,
+  **never upward across a cliff**—only environmental updrafts `V`, Spring Pads
+  `J`, `L` pillars, `m` mouseholes, and ramps climb cliffs); blows sand piles
+  clear, spins wind-vane switches, and propels rafts and frozen ice cubes (never
+  open flight).
 
 ### 4.5 `4.` Magnet Bomb (`R4` The Magnet Nook — Central Island): Pulls Metal & Rails
 - **Fuse and shape:** `3 s` magnetic hum, ending in a non-destructive

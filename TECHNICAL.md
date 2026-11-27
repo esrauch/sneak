@@ -115,7 +115,8 @@ Village well cliff) and *Oracle of Ages / Seasons* disassembly
      *intentionally* forbids walking around the cliff on foot, its ends simply
      anchor/T-junction into impassable features (deep water `~`, outer sea
      walls, `4 × 4` canopy trees, canyon rock, or a closed terrace loop),
-     forcing a `Wind` jump, `L` pillar, `m` mousehole, or `Blowhole`.
+     forcing an environmental updraft (`V`), `J` spring pad, `L` pillar, `m`
+     mousehole, or `Blowhole`.
   - *(Edge-case invariant:* Open Escher `ledgeCap` ends are kept outside closed
     `4`-mirror **Laser** feedback loops so a continuous ray cannot circle an
     open end-cap to accumulate unbounded `Δ`.)*
@@ -134,7 +135,7 @@ Village well cliff) and *Oracle of Ages / Seasons* disassembly
 | **Ramp / Stairs (`n / s / e / w` cut into a cliff ribbon)** | Replaces a solid cliff strip with a two-way walkable slope (`rampN/S/E/W`). | Rolls grounded bombs and spheres downhill; a fast thrown bomb can climb `1` ramp tile before rolling back. |
 | **Raisable Floor Pillar (`L`)** | While down, `'L'` is a flush floor tile bounded by cliff edges on its high sides; while risen (`1.2 s` travel), `'L'` becomes flush with the adjacent cliff top (bridging the cliff edge seamlessly) and acts as a solid wall to the lower floor. **Layout invariant:** `(x, y - 1)` directly north of `'L'` must be plain walkable `'.'`. | Lifts any riding bomb, crate, block, or `90°` Mirror onto the upper terrace (or intercepts an upper-terrace Laser ray when risen). |
 | **Cliff-Face Mousehole (`m`)** | Empty-handed Sneak (`heldBomb === null`) enters the bottom of a cliff-face mousehole and emerges on the terrace above (`1`-way or `2`-way tunnel through a `1–3`-row cliff stack). | Blocks carried, thrown, or rolling bombs and all crates/blocks. |
-| **Fixed Local Updrafts (`lift` & `hover`), Spring Pads (`J`) & Wind Jumps** | Vault Sneak across an upward cliff ribbon (`low → high`) onto the terrace above (`hopZ` arc over ground shadow). Straight **Spool lines** zip Sneak one-way down from Lookouts and high ridges. | Add **`delta += 1`** (or `delta += 2` for boosted geysers / Underworld **Blowholes**) to a launched/lifted bomb or crate so it clears an upward cliff ribbon! A `5 s` **Fire** patch on a **heat grate** creates a temporary hover updraft; **Ice** snuffs warm vents; **Rock** caps them. |
+| **Fixed Environmental Updrafts (`V`: `lift` & `hover`) & Spring Pads (`J`)** | Vault Sneak across an upward cliff ribbon (`low → high`) onto the terrace above (`hopZ` arc over ground shadow). **Note:** **Wind Bomb** blast-jumps Sneak horizontally across `1–2`-tile `^` gaps only and **never** climbs up a cliff! Straight **Spool lines** zip Sneak one-way down from Lookouts and high ridges. | Add **`delta += 1`** (or `delta += 2` for boosted geysers / Underworld **Blowholes**) to a launched/lifted bomb or crate so it clears an upward cliff ribbon! A `5 s` **Fire** patch on a **heat grate** creates a temporary hover updraft; **Ice** snuffs warm vents; **Rock** caps them. |
 
 ---
 
@@ -261,16 +262,19 @@ than twitchy (`INSPIRATION.md` Part I):
      / entering an indoor Nook), and spawning a new `Rock` block anywhere
      replaces the previous one (`1` active max).
 4. **World Topology, Cliff-Ribbon & Puzzle Lab Certification (`tools/puzzle-lab/`, `tests/`):**
-   - **Continuous World & Cliff-Ribbon Linter:** asserts every cliff ribbon
-     terminates legally (ends in an explicit `ledgeCapW/E/N/S` on flat ground or
-     T-junctions into a solid wall/tree/water border—*never* requiring closed
-     elevation contours), **The Estate Ring Road** (+ `5` Central Island Feeder
-     Bridges) forms a `100%` unblocked `0`-Bomb loop **and is the ONLY walkable
-     surface connection across sealed untraversable biome borders** (verified by
-     a surface flood-fill check with all `7` Bombs, while `zone: 'underworld'`
-     tunnels pass beneath), all `6` `HydrologyGraph` streams & `'t'` rail runs
-     connect continuously, and all `surface ↔ underworld` portals align `1:1` at
-     `(x, y)`.
+   - **Continuous World, Gating & Contraption Linter (`tools/biome-gen/linter.py`):**
+     reads the shared `data/schemas/tiles.json` and `data/world/estate_skeleton.json`
+     specs (asserting `1:1` coordinate & name parity with `OVERWORLD.md`),
+     verifies **The Estate Ring Road** forms a `100%` unblocked `0`-Bomb loop
+     and is the **only** surface crossing across the **raised `2+`-row
+     inter-biome elevation ridge walls** (never relying on `Ice`-freezable `~`
+     water as a border), enforces **ablation necessity gating** (failing if a
+     gated pocket is reachable without its required item or if a biome's
+     dominant bomb gates `< 25%` of off-road turf / `< 3` Nooks, with full tree
+     canopies blocking movement), raytraces **Laser + Mirror relays**, validates
+     the **`HydrologyGraph` Y-sluice DAG**, and asserts doc targets (`25–30%`
+     Warden off-road coverage, `16` Beads, curiosity spacing, and `0.5×`/`0.25×`
+     contraption zoom framing).
    - **Staged Macro Solver & No-Softlock Verifier:** certifies every `22 × 26`
      Nook (`2–3` stages), outdoor toybox set-piece, Lookout climb, and
      Clocktower floor (`3–4` stages) in `< 5 s`.

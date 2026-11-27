@@ -33,24 +33,25 @@ breaks causal routing; authoring isolated `22 × 26` boxes prevents mechanisms
 from spanning across space. Instead, every biome is authored top-down across
 three composable scales in shared world `(x, y)` coordinates:
 
-### Scale L3 — Biome Skeleton, Sealed Borders & Arterial Corridors (`~176 × 234` Tiles)
-Authored first in continuous world `(x, y)` across the entire biome:
-1. **Sealed Untraversable Surface Perimeters (`4–8` Tiles Thick):**
+### Scale L3 — Biome Skeleton, Raised Ridge Borders & Arterial Corridors (`~176 × 234` Tiles)
+Authored first in continuous world `(x, y)` across the entire biome (loaded from
+declarative JSON specs in `data/world/estate_skeleton.json` and
+`data/biomes/<biome>.spec.json`):
+1. **Hard-Split Elevation Ridge Perimeters (`Up From Both Sides`):**
    - **Hard rule:** On the Surface (`zone: 'estate'`), **the ONLY walkable
      traversal between biomes is The Estate Ring Road (plus The Central Island's
-     `5` Feeder Bridges onto the Ring Road)**.
-   - Every other tile of an inter-biome surface boundary is **100% untraversable
-     natural terrain** (sheer canyon chasms, deep boundary rivers/sea inlets,
-     impassable volcanic ridges, ancient impenetrable canopy walls, and the
-     Central Island's deep moat)—even with all `7` Bombs in hand!
+     `5` Feeder Ramps/Bridges onto the Ring Road)**.
+   - Rather than relying on `Ice`-freezable `~` deep water or bottomless black
+     voids, every inter-biome boundary is a **raised `2+`-row elevation ridge
+     spine standing UP from both sides** (un-climbable `2–3`-row cliff faces
+     facing outward into both adjacent biomes with a solid ridge crest between
+     them, impenetrable even with all `7` Bombs and `4` Tunics!).
    - **Authoring payoff:** Adjacent biomes are completely decoupled along their
-     perimeters except at: (a) the narrow `3–4`-tile **Ring Road pass/bridge**,
-     (b) non-walkable stone aqueduct sluices, and (c) the **`3` Zero-Note-Taking
+     perimeters except at: (a) the narrow `3–4`-tile **Ring Road pass**, (b)
+     non-walkable stone aqueduct culverts, and (c) the **`3` Zero-Note-Taking
      Cross-Border Twin Nook Courtyards (`T08 ↔ T15`, `T19 ↔ T36`, `T46 ↔ T43`)**,
-     where each bank fires *its own biome's dominant mechanic* across a `6`-tile
-     untraversable chasm (`both halves visible on one 0.5× Survey screen`) while
-     Sneak must walk the long way around via the **Ring Road** (or tunnel
-     underneath via **`UW-0..UW-6`**)!
+     where a `2+`-row sunken dry divide blocks climbing out on either side while
+     each bank fires *its own biome's dominant mechanic* across the divide!
 2. **The Unblocked Estate Ring Road (`3–4` tiles wide) & Roadside Lookout Plaza
    (`▲1–▲6`):** Locks the zero-puzzle cobblestone loop, border passes, culvert
    bridges, and tower sightlines so players can freely traverse the whole island
@@ -90,8 +91,9 @@ Authored last at `1×` (`22 × 26`) resolution across individual patches:
      tile budget on return cliff rings!
    - **Anchored Barrier Cliffs:** Ends T-junction into deep water (`~`), outer
      sea walls, `4 × 4` canopy trees, or rock walls **only** when a puzzle
-     intentionally forbids walking around on foot (forcing `Wind` jump, `L`
-     pillar, `m` cliff mousehole, or `Blowhole`).
+     intentionally forbids walking around on foot (forcing an environmental
+     updraft `V`, `J` spring pad, `L` pillar, `m` cliff mousehole, or
+     `Blowhole`—since `Wind Bomb` never climbs cliffs).
 2. **Per-Biome Pacing, Curiosity & Shortcut Budget (Zero-Trash-Mob Density):**
    - **Subtle Toybox Blend:** Classic Zelda stone/wood/water terrain punctuated
      by iconic oversized props (*Buttons, Spools, Brass Bells, Toy Boat Wreck,

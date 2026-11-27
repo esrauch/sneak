@@ -4,6 +4,7 @@ dist
 .DS_Store
 __pycache__/
 *.pyc
+data/generated/previews/
 
 # Third-party walkthroughs and guides, for design reference only: not ours to redistribute.
 inspiration/

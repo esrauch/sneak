@@ -1,965 +1,1267 @@
-"""Seeded L3 -> L2 -> L1 Continuous Biome Generator (v2: 2D Escher Alcoves, Overlapping Groves & Undergrowth)."""
+"""100% generic data-driven Organic Continuous Biome Generator (L3 -> L2 -> L1).
 
+Generates authentic *Link's Awakening* / *Minish Cap* woodland & crag topography:
+  - Gently meandering highland border escarpments ("up from both sides", 0 CAD straight bars)
+  - FBM domain-warped metaball glade basins separated by wide (`6-16` tile), undulating
+    mixed-terrain massifs (ancient oak groves, rocky crag outcrops, curved 2-row bluff
+    escarpments, woodland tarns, and grated aqueduct creeks — ZERO rectangular hedge boxes!)
+  - Funnel-shaped natural chokepoint passes wedged between boulder/oak shoulders
+  - Cohesive interior grove islands framing genuinely open sunlit clearings (0 salt-and-pepper scatter)
+  - Flood-fill interior discovery from each pocket's `probe_world` (0 rectangle assumptions)
+
+All loops are strictly bounded (`AGENTS.md` Rule #2: zero `while` loops).
+"""
+
+from __future__ import annotations
+
+from collections import deque
 import math
 import random
+from typing import Any
+
 from tiles import (
     BiomeMap,
-    BOULDER,
-    BRAMBLE,
-    BRIDGE,
     CanopyTree,
-    CAVE_PORTAL,
-    CHASM,
-    COBBLESTONE,
-    CRACKED,
-    CURRENT_N,
-    DAM_CORE,
-    DEEP_WATER,
-    DIRT_PATH,
-    EscherRibbonRecord,
-    FALLEN_LOG,
-    FERN,
-    FLOWER,
-    GRASS,
-    LEAF_LITTER,
-    LEDGE_CAP_E,
-    LEDGE_CAP_N,
-    LEDGE_CAP_S,
-    LEDGE_CAP_W,
-    LEDGE_CORNER_BL,
-    LEDGE_CORNER_BR,
-    LEDGE_CORNER_TL,
-    LEDGE_CORNER_TR,
-    LEDGE_E,
-    LEDGE_FACE,
-    LEDGE_S,
-    LEDGE_W,
-    LOOKOUT,
-    Marker,
-    MOUSEHOLE,
-    NOOK_DOOR,
-    PILLAR_L,
-    PLAZA,
-    RaySegment,
-    ROCK_WALL,
-    SHALLOW,
-    SHRUB,
-    TALL_GRASS,
-    THORN_GATE,
-    TREE_SOLID,
-    TULIP,
-    WALKABLE_GROUND,
-    WATERFALL,
-    ZIPLINE_TOP,
+    CliffRibbonSpec,
+    RayOverlay,
+    TileVocab,
 )
 
-
-def value_noise_2d(x: float, y: float, seed: int) -> float:
-    ix, iy = math.floor(x), math.floor(y)
-    fx, fy = x - ix, y - iy
-    ux = fx * fx * (3.0 - 2.0 * fx)
-    uy = fy * fy * (3.0 - 2.0 * fy)
-
-    def h(gx: int, gy: int) -> float:
-        n = (gx * 374761393 + gy * 668265263 + seed * 1442695041) & 0xFFFFFFFF
-        n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
-        return ((n ^ (n >> 16)) & 0xFFFF) / 65535.0
-
-    v00, v10 = h(ix, iy), h(ix + 1, iy)
-    v01, v11 = h(ix, iy + 1), h(ix + 1, iy + 1)
-    a = v00 + (v10 - v00) * ux
-    b = v01 + (v11 - v01) * ux
-    return a + (b - a) * uy
+DIR_DELTAS: dict[str, tuple[int, int]] = {
+    "N": (0, -1),
+    "S": (0, 1),
+    "E": (1, 0),
+    "W": (-1, 0),
+}
 
 
-def fbm2(x: float, y: float, seed: int, octaves: int = 3) -> float:
-    val, amp, freq, norm = 0.0, 0.5, 1.0, 0.0
-    for i in range(octaves):
-        val += amp * value_noise_2d(x * freq, y * freq, seed + i * 97)
-        norm += amp
-        amp *= 0.5
-        freq *= 2.0
-    return val / norm
+def reflect_dir(d: str, slash: str) -> str:
+    """Reflect cardinal direction `N/S/E/W` off a 45° mirror (`\\` or `/`)."""
+    dx, dy = DIR_DELTAS[d]
+    if slash == "\\":
+        ndx, ndy = dy, dx
+    elif slash == "/":
+        ndx, ndy = -dy, -dx
+    else:
+        raise ValueError(f"Invalid mirror slash {slash!r}; expected '\\\\' or '/'")
+    for k, v in DIR_DELTAS.items():
+        if v == (ndx, ndy):
+            return k
+    raise RuntimeError("Unreachable mirror reflection")
 
 
-def catmull_rom_tiles(pts: list[tuple[float, float]], subdiv: int = 24) -> list[tuple[float, float]]:
-    n = len(pts)
-    out: list[tuple[float, float]] = []
-    for i in range(n - 1):
-        p0 = pts[max(0, i - 1)]
-        p1 = pts[i]
-        p2 = pts[min(n - 1, i + 1)]
-        p3 = pts[min(n - 1, i + 2)]
-        for s in range(subdiv):
-            t = s / subdiv
-            t2, t3 = t * t, t * t * t
-            x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
-            y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
-            out.append((x, y))
-    out.append(pts[-1])
-    return out
+def _hash2(ix: int, iy: int, seed: int) -> float:
+    """Deterministic lattice hash in `[-1.0, +1.0]`."""
+    n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    n = n ^ (n >> 16)
+    return (n / 2147483647.5) - 1.0
 
 
-class BramblesBiomeGenerator:
-    """Generates Candidate Biome 1 ('1. The Brambles' — Iteration 2)."""
+def _value_noise2(x: float, y: float, seed: int) -> float:
+    ix = math.floor(x)
+    iy = math.floor(y)
+    fx = x - ix
+    fy = y - iy
+    ux = fx * fx * fx * (fx * (fx * 6.0 - 15.0) + 10.0)
+    uy = fy * fy * fy * (fy * (fy * 6.0 - 15.0) + 10.0)
+    v00 = _hash2(ix, iy, seed)
+    v10 = _hash2(ix + 1, iy, seed)
+    v01 = _hash2(ix, iy + 1, seed)
+    v11 = _hash2(ix + 1, iy + 1, seed)
+    a = v00 + ux * (v10 - v00)
+    b = v01 + ux * (v11 - v01)
+    return a + uy * (b - a)
 
-    def __init__(self, seed: int = 20261126, forest_density: float = 0.62):
-        self.seed = seed
-        self.rng = random.Random(seed)
-        self.forest_density = forest_density
-        self.wx0 = 0
-        self.wy0 = 446
-        self.w = 275
-        self.h = 283
-        self.protected = [[False for _ in range(self.w)] for _ in range(self.h)]
 
-    def protect_disc(self, lx: int, ly: int, r: int) -> None:
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                if dx * dx + dy * dy <= r * r:
-                    nx, ny = lx + dx, ly + dy
-                    if 0 <= nx < self.w and 0 <= ny < self.h:
-                        self.protected[ny][nx] = True
+def fbm2(x: float, y: float, seed: int) -> float:
+    """Smooth 2-octave fractional Brownian motion in `[-1.0, +1.0]`."""
+    return 0.67 * _value_noise2(x, y, seed) + 0.33 * _value_noise2(x * 2.13 + 17.3, y * 2.13 - 11.7, seed + 97)
 
-    def protect_rect(self, x0: int, y0: int, x1: int, y1: int, pad: int = 0) -> None:
-        for y in range(max(0, y0 - pad), min(self.h, y1 + pad + 1)):
-            for x in range(max(0, x0 - pad), min(self.w, x1 + pad + 1)):
-                self.protected[y][x] = True
 
-    def paint_disc(self, bmap: BiomeMap, lx: int, ly: int, r: float, ch: str, protect_r: int = 0) -> None:
-        ir = int(math.ceil(r))
-        for dy in range(-ir, ir + 1):
-            for dx in range(-ir, ir + 1):
-                if dx * dx + dy * dy <= r * r:
-                    nx, ny = lx + dx, ly + dy
-                    if bmap.in_bounds(nx, ny):
-                        bmap.set(nx, ny, ch)
-        if protect_r > 0:
-            self.protect_disc(lx, ly, protect_r)
+class BiomeGenerator:
+    """Generic L3 -> L2 -> L1 organic continuous biome generator."""
 
-    def build(self) -> BiomeMap:
-        grid = [[GRASS for _ in range(self.w)] for _ in range(self.h)]
-        owner = [["brambles" for _ in range(self.w)] for _ in range(self.h)]
-        bmap = BiomeMap(
-            biome_id="the-brambles",
-            title="1. THE BRAMBLES (Iteration 2 — 2D Escher Alcoves, Overlapping Groves & Undergrowth)",
-            wx0=self.wx0,
-            wy0=self.wy0,
-            w=self.w,
-            h=self.h,
-            grid=grid,
-            biome_owner=owner,
-        )
-
-        self._pass1_l3_skeleton_and_borders(bmap)
-        self._pass2_l2_contraptions_and_corridors(bmap)
-        self._pass3_l1_escher_cliffs_groves_and_undergrowth(bmap)
-        return bmap
-
-    # ------------------------------------------------------------------
-    # PASS 1: L3 SKELETON, SEALED BORDERS, RING ROAD & HYDROLOGY
-    # ------------------------------------------------------------------
-    def _pass1_l3_skeleton_and_borders(self, bmap: BiomeMap) -> None:
-        for ly in range(self.h):
-            for lx in range(self.w):
-                wx, wy = bmap.to_world(lx, ly)
-                n_jit = (fbm2(wx * 0.08, wy * 0.08, self.seed + 11) - 0.5) * 3.2
-
-                if wx >= 168 and wy <= 502:
-                    if wx >= 176 and wy <= 494:
-                        bmap.biome_owner[ly][lx] = "garden"
-                        bmap.set(lx, ly, ROCK_WALL if (wx == 176 or wy == 494) else GRASS)
-                    elif wx in (168, 169) or wy in (501, 502):
-                        bmap.biome_owner[ly][lx] = "border"
-                        bmap.set(lx, ly, ROCK_WALL)
-                    else:
-                        bmap.biome_owner[ly][lx] = "border"
-                        bmap.set(lx, ly, DEEP_WATER)
-                    self.protected[ly][lx] = True
-                    continue
-
-                if wy < 450:
-                    bmap.biome_owner[ly][lx] = "quarry"
-                elif wx > 245:
-                    bmap.biome_owner[ly][lx] = "shore"
-
-                if wx < 168 and abs(wy - 451.5 + n_jit * 0.6) <= 3.2:
-                    bmap.biome_owner[ly][lx] = "border"
-                    bmap.set(lx, ly, CHASM if abs(wy - 451.5) <= 1.8 else ROCK_WALL)
-                    self.protected[ly][lx] = True
-
-                if wy >= 502 and 239 <= wx <= 244:
-                    bmap.biome_owner[ly][lx] = "border"
-                    bmap.set(lx, ly, CHASM)
-                    self.protected[ly][lx] = True
-                elif wy >= 502 and abs(wx - 241.5 + n_jit * 0.5) <= 4.0 and (wy < 660 or wy > 684):
-                    if wx < 239 or wx > 244:
-                        bmap.set(lx, ly, ROCK_WALL)
-                        self.protected[ly][lx] = True
-
-                if wx <= 4 + int(n_jit * 0.6) or wy >= 723 + int(n_jit * 0.5):
-                    bmap.biome_owner[ly][lx] = "border"
-                    bmap.set(lx, ly, CHASM if (wx <= 2 or wy >= 725) else ROCK_WALL)
-                    self.protected[ly][lx] = True
-
-        # Stream 1 (Briar Brook)
-        for wy in range(574, 591):
-            for wx in range(148, 161):
-                lx, ly = bmap.to_local(wx, wy)
-                if math.hypot(wx - 154, wy - 581) <= 6.2:
-                    bmap.set(lx, ly, DEEP_WATER if math.hypot(wx - 154, wy - 581) <= 4.2 else SHALLOW)
-                    self.protected[ly][lx] = True
-        for wx in range(153, 156):
-            lx, ly = bmap.to_local(wx, 589)
-            bmap.set(lx, ly, WATERFALL)
-            self.protected[ly][lx] = True
-
-        for wx in range(154, 230):
-            for wy in range(593, 596):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, CURRENT_N if wx >= 227 else DEEP_WATER)
-                self.protected[ly][lx] = True
-            for wy in (592, 596):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, SHALLOW)
-                self.protected[ly][lx] = True
-
-        for wy in range(502, 596):
-            for wx in range(227, 230):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, CURRENT_N)
-                self.protected[ly][lx] = True
-            for wx in (226, 230):
-                lx, ly = bmap.to_local(wx, wy)
-                if bmap.get(lx, ly) == GRASS:
-                    bmap.set(lx, ly, SHALLOW)
-                self.protected[ly][lx] = True
-
-        for wy in range(596, 613):
-            for wx in range(169, 181):
-                lx, ly = bmap.to_local(wx, wy)
-                d = math.hypot(wx - 175, wy - 605)
-                if d <= 6.5:
-                    bmap.set(lx, ly, SHALLOW if d > 3.5 else DEEP_WATER)
-                    self.protected[ly][lx] = True
-
-        # Ring Road & SW Feeder
-        ring_ctrl_world = [
-            (99, 446),
-            (97, 452),
-            (90, 476),
-            (74, 514),
-            (90, 562),
-            (102, 614),
-            (142, 636),
-            (186, 632),
-            (242, 638),
-            (272, 634),
-        ]
-        sw_feeder_world = [
-            (186, 492),
-            (186, 498),
-            (191, 548),
-            (189, 594),
-            (186, 632),
-        ]
-        shore_spur_world = [
-            (264, 635),
-            (262, 654),
-            (258, 672),
-        ]
-
-        for pts, rad in ((ring_ctrl_world, 2.2), (sw_feeder_world, 1.8)):
-            for wx, wy in catmull_rom_tiles(pts, subdiv=28):
-                lx, ly = bmap.to_local(int(round(wx)), int(round(wy)))
-                self.paint_disc(bmap, lx, ly, rad, COBBLESTONE, protect_r=4)
-
-        for wx, wy in catmull_rom_tiles(shore_spur_world, subdiv=16):
-            lx, ly = bmap.to_local(int(round(wx)), int(round(wy)))
-            self.paint_disc(bmap, lx, ly, 1.4, DIRT_PATH, protect_r=3)
-
-        # Re-seal borders outside exact bridge boxes
-        for wx in range(0, 168):
-            for wy in range(449, 454):
-                if not (95 <= wx <= 99):
-                    lx, ly = bmap.to_local(wx, wy)
-                    bmap.biome_owner[ly][lx] = "border"
-                    bmap.set(lx, ly, CHASM if 450 <= wy <= 452 else ROCK_WALL)
-
-        for wy in range(502, 728):
-            for wx in range(239, 245):
-                if not (636 <= wy <= 640):
-                    lx, ly = bmap.to_local(wx, wy)
-                    bmap.biome_owner[ly][lx] = "border"
-                    bmap.set(lx, ly, CHASM)
-
-        for wy in range(447, 457):
-            for wx in range(95, 100):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, BRIDGE if 449 <= wy <= 454 else COBBLESTONE)
-                if 448 <= wy <= 455:
-                    bmap.pass_tiles.add((lx, ly))
-
-        for wy in range(493, 504):
-            for wx in range(184, 189):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, BRIDGE)
-                bmap.pass_tiles.add((lx, ly))
-
-        for wy in range(636, 641):
-            for wx in range(238, 246):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, BRIDGE)
-                bmap.pass_tiles.add((lx, ly))
-
-        for wy in range(592, 597):
-            for wx in range(187, 192):
-                lx, ly = bmap.to_local(wx, wy)
-                bmap.set(lx, ly, BRIDGE)
-
-        lk_lx, lk_ly = bmap.to_local(90, 562)
-        self.paint_disc(bmap, lk_lx, lk_ly, 5.0, PLAZA, protect_r=7)
-        bmap.set(lk_lx, lk_ly, LOOKOUT)
-        bmap.markers.append(Marker("lookout", "▲1", lk_lx, lk_ly, "▲1 The Old Oak (Roadside Warp)", {"world": (90, 562)}))
-
-    # ------------------------------------------------------------------
-    # PASS 2: L2 MULTI-VIEWPORT CONTRAPTIONS, NOOKS & ORGANIC FOOTPATHS
-    # ------------------------------------------------------------------
-    def _route_footpath(self, bmap: BiomeMap, start_w: tuple[int, int], goal_w: tuple[int, int]) -> None:
-        ax, ay = start_w
-        bx, by = goal_w
-        dist = math.hypot(bx - ax, by - ay)
-        if dist < 2.0:
-            return
-        nx_perp, ny_perp = -(by - ay) / dist, (bx - ax) / dist
-        sway1 = (fbm2(ax * 0.07, ay * 0.07, self.seed + 311) - 0.5) * min(11.0, dist * 0.26)
-        sway2 = (fbm2(bx * 0.07, by * 0.07, self.seed + 419) - 0.5) * min(11.0, dist * 0.26)
-        m1 = (ax + (bx - ax) * 0.33 + nx_perp * sway1, ay + (by - ay) * 0.33 + ny_perp * sway1)
-        m2 = (ax + (bx - ax) * 0.67 + nx_perp * sway2, ay + (by - ay) * 0.67 + ny_perp * sway2)
-
-        for wx, wy in catmull_rom_tiles([(ax, ay), m1, m2, (bx, by)], subdiv=18):
-            lx, ly = bmap.to_local(int(round(wx)), int(round(wy)))
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    px, py = lx + dx, ly + dy
-                    if abs(dx) + abs(dy) <= 1 and bmap.in_bounds(px, py):
-                        if bmap.biome_owner[py][px] == "brambles" and bmap.get(px, py) in WALKABLE_GROUND:
-                            bmap.set(px, py, DIRT_PATH)
-                        self.protected[py][px] = True
-
-    def _stamp_nook_courtyard(self, bmap: BiomeMap, nid: str, wx: int, wy: int, kind: str, label: str) -> tuple[int, int]:
-        lx, ly = bmap.to_local(wx, wy)
-        self.paint_disc(bmap, lx, ly, 3.4, PLAZA if kind == "twin_nook" else DIRT_PATH, protect_r=5)
-        for dx in (-1, 0, 1):
-            if bmap.in_bounds(lx + dx, ly - 1):
-                bmap.set(lx + dx, ly - 1, ROCK_WALL)
-        bmap.set(lx, ly, NOOK_DOOR)
-        bmap.markers.append(Marker(kind, nid, lx, ly, label, {"world": (wx, wy)}))
-        return lx, ly
-
-    def _pass2_l2_contraptions_and_corridors(self, bmap: BiomeMap) -> None:
-        # CONTRAPTION M1: Canopy Sunbeam Mirror & Owl Smoke Relay -> ★1 Briar Owl Dam
-        s0x, s0y = bmap.to_local(128, 516)
-        m1x, m1y = bmap.to_local(128, 554)
-        m2x, m2y = bmap.to_local(154, 554)
-        damx, damy = bmap.to_local(154, 594)
-
-        self.paint_disc(bmap, s0x, s0y, 3.4, PLAZA, protect_r=5)
-        self.paint_disc(bmap, m1x, m1y, 3.4, PLAZA, protect_r=5)
-        self.paint_disc(bmap, m2x, m2y, 5.5, GRASS, protect_r=7)
-        self.paint_disc(bmap, damx, damy, 4.4, PLAZA, protect_r=6)
-
-        self.protect_rect(s0x - 2, s0y, s0x + 2, m1y, pad=1)
-        self.protect_rect(m1x, m1y - 2, m2x, m1y + 2, pad=1)
-        self.protect_rect(m2x - 2, m2y, m2x + 2, damy, pad=1)
-
-        for dx in (-1, 0, 1):
-            bmap.set(s0x + dx, bmap.to_local(128, 534)[1], BRAMBLE)
-        for wx in range(136, 151):
-            for wy in range(556, 559):
-                bmap.set(*bmap.to_local(wx, wy), LEAF_LITTER)
-        for wx in range(134, 146):
-            for wy in range(548, 551):
-                bmap.set(*bmap.to_local(wx, wy), TALL_GRASS)
-
-        bmap.set(m2x, m2y, PILLAR_L)
-        bmap.set(damx, damy, DAM_CORE)
-
-        bmap.markers.append(Marker("laser_src", "SUN-1", s0x, s0y, "Sun-Aperture Ruin"))
-        bmap.markers.append(Marker("mirror", "MIR-1", m1x, m1y, "90° Turntable Mirror"))
-        bmap.markers.append(Marker("mirror", "PER-L", m2x, m2y, "L-Pillar Mirror Periscope"))
-        bmap.markers.append(Marker("warden", "W-OWL1", bmap.to_local(143, 551)[0], bmap.to_local(143, 551)[1], "Perched Briar Owl", {"radius": 10}))
-        bmap.markers.append(Marker("dam", "★1", damx, damy, "★1 Briar Owl Dam (+1 Button)", {"world": (154, 594)}))
-
-        bmap.rays.append(RaySegment("laser", s0x, s0y, m1x, m1y, "Sunbeam Leg 1"))
-        bmap.rays.append(RaySegment("laser", m1x, m1y, m2x, m2y, "Sunbeam Leg 2"))
-        bmap.rays.append(RaySegment("laser", m2x, m2y, damx, damy, "Sunbeam Leg 3"))
-
-        # CONTRAPTION M2: Felled-Cedar Ravine & Spring Creek + Kick-Down Zip-Line to ▲1
-        creek_pts = [(48, 510), (44, 528), (48, 558), (44, 586), (42, 602)]
-        for wx, wy in catmull_rom_tiles(creek_pts, subdiv=20):
-            lx, ly = bmap.to_local(int(round(wx)), int(round(wy)))
-            self.paint_disc(bmap, lx, ly, 1.5, SHALLOW, protect_r=3)
-        bmap.set(*bmap.to_local(48, 512), CRACKED)
-
-        zx0, zy0 = bmap.to_local(68, 562)
-        zx1, zy1 = bmap.to_local(85, 562)
-        bmap.set(zx0, zy0, ZIPLINE_TOP)
-        self.protect_rect(zx0, zy0 - 1, zx1, zy0 + 1, pad=1)
-        bmap.rays.append(RaySegment("zipline", zx0, zy0, zx1, zy1, "Spool Zip-Line"))
-
-        # CONTRAPTION M3: Cross-Border Twin Courtyard T08 (229,672) <-> T15 (255,672)
-        self._stamp_nook_courtyard(bmap, "T08", 229, 672, "twin_nook", "T08 Ember Downwind (Twin)")
-        self._stamp_nook_courtyard(bmap, "T15", 255, 672, "twin_nook", "T15 Lock Out Keeper (Shore Twin)")
-        self.protect_rect(bmap.to_local(224, 665)[0], bmap.to_local(224, 665)[1], bmap.to_local(260, 679)[0], bmap.to_local(260, 679)[1], pad=1)
-        tm_lx, tm_ly = bmap.to_local(234, 669)
-        t15_rope_x, t15_rope_y = bmap.to_local(252, 669)
-        bmap.markers.append(Marker("mirror", "TWIN-MIR", tm_lx, tm_ly, "Twin Sunbeam Mirror"))
-        bmap.rays.append(RaySegment("laser", tm_lx, tm_ly, t15_rope_x, t15_rope_y, "Brambles Laser -> T15"))
-        horn_x, horn_y = bmap.to_local(250, 675)
-        t08_gate_x, t08_gate_y = bmap.to_local(232, 675)
-        bmap.markers.append(Marker("horn", "TWIN-HORN", horn_x, horn_y, "Shore Decoy Horn"))
-        bmap.rays.append(RaySegment("sound_cone", horn_x, horn_y, t08_gate_x, t08_gate_y, "Shore Decoy -> T08"))
-
-        # Remaining 8 Brambles Nooks
-        for nid, wx, wy, kind, label in [
-            ("T01", 166, 540, "nook", "T01 Twin Fuse Race"),
-            ("T02", 108, 536, "nook", "T02 The Firebreak"),
-            ("T03", 36, 526, "nook", "T03 Drop the Weight"),
-            ("T04", 42, 596, "nook", "T04 Melt in Order"),
-            ("T05", 212, 562, "nook", "T05 Borrow the Ray"),
-            ("T06", 38, 668, "nook", "T06 Tulip Maze & Perch"),
-            ("T07", 118, 672, "nook", "T07 Dormouse Pilgrimage"),
-            ("T09", 154, 706, "hidden_nook", "T09 Canopy Maze [Cloak Gate]"),
-        ]:
-            self._stamp_nook_courtyard(bmap, nid, wx, wy, kind, label)
-
-        # T06 Prize Tulip Labyrinth (*)
-        t06x, t06y = bmap.to_local(38, 668)
-        self.protect_rect(t06x - 8, t06y - 7, t06x + 8, t06y + 7, pad=2)
-        for dy in range(-6, 7):
-            for dx in range(-7, 8):
-                if max(abs(dx), abs(dy)) in (4, 5, 6):
-                    bmap.set(t06x + dx, t06y + dy, TULIP)
-        for wx, wy in [
-            (46, 668), (45, 668), (44, 668), (43, 668),
-            (43, 667), (43, 666), (43, 665), (42, 665), (41, 665),
-            (41, 666), (41, 667), (41, 668), (40, 668), (39, 668),
-        ]:
-            bmap.set(*bmap.to_local(wx, wy), DIRT_PATH)
-
-        # T09 Organic Canopy Thorn Labyrinth (Y = Bramble-Stitch Cloak Hard Gate — backed by irregular double-row grove!)
-        bx0, by0 = bmap.to_local(132, 686)
-        bx1, by1 = bmap.to_local(176, 723)
-        self.protect_rect(bx0 - 3, by0 - 3, bx1 + 3, by1, pad=1)
-        for y in range(by0, by1):
-            for x in range(bx0, bx1 + 1):
-                wx, wy = bmap.to_world(x, y)
-                edge_jit = int((fbm2(wx * 0.18, wy * 0.18, self.seed + 55) - 0.5) * 3.0)
-                if (x <= bx0 + 2 + edge_jit) or (x >= bx1 - 2 + edge_jit) or (y <= by0 + 1):
-                    bmap.set(x, y, TREE_SOLID)
-                elif bmap.get(x, y) not in (CHASM, ROCK_WALL, NOOK_DOOR, DIRT_PATH):
-                    bmap.set(x, y, FERN if ((x + y) % 3 == 0) else GRASS)
-
-        for ring_offset in (0, -3):
-            for wx in range(129, 177, 3):
-                if not (149 <= wx <= 157):
-                    wy_j = 684 + ring_offset + int(round((fbm2(wx * 0.22, 684 * 0.22, self.seed + 71) - 0.5) * 3.2))
-                    bmap.trees.append(CanopyTree(*bmap.to_local(wx, wy_j), size=4 if ring_offset == 0 else 3, variant=(wx // 3) % 3))
-            for wy in range(686, 719, 3):
-                jx_l = int(round((fbm2(130 * 0.2, wy * 0.2, self.seed + 83) - 0.5) * 3.4))
-                jx_r = int(round((fbm2(173 * 0.2, wy * 0.2, self.seed + 97) - 0.5) * 3.4))
-                bmap.trees.append(CanopyTree(*bmap.to_local(130 + ring_offset + jx_l, wy), size=4 if ring_offset == 0 else 3, variant=(wy // 3) % 3))
-                bmap.trees.append(CanopyTree(*bmap.to_local(173 - ring_offset + jx_r, wy), size=4 if ring_offset == 0 else 3, variant=(wy // 3 + 1) % 3))
-        for wx in range(138, 170, 3):
-            if wx not in (141, 144, 162, 165):
-                wy_m1 = 693 + (wx % 2)
-                bmap.trees.append(CanopyTree(*bmap.to_local(wx, wy_m1), size=3, variant=1))
-                for dy in range(1, 3):
-                    for dx in range(1, 3):
-                        bmap.set(*bmap.to_local(wx + dx, wy_m1 + dy), TREE_SOLID)
-            if wx not in (150, 153, 156):
-                wy_m2 = 700 + ((wx + 1) % 2)
-                bmap.trees.append(CanopyTree(*bmap.to_local(wx, wy_m2), size=3, variant=2))
-                for dy in range(1, 3):
-                    for dx in range(1, 3):
-                        bmap.set(*bmap.to_local(wx + dx, wy_m2 + dy), TREE_SOLID)
-        for wx in (152, 153, 154, 155):
-            for wy in (684, 685, 686, 687, 688):
-                bmap.set(*bmap.to_local(wx, wy), THORN_GATE)
-
-        # 1:1 Underworld Portals: UW-1 Well at (118, 549) right at base of Mabe 3-Row Alcove Cliff!
-        for cid, wx, wy, clab in [
-            ("UW-1", 118, 549, "UW-1 Well (3-Row Mabe Drop!)"),
-            ("UW-4", 118, 464, "UW-4 Quarry Mine Stair"),
-        ]:
-            clx, cly = bmap.to_local(wx, wy)
-            self.paint_disc(bmap, clx, cly, 2.2, DIRT_PATH, protect_r=5)
-            bmap.set(clx, cly, CAVE_PORTAL)
-            bmap.markers.append(Marker("cave", cid, clx, cly, clab, {"world": (wx, wy)}))
-
-        # Organic winding woodland trails
-        for a, b in [
-            ((74, 514), (48, 512)),
-            ((48, 512), (36, 526)),
-            ((90, 562), (108, 536)),
-            ((108, 536), (128, 516)),
-            ((94, 468), (118, 464)),
-            ((190, 542), (166, 540)),
-            ((166, 540), (154, 554)),
-            ((190, 562), (212, 562)),
-            ((188, 602), (154, 594)),
-            ((90, 562), (46, 596)),
-            ((102, 614), (46, 668)),
-            ((134, 634), (118, 672)),
-            ((154, 636), (154, 684)),
-            ((196, 634), (229, 672)),
-        ]:
-            self._route_footpath(bmap, a, b)
-
-    # ------------------------------------------------------------------
-    # PASS 3: 2D ESCHER ALCOVE CLIFFS, OVERLAPPING GROVES & UNDERGROWTH
-    # ------------------------------------------------------------------
-    def _stamp_2d_cliff_ribbon(
+    def __init__(
         self,
-        bmap: BiomeMap,
-        rid: str,
-        archetype: str,
-        waypoints: list[tuple[int, int, int]],
-        mode: str = "open_escher",
-        side_drop_dir: str = "W",
-        alcove_shrubs: list[tuple[int, int]] | None = None,
-        lip_gap_wx: int | None = None,
+        vocab: TileVocab,
+        estate_skeleton: dict[str, Any],
+        biome_spec: dict[str, Any],
+    ):
+        self.vocab = vocab
+        self.skeleton = estate_skeleton
+        self.spec = biome_spec
+        self.biome_id: str = biome_spec["biome_id"]
+        self.seed: int = int(biome_spec.get("seed", 1))
+        self.rng = random.Random(self.seed)
+
+        biome_meta = next((b for b in estate_skeleton["biomes"] if b["id"] == self.biome_id), None)
+        if biome_meta is None:
+            raise ValueError(f"Biome {self.biome_id!r} not found in estate_skeleton.json")
+        self.biome_meta = biome_meta
+
+        win = biome_spec["window"]
+        self.bmap = BiomeMap.create(
+            biome_id=self.biome_id,
+            title=biome_meta["title"],
+            dominant_bomb=biome_meta["dominant_bomb"],
+            wx0=int(win["wx0"]),
+            wy0=int(win["wy0"]),
+            w=int(win["w"]),
+            h=int(win["h"]),
+            grass_char=vocab.ch("grass"),
+        )
+        self.bmap.contraptions = list(biome_spec.get("contraptions", []))
+        self.bmap.hydrology_graph = dict(biome_spec.get("hydrology_graph", {}))
+        self.bmap.gated_pockets = list(biome_spec.get("gated_pockets", []))
+
+        self._ridge_mask: set[tuple[int, int]] = set()
+        self._massif_mask: set[tuple[int, int]] = set()
+        self._gate_mask: set[tuple[int, int]] = set()
+        self._laser_corridor: set[tuple[int, int]] = set()
+
+    def generate(self) -> BiomeMap:
+        self._pass1_l3_macro_skeleton()
+        self._pass2_l2_organic_massifs_contraptions_and_pois()
+        self._pass3_l1_cliffs_groves_beads_and_wardens()
+        self._discover_flood_fill_pocket_interiors()
+        return self.bmap
+
+    # ------------------------------------------------------------------
+    # Geometry & Painting Helpers
+    # ------------------------------------------------------------------
+    def _fill_world_rect(self, x0: int, y0: int, x1: int, y1: int, ch: str, protect: bool = False) -> None:
+        for wy in range(y0, y1 + 1):
+            for wx in range(x0, x1 + 1):
+                self.bmap.set_world(wx, wy, ch, protect=protect)
+
+    def _paint_polyline(
+        self,
+        pts: list[list[int]] | list[tuple[int, int]],
+        ch: str,
+        radius: float,
+        protect: bool = True,
+        respect_protected: bool = False,
+        allow_through_massif: bool = False,
     ) -> None:
-        """
-        Compile a general 2D orthogonal polyline [(wx, wy, face_rows), ...] into connected
-        Link's Awakening cliff lips, 90° corners, rounded end-caps, and 1..3-row brown face stacks!
-        """
-        # Expand segments into unit tile steps [(lx, ly, face_rows), ...]
-        pts: list[tuple[int, int, int]] = []
-        for i in range(len(waypoints) - 1):
-            wx0, wy0, f0 = waypoints[i]
-            wx1, wy1, f1 = waypoints[i + 1]
-            x0, y0 = bmap.to_local(wx0, wy0)
-            x1, y1 = bmap.to_local(wx1, wy1)
-            steps = max(abs(x1 - x0), abs(y1 - y0))
-            if steps == 0:
-                continue
-            dx = (x1 - x0) // steps
-            dy = (y1 - y0) // steps
-            for s in range(steps):
-                pts.append((x0 + dx * s, y0 + dy * s, f0))
-        lx_end, ly_end = bmap.to_local(waypoints[-1][0], waypoints[-1][1])
-        pts.append((lx_end, ly_end, waypoints[-1][2]))
+        r_ceil = int(math.ceil(radius)) + 1
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            steps = max(abs(x1 - x0), abs(y1 - y0), 1) * 2
+            for i in range(steps + 1):
+                t = i / steps
+                cx = x0 + (x1 - x0) * t
+                cy = y0 + (y1 - y0) * t
+                # Gentle sub-tile organic curve on dirt footpaths
+                if ch == self.vocab.ch("dirt_path"):
+                    wob = 0.9 * math.sin(t * math.pi) * fbm2(cx * 0.08, cy * 0.08, self.seed + 31)
+                    cx += wob
+                    cy -= wob
+                for dy in range(-r_ceil, r_ceil + 1):
+                    for dx in range(-r_ceil, r_ceil + 1):
+                        if dx * dx + dy * dy <= radius * radius:
+                            wx, wy = int(round(cx + dx)), int(round(cy + dy))
+                            lx, ly = self.bmap.to_local(wx, wy)
+                            if not self.bmap.in_bounds(lx, ly) or (wx, wy) in self._ridge_mask:
+                                continue
+                            if respect_protected and self.bmap.protected[ly][lx]:
+                                continue
+                            if not allow_through_massif and (wx, wy) in self._massif_mask and (wx, wy) not in self._gate_mask:
+                                continue
+                            if allow_through_massif:
+                                self._massif_mask.discard((wx, wy))
+                            self.bmap.set(lx, ly, ch, protect=protect)
 
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        max_f = max(p[2] for p in pts)
-        self.protect_rect(min(xs) - 2, min(ys) - 2, max(xs) + 2, max(ys) + max_f + 2, pad=1)
+    def _clear_clearing_world(self, wx: int, wy: int, rad: float, floor_ch: str) -> None:
+        r_int = int(math.ceil(rad)) + 1
+        for dy in range(-r_int, r_int + 1):
+            for dx in range(-r_int, r_int + 1):
+                tx, ty = wx + dx, wy + dy
+                if (tx, ty) in self._ridge_mask:
+                    continue
+                wob = 0.6 * fbm2(tx * 0.2, ty * 0.2, self.seed + 51)
+                if math.hypot(dx, dy) <= rad + wob:
+                    self._massif_mask.discard((tx, ty))
+                    self.bmap.set_world(tx, ty, floor_ch, protect=True)
 
-        # Clear walkable flat ground right around open end-caps so Escher walk-arounds stay unblocked!
-        if mode == "open_escher":
-            for ex, ey, _ in (pts[0], pts[-1]):
-                for oy in range(-2, max_f + 2):
-                    for ox in range(-2, 3):
-                        if bmap.in_bounds(ex + ox, ey + oy) and bmap.get(ex + ox, ey + oy) not in (COBBLESTONE, DIRT_PATH, PLAZA, CAVE_PORTAL):
-                            bmap.set(ex + ox, ey + oy, GRASS)
+    # ------------------------------------------------------------------
+    # PASS 1 (L3): Owner Regions, Meandering Highland Ridges, Ring Road & Hydrology
+    # ------------------------------------------------------------------
+    def _ridge_meander_offset(self, coord: int, c0: int, c1: int, amp: float, pin_intervals: list[tuple[int, int]], salt: int) -> int:
+        if amp <= 0.0:
+            return 0
+        # Smoothly damp meander to 0 near endpoints, road passes, and Twin Divide
+        edge_dist = min(coord - c0, c1 - coord)
+        damp = min(1.0, max(0.0, edge_dist / 10.0))
+        for p0, p1 in pin_intervals:
+            if p0 <= coord <= p1:
+                return 0
+            d_pin = min(abs(coord - p0), abs(coord - p1))
+            damp = min(damp, min(1.0, d_pin / 9.0))
+        raw = amp * damp * fbm2(coord * 0.045, salt * 3.7, self.seed + salt)
+        return int(round(raw))
 
-        lip_coords = {(p[0], p[1]) for p in pts}
+    def _pass1_l3_macro_skeleton(self) -> None:
+        v = self.vocab
 
-        # Paint stacked brown cliff faces first (so upper/later lip tiles cleanly sit on top!)
-        for idx, (x, y, frows) in enumerate(pts):
-            if mode == "anchored_barrier" and idx in (0, len(pts) - 1):
-                for r in range(0, frows + 1):
-                    bmap.set(x, y + r, ROCK_WALL)
-                continue
-            for r in range(1, frows + 1):
-                if (x, y + r) not in lip_coords and bmap.get(x, y + r) != CAVE_PORTAL:
-                    bmap.set(x, y + r, LEDGE_FACE)
+        # 1. Initial biome ownership regions
+        for reg in self.spec.get("owner_regions", []):
+            owner = reg["owner"]
+            x0, y0, x1, y1 = reg["rect"]
+            for wy in range(y0, y1 + 1):
+                for wx in range(x0, x1 + 1):
+                    lx, ly = self.bmap.to_local(wx, wy)
+                    if self.bmap.in_bounds(lx, ly):
+                        self.bmap.biome_owner[ly][lx] = owner
 
-        # Paint connected 2D white cliff lip tiles (caps, corners, horizontal LEDGE_S, vertical LEDGE_E/W)
-        n = len(pts)
-        for idx, (x, y, _frows) in enumerate(pts):
-            if mode == "anchored_barrier" and idx in (0, n - 1):
-                bmap.set(x, y, ROCK_WALL)
-                continue
+        # Collect road-pass pin intervals so ridges straighten cleanly through stone pass gates
+        pass_x_pins = [(p["rect"][0] - 3, p["rect"][2] + 3) for p in self.spec.get("road_passes", [])]
+        pass_y_pins = [(p["rect"][1] - 3, p["rect"][3] + 3) for p in self.spec.get("road_passes", [])]
 
-            if idx == 0:
-                nx, ny, _ = pts[1]
-                ddx, ddy = nx - x, ny - y
-                if mode == "open_escher":
-                    if ddx > 0:
-                        bmap.set(x, y, LEDGE_CAP_W)
-                    elif ddx < 0:
-                        bmap.set(x, y, LEDGE_CAP_E)
-                    elif ddy > 0:
-                        bmap.set(x, y, LEDGE_CAP_N)
-                    else:
-                        bmap.set(x, y, LEDGE_CAP_S)
-                continue
+        ch_face = v.ch("ledge_face")
+        ch_crest = v.ch("ridge_crest")
+        ch_lip_n = v.ch("ledge_n")
+        ch_lip_s = v.ch("ledge_s")
+        ch_lip_w = v.ch("ledge_w")
+        ch_lip_e = v.ch("ledge_e")
+        ch_rock = v.ch("rock_wall")
+        ch_fence = v.ch("low_fence")
 
-            if idx == n - 1:
-                px, py, _ = pts[n - 2]
-                ddx, ddy = x - px, y - py
-                if mode == "open_escher":
-                    if ddx > 0:
-                        bmap.set(x, y, LEDGE_CAP_E)
-                    elif ddx < 0:
-                        bmap.set(x, y, LEDGE_CAP_W)
-                    elif ddy > 0:
-                        bmap.set(x, y, LEDGE_CAP_S)
-                    else:
-                        bmap.set(x, y, LEDGE_CAP_N)
-                continue
+        # 2. Stamp Gently Meandering Raised Elevation Ridge Escarpments ("Up From Both Sides")
+        crest_centers: list[tuple[str, int, int, str | None]] = []
+        for r_idx, ridge in enumerate(self.spec.get("raised_border_ridges", [])):
+            x0, y0, x1, y1 = ridge["rect"]
+            orient = ridge["orientation"]
+            amp = float(ridge.get("meander_amp", 0.0))
+            twin_y = ridge.get("twin_trench_y")
+            rid = ridge["id"]
 
-            px, py, _ = pts[idx - 1]
-            nx, ny, _ = pts[idx + 1]
-            dirs = {(px - x, py - y), (nx - x, ny - y)}
-            if dirs == {(-1, 0), (1, 0)}:
-                bmap.set(x, y, LEDGE_S)
-            elif dirs == {(0, -1), (0, 1)}:
-                bmap.set(x, y, LEDGE_W if side_drop_dir == "W" else LEDGE_E)
-            elif dirs == {(1, 0), (0, 1)}:
-                bmap.set(x, y, LEDGE_CORNER_TL)
-            elif dirs == {(-1, 0), (0, 1)}:
-                bmap.set(x, y, LEDGE_CORNER_TR)
-            elif dirs == {(1, 0), (0, -1)}:
-                bmap.set(x, y, LEDGE_CORNER_BL)
-            elif dirs == {(-1, 0), (0, -1)}:
-                bmap.set(x, y, LEDGE_CORNER_BR)
+            if orient == "horizontal":
+                base_mid_y = (y0 + y1) // 2
+                half_h = (y1 - y0) // 2
+                prev_mid: int | None = None
+                for wx in range(x0, x1 + 1):
+                    off = self._ridge_meander_offset(wx, x0, x1, amp, pass_x_pins, 101 + r_idx * 17)
+                    mid_y = base_mid_y + off
+                    wy_lo, wy_hi = mid_y - half_h, mid_y + half_h
+                    for wy in range(wy_lo, wy_hi + 1):
+                        if wy == mid_y:
+                            ch = ch_crest
+                        elif wy == mid_y - 1 and half_h >= 3:
+                            ch = ch_lip_n
+                        elif wy == mid_y + 1 and half_h >= 3:
+                            ch = ch_lip_s
+                        else:
+                            ch = ch_face
+                        self.bmap.set_world(wx, wy, ch, protect=True)
+                        self._ridge_mask.add((wx, wy))
+                    # Seal 1-tile meander steps with `#` rock buttress so `H` crest never opens a diagonal seam
+                    if prev_mid is not None and prev_mid != mid_y:
+                        for sy in range(min(prev_mid, mid_y) - 1, max(prev_mid, mid_y) + 2):
+                            self.bmap.set_world(wx, sy, ch_rock, protect=True)
+                            self._ridge_mask.add((wx, sy))
+                    prev_mid = mid_y
+                    crest_centers.append(("h", wx, mid_y, rid))
             else:
-                bmap.set(x, y, LEDGE_S)
+                base_mid_x = (x0 + x1) // 2
+                half_w = (x1 - x0) // 2
+                pins = list(pass_y_pins)
+                if twin_y:
+                    pins.append((twin_y[0] - 4, twin_y[1] + 4))
+                prev_mid = None
+                for wy in range(y0, y1 + 1):
+                    off = self._ridge_meander_offset(wy, y0, y1, amp, pins, 211 + r_idx * 19)
+                    mid_x = base_mid_x + off
+                    wx_lo, wx_hi = mid_x - half_w, mid_x + half_w
+                    in_trench = twin_y is not None and twin_y[0] <= wy <= twin_y[1]
+                    is_trench_shoulder = twin_y is not None and wy in (twin_y[0] - 1, twin_y[1] + 1)
+                    for wx in range(wx_lo, wx_hi + 1):
+                        if is_trench_shoulder:
+                            ch = ch_rock
+                        elif in_trench:
+                            if wx == wx_lo:
+                                ch = ch_lip_e
+                            elif wx == wx_hi:
+                                ch = ch_lip_w
+                            elif wx == mid_x:
+                                ch = ch_fence
+                            else:
+                                ch = ch_face
+                        else:
+                            if wx == mid_x:
+                                ch = ch_crest
+                            elif wx == mid_x - 1 and half_w >= 3:
+                                ch = ch_lip_w
+                            elif wx == mid_x + 1 and half_w >= 3:
+                                ch = ch_lip_e
+                            else:
+                                ch = ch_face
+                        self.bmap.set_world(wx, wy, ch, protect=True)
+                        self._ridge_mask.add((wx, wy))
+                    if prev_mid is not None and prev_mid != mid_x:
+                        for sx in range(min(prev_mid, mid_x) - 1, max(prev_mid, mid_x) + 2):
+                            self.bmap.set_world(sx, wy, ch_rock, protect=True)
+                            self._ridge_mask.add((sx, wy))
+                    prev_mid = mid_x
+                    crest_centers.append(("v", mid_x, wy, rid))
 
-        # Optional Mabe-Village 1-tile lip gap (continuous 3-row brown face below, rounded lip caps flanking the drop slot!)
-        if lip_gap_wx is not None:
-            glx = lip_gap_wx - bmap.wx0
-            for x, y, frows in pts:
-                if x == glx and frows >= 2:
-                    bmap.set(x, y, GRASS)
-                    if bmap.in_bounds(x - 1, y):
-                        bmap.set(x - 1, y, LEDGE_CAP_E)
-                    if bmap.in_bounds(x + 1, y):
-                        bmap.set(x + 1, y, LEDGE_CAP_W)
-                    break
+        # Keep `biome_owner` synchronized with meandering ridge spines so no default-owner tile leaks across!
+        for kind_hv, cx, cy, rid in crest_centers:
+            if kind_hv == "h" and "north_quarry" in rid:
+                for wy in range(self.bmap.wy0, cy + 1):
+                    lx, ly = self.bmap.to_local(cx, wy)
+                    if self.bmap.in_bounds(lx, ly):
+                        self.bmap.biome_owner[ly][lx] = "quarry"
+            elif kind_hv == "h" and "garden_south" in rid:
+                for wy in range(self.bmap.wy0, cy + 1):
+                    lx, ly = self.bmap.to_local(cx, wy)
+                    if self.bmap.in_bounds(lx, ly) and cx >= 170:
+                        self.bmap.biome_owner[ly][lx] = "garden"
+            elif kind_hv == "v" and "garden_west" in rid:
+                for wx in range(cx, self.bmap.wx0 + self.bmap.w):
+                    lx, ly = self.bmap.to_local(wx, cy)
+                    if self.bmap.in_bounds(lx, ly) and cy <= 500:
+                        self.bmap.biome_owner[ly][lx] = "garden"
+            elif kind_hv == "v" and "east_shore" in rid:
+                for wx in range(cx, self.bmap.wx0 + self.bmap.w):
+                    lx, ly = self.bmap.to_local(wx, cy)
+                    if self.bmap.in_bounds(lx, ly) and cy >= 500:
+                        self.bmap.biome_owner[ly][lx] = "shore"
 
-        # Nestle Mabe-Village style woodland shrubs inside U-alcoves!
-        for swx, swy in (alcove_shrubs or []):
-            slx, sly = bmap.to_local(swx, swy)
-            if bmap.in_bounds(slx, sly) and (slx, sly) not in lip_coords:
-                bmap.set(slx, sly, SHRUB)
+        # Reinforce ridge T-junction corners so intersecting spines have solid rock/crest cores
+        for ridge in self.spec.get("raised_border_ridges", []):
+            x0, y0, x1, y1 = ridge["rect"]
+            if ridge["orientation"] == "horizontal" and float(ridge.get("meander_amp", 0.0)) == 0.0:
+                mid_y = (y0 + y1) // 2
+                for wx in range(x0, x1 + 1):
+                    self.bmap.set_world(wx, mid_y, ch_crest, protect=True)
+            elif ridge["orientation"] == "vertical" and float(ridge.get("meander_amp", 0.0)) == 0.0:
+                mid_x = (x0 + x1) // 2
+                for wy in range(y0, y1 + 1):
+                    self.bmap.set_world(mid_x, wy, ch_crest, protect=True)
 
-        bmap.ribbons.append(EscherRibbonRecord(rid, archetype, mode, max_f))
+        # 3. Paint Ring Road, Feeder Roads & Mountain Road Passes
+        for road in self.spec.get("roads", []):
+            tile_ch = v.ch(road["tile"])
+            self._paint_polyline(road["waypoints"], tile_ch, float(road["radius"]), protect=True, allow_through_massif=True)
 
-    def _stamp_briar_hedgerow(self, bmap: BiomeMap, ctrl_world: list[tuple[float, float]]) -> None:
-        """Stamp an organic 2-tile meandering burnable Bramble hedgerow with occasional shrub tips."""
-        pts = catmull_rom_tiles(ctrl_world, subdiv=16)
-        for idx, (wx, wy) in enumerate(pts):
-            lx, ly = bmap.to_local(int(round(wx)), int(round(wy)))
-            # Leave a tiny natural mouse gap mid-hedgerow so glades breathe while rewarding Fire shortcuts!
-            if idx in (len(pts) // 2, len(pts) // 2 + 1):
+        ch_cobble = v.ch("cobble_road")
+        for rpass in self.spec.get("road_passes", []):
+            rx0, ry0, rx1, ry1 = rpass["rect"]
+            for wy in range(ry0 - 1, ry1 + 2):
+                for wx in range(rx0 - 1, rx1 + 2):
+                    if rx0 <= wx <= rx1 and ry0 <= wy <= ry1:
+                        self.bmap.set_world(wx, wy, ch_cobble, protect=True)
+                        self._ridge_mask.discard((wx, wy))
+                    elif (wx, wy) in self._ridge_mask:
+                        self.bmap.set_world(wx, wy, ch_rock, protect=True)
+            bx0, by0, bx1, by1 = rpass["pass_band"]
+            for wy in range(by0, by1 + 1):
+                for wx in range(bx0, bx1 + 1):
+                    lx, ly = self.bmap.to_local(wx, wy)
+                    if self.bmap.in_bounds(lx, ly):
+                        self.bmap.pass_tiles.add((lx, ly))
+
+        # 4. Stamp Roadside Lookout from `estate_skeleton.json`
+        lo = self.biome_meta.get("lookout")
+        if lo:
+            lx_w, ly_w = int(lo["x"]), int(lo["y"])
+            self._clear_clearing_world(lx_w, ly_w, 3.6, v.ch("plaza"))
+            self.bmap.set_world(lx_w, ly_w, v.ch("lookout"), protect=True)
+            self.bmap.add_marker_world(lo["id"], "lookout", lx_w, ly_w, f"{lo['id']} {lo['name']}")
+
+        # 5. Rasterize Hydrology Graph (`nodes` + `segments`) & Culvert Bridges
+        hydro = self.spec.get("hydrology_graph", {})
+        nodes_by_id: dict[str, dict[str, Any]] = {n["id"]: n for n in hydro.get("nodes", [])}
+
+        for seg in hydro.get("segments", []):
+            n0 = nodes_by_id[seg["from"]]
+            n1 = nodes_by_id[seg["to"]]
+            seg_ch = v.ch(seg["tile"])
+            half_w = max(0, int(seg.get("width", 3)) // 2)
+            x0, y0 = int(n0["x"]), int(n0["y"])
+            x1, y1 = int(n1["x"]), int(n1["y"])
+            steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for i in range(steps + 1):
+                cx = int(round(x0 + (x1 - x0) * (i / steps)))
+                cy = int(round(y0 + (y1 - y0) * (i / steps)))
+                for dy in range(-half_w, half_w + 1):
+                    for dx in range(-half_w, half_w + 1):
+                        wx, wy = cx + dx, cy + dy
+                        if (wx, wy) in self._ridge_mask:
+                            continue
+                        self.bmap.set_world(wx, wy, seg_ch, protect=True)
+
+        for node in hydro.get("nodes", []):
+            nx, ny = int(node["x"]), int(node["y"])
+            kind = node["kind"]
+            rad = float(node.get("radius", 0))
+            if kind in ("source", "local_sink") and rad > 0:
+                wch = v.ch("deep_water") if kind == "source" else v.ch("shallow_water")
+                r_i = int(math.ceil(rad)) + 2
+                for dy in range(-r_i, r_i + 1):
+                    for dx in range(-r_i, r_i + 1):
+                        wob = 1.1 * fbm2((nx + dx) * 0.18, (ny + dy) * 0.18, self.seed + 63)
+                        if math.hypot(dx, dy) <= rad + wob and (nx + dx, ny + dy) not in self._ridge_mask:
+                            self.bmap.set_world(nx + dx, ny + dy, wch, protect=True)
+            elif kind == "veil":
+                for dx in range(-1, 2):
+                    self.bmap.set_world(nx + dx, ny, v.ch("waterfall"), protect=True)
+
+        for culv in self.spec.get("culvert_bridges", []):
+            cx0, cy0, cx1, cy1 = culv["rect"]
+            self._fill_world_rect(cx0, cy0, cx1, cy1, v.ch("bridge"), protect=True)
+
+        dam = self.biome_meta.get("dam")
+        if dam:
+            dx_w, dy_w = int(dam["x"]), int(dam["y"])
+            for sdy in (-1, 0, 1):
+                for sdx in (-1, 0, 1):
+                    if self.bmap.get_world(dx_w + sdx, dy_w + sdy) not in v.water_conduit_chars:
+                        self.bmap.set_world(dx_w + sdx, dy_w + sdy, v.ch("plaza"), protect=True)
+            # Ensure dry stone abutment on the south & west approaches to the Dam gate
+            self.bmap.set_world(dx_w - 1, dy_w, v.ch("plaza"), protect=True)
+            self.bmap.set_world(dx_w, dy_w + 1, v.ch("plaza"), protect=True)
+            self.bmap.set_world(dx_w - 1, dy_w + 1, v.ch("plaza"), protect=True)
+            self.bmap.set_world(dx_w, dy_w, v.ch("dam_gate"), protect=True)
+            self.bmap.add_marker_world(dam["id"], "dam", dx_w, dy_w, f"{dam['id']} {dam['name']}")
+
+    # ------------------------------------------------------------------
+    # PASS 2 (L2): Organic Metaball Glades, Undulating Massifs, Chokepoint Gates & POIs
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _lobe_signed_dist(wx_p: float, wy_p: float, lobes: list[list[float]]) -> float:
+        """Signed approximate tile distance to a union of ellipses (negative inside, positive outside)."""
+        best = 1e9
+        for cx, cy, rx, ry in lobes:
+            norm = math.hypot((wx_p - cx) / max(1.0, rx), (wy_p - cy) / max(1.0, ry))
+            d_tiles = (norm - 1.0) * min(rx, ry)
+            if d_tiles < best:
+                best = d_tiles
+        return best
+
+    def _pass2_l2_organic_massifs_contraptions_and_pois(self) -> None:
+        v = self.vocab
+        water_chars = {
+            v.ch("shallow_water"),
+            v.ch("deep_water"),
+            v.ch("current_n"),
+            v.ch("current_s"),
+            v.ch("current_e"),
+            v.ch("current_w"),
+            v.ch("waterfall"),
+        }
+        ch_grate = v.ch("grate")
+        ch_canopy = v.ch("canopy_solid")
+        ch_rock = v.ch("rock_wall")
+        ch_face = v.ch("ledge_face")
+        ch_lip_s = v.ch("ledge_s")
+
+        # 1. Build list of all organic regions (open 0-item glades + gated pocket glades) with AABB bounds
+        regions: list[dict[str, Any]] = []
+        for og in self.spec.get("open_glades", []):
+            lobes = og.get("lobes", [])
+            if not lobes:
                 continue
-            for dy in (0, 1):
-                for dx in (0, 1):
-                    nx, ny = lx + dx, ly + dy
-                    if bmap.in_bounds(nx, ny) and not self.protected[ny][nx] and bmap.biome_owner[ny][nx] == "brambles":
-                        if bmap.get(nx, ny) in WALKABLE_GROUND:
-                            bmap.set(nx, ny, SHRUB if (idx in (0, len(pts) - 1)) else BRAMBLE)
+            bx0 = min(c[0] - c[2] for c in lobes) - 22.0
+            bx1 = max(c[0] + c[2] for c in lobes) + 22.0
+            by0 = min(c[1] - c[3] for c in lobes) - 22.0
+            by1 = max(c[1] + c[3] for c in lobes) + 22.0
+            regions.append({"id": og["id"], "kind": "open", "style": "ancient_thicket", "lobes": lobes, "bbox": (bx0, by0, bx1, by1)})
+        for gp in self.spec.get("gated_pockets", []):
+            lobes = gp.get("lobes", [])
+            if not lobes:
+                continue
+            bx0 = min(c[0] - c[2] for c in lobes) - 22.0
+            bx1 = max(c[0] + c[2] for c in lobes) + 22.0
+            by0 = min(c[1] - c[3] for c in lobes) - 22.0
+            by1 = max(c[1] + c[3] for c in lobes) + 22.0
+            regions.append(
+                {
+                    "id": gp["id"],
+                    "kind": "pocket",
+                    "style": gp.get("barrier_style", "ancient_thicket"),
+                    "lobes": lobes,
+                    "bbox": (bx0, by0, bx1, by1),
+                }
+            )
 
-    def _pass3_l1_escher_cliffs_groves_and_undergrowth(self, bmap: BiomeMap) -> None:
-        # --------------------------------------------------------------
-        # 1. ISSUE #1 FIX: RICH 2D LINK'S AWAKENING ESCHER CLIFF SHAPES!
-        # --------------------------------------------------------------
-        # E1: True Mabe-Village Stepped U-Alcove above UW-1 Well (118, 549) — continuous 3-row brown face + 1-tile lip gap!
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-MABE-WELL",
-            "mabe_alcove",
-            [(109, 543, 1), (113, 543, 1), (113, 545, 3), (123, 545, 3), (123, 543, 1), (126, 543, 1)],
-            mode="open_escher",
-            alcove_shrubs=[(115, 543), (117, 543), (119, 543), (121, 543)],
-            lip_gap_wx=118,
-        )
+        # Evaluate FBM-warped Voronoi-metaball field across the biome window:
+        # Every pair of neighboring glades is separated by an undulating `>= 6.2`-tile natural massif!
+        bluff_crest_pts: set[tuple[int, int]] = set()
+        for ly in range(self.bmap.h):
+            wy = ly + self.bmap.wy0
+            for lx in range(self.bmap.w):
+                wx = lx + self.bmap.wx0
+                if (wx, wy) in self._ridge_mask:
+                    continue
+                wx_p = wx + 6.0 * fbm2(wx * 0.042, wy * 0.042, self.seed + 11)
+                wy_p = wy + 6.0 * fbm2(wx * 0.042 + 31.7, wy * 0.042 - 19.3, self.seed + 23)
 
-        # E2: L-Bend Escher Bluff (Panel C: vertical W-lip turning 90° East into a 2-row bluff above the Spool Zip-Line!)
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-LBEND-WEST",
-            "l_bend_escher",
-            [(55, 548, 0), (55, 557, 2), (69, 557, 2)],
-            mode="open_escher",
-            side_drop_dir="W",
-            alcove_shrubs=[(58, 555), (61, 555)],
-        )
+                d1, r1 = 1e9, None
+                d2, r2 = 1e9, None
+                for reg in regions:
+                    bx0, by0, bx1, by1 = reg["bbox"]
+                    if not (bx0 <= wx_p <= bx1 and by0 <= wy_p <= by1):
+                        continue
+                    d = self._lobe_signed_dist(wx_p, wy_p, reg["lobes"])
+                    if d < d1:
+                        d2, r2 = d1, r1
+                        d1, r1 = d, reg
+                    elif d < d2:
+                        d2, r2 = d, reg
 
-        # E3: Stepped S-Curve Hillside Terrace along North Quarry Trail
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-STEP-NORTH",
-            "stepped_s_curve",
-            [(133, 494, 1), (142, 494, 1), (142, 497, 2), (154, 497, 2)],
-            mode="open_escher",
-            alcove_shrubs=[(145, 495), (148, 495)],
-        )
+                in_glade = (d1 < 0.0) and ((d2 - d1) > 6.2)
+                if in_glade:
+                    continue
 
-        # E4: South Fern Bluff Mabe-Style Protruding Terrace (1-row -> 3-row -> 2-row)
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-ALCOVE-FERN",
-            "mabe_alcove",
-            [(54, 646, 1), (59, 646, 1), (59, 648, 3), (69, 648, 3), (69, 646, 2), (76, 646, 2)],
-            mode="open_escher",
-            alcove_shrubs=[(62, 646), (65, 646)],
-        )
+                # `(wx, wy)` lies in the undulating natural terrain massif between glades!
+                cur = self.bmap.get(lx, ly)
+                if cur in (v.ch("cobble_road"), v.ch("bridge"), v.ch("lookout")):
+                    continue
+                if cur in water_chars:
+                    # Seal water conduits passing between distinct glades with iron culvert grates (`g`)
+                    if abs(d2 - d1) <= 2.4:
+                        self.bmap.set(lx, ly, ch_grate, protect=True)
+                    continue
+                if self.bmap.protected[ly][lx]:
+                    continue
 
-        # E5: Southeast L-Bend Mirror Terrace (horizontal 2-row lip turning North into an E-facing vertical lip!)
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-LBEND-SE",
-            "l_bend_escher",
-            [(199, 616, 2), (215, 616, 2), (215, 608, 0)],
-            mode="open_escher",
-            side_drop_dir="E",
-            alcove_shrubs=[(204, 614), (208, 614)],
-        )
+                style = r1["style"] if r1 else "ancient_thicket"
+                if r2 and "bluff_escarpment" in (r1["style"], r2["style"]) and abs(d2 - d1) <= 2.4:
+                    bluff_crest_pts.add((wx, wy))
+                    self.bmap.set(lx, ly, ch_rock, protect=True)
+                elif style == "crag_and_thicket" and fbm2(wx * 0.14, wy * 0.14, self.seed + 41) > 0.22:
+                    self.bmap.set(lx, ly, ch_rock, protect=True)
+                else:
+                    self.bmap.set(lx, ly, ch_canopy, protect=False)
+                self._massif_mask.add((wx, wy))
 
-        # E6: Southwest Ravine Stepped Escher Ledge near T03/T04
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ESC-STEP-SW",
-            "stepped_s_curve",
-            [(16, 566, 2), (25, 566, 2), (25, 569, 2), (34, 569, 2)],
-            mode="open_escher",
-        )
+        # Sculpt the SW Bluff Escarpment crest into a curved 2-row rocky cliff face + boulders
+        for wx, wy in sorted(bluff_crest_pts):
+            if (wx, wy - 1) not in bluff_crest_pts and (wx, wy + 1) in bluff_crest_pts and (wx, wy + 2) in bluff_crest_pts:
+                self.bmap.set_world(wx, wy, ch_lip_s, protect=True)
+                self.bmap.set_world(wx, wy + 1, ch_face, protect=True)
+                self.bmap.set_world(wx, wy + 2, ch_face, protect=True)
 
-        # A1: Stepped Anchored Barrier Cliff north of T05 with an 'm' Cliff Mousehole!
-        self._stamp_2d_cliff_ribbon(
-            bmap,
-            "ANC-T05",
-            "anchored_alcove",
-            [(203, 547, 2), (210, 547, 2), (210, 549, 2), (221, 549, 2)],
-            mode="anchored_barrier",
-        )
-        bmap.set(*bmap.to_local(215, 550), MOUSEHOLE)
+        # 2. Stamp Organic Woodland Tarn (`moat_pond`) if declared on any pocket
+        for pocket in self.spec.get("gated_pockets", []):
+            pond = pocket.get("moat_pond")
+            if not pond:
+                continue
+            pcx, pcy = float(pond["cx"]), float(pond["cy"])
+            orx, ory = float(pond["outer_rx"]), float(pond["outer_ry"])
+            irx, iry = float(pond["island_rx"]), float(pond["island_ry"])
+            scan_x = int(math.ceil(orx)) + 4
+            scan_y = int(math.ceil(ory)) + 4
+            for dy in range(-scan_y, scan_y + 1):
+                for dx in range(-scan_x, scan_x + 1):
+                    wx, wy = int(pcx + dx), int(pcy + dy)
+                    if (wx, wy) in self._ridge_mask:
+                        continue
+                    sh_wob = 0.11 * fbm2(wx * 0.16, wy * 0.16, self.seed + 71)
+                    is_wob = 0.10 * fbm2(wx * 0.22, wy * 0.22, self.seed + 83)
+                    d_out = math.hypot(dx / orx, dy / ory) + sh_wob
+                    d_isl = math.hypot(dx / irx, dy / iry) + is_wob
+                    if d_isl <= 1.0:
+                        self._massif_mask.discard((wx, wy))
+                        self.bmap.set_world(wx, wy, v.ch("grass"), protect=True)
+                    elif d_out <= 1.0:
+                        self._massif_mask.discard((wx, wy))
+                        self.bmap.set_world(wx, wy, v.ch("deep_water"), protect=True)
+                    elif d_out <= 1.12:
+                        self._massif_mask.discard((wx, wy))
+                        self.bmap.set_world(wx, wy, v.ch("shallow_water"), protect=True)
 
-        # --------------------------------------------------------------
-        # 2. PUNCTUATED IMMORTAL WARDENS (~20% Off-Road, 0% on Ring Road)
-        # --------------------------------------------------------------
-        road_coords = [
-            (x, y)
-            for y in range(self.h)
-            for x in range(self.w)
-            if bmap.get(x, y) in (COBBLESTONE, BRIDGE, LOOKOUT) and bmap.biome_owner[y][x] == "brambles"
-        ]
-        warden_specs = [
-            ("W-GATE1", 214, 574, "Gatekeeper Beetle (T05 Yard)", 16),
-            ("W-GARD1", 38, 654, "Fussy Gardener Beetle (Tulips)", 18),
-            ("W-CROW1", 118, 668, "Perched Briar Crow (T07 Trail)", 16),
-            ("W-TOAD1", 168, 610, "Dozing Hollow Toad (Y-Sluice)", 14),
-            ("W-BOAR1", 38, 542, "Clockwork Briar Boar (Ravine)", 18),
-            ("W-BOAR2", 34, 594, "Hollow-Log Charger (T04)", 18),
-            ("W-OWL2", 154, 520, "Canopy Watcher Owl (North Glade)", 18),
-            ("W-OWL3", 142, 480, "Mine-Seam Perched Owl", 17),
-            ("W-CROW2", 78, 682, "South Fern Watcher Crow", 18),
-            ("W-BEET2", 218, 678, "Twin-Latch Gatekeeper Beetle", 16),
-            ("W-TOAD2", 32, 486, "Silver-Thimble Badger", 18),
-        ]
-        for wid, wx, wy, wlab, target_r in warden_specs:
-            lx, ly = bmap.to_local(wx, wy)
-            min_road_d = min(math.hypot(lx - rx, ly - ry) for rx, ry in road_coords)
-            rad = max(6, min(target_r, int(math.floor(min_road_d - 1.5))))
-            self.protect_disc(lx, ly, 3)
-            bmap.markers.append(Marker("warden", wid, lx, ly, wlab, {"radius": rad, "world": (wx, wy)}))
-            for _ in range(22):
-                ang = self.rng.uniform(0, math.tau)
-                dist = self.rng.uniform(3.5, rad - 1.0)
-                gx, gy = int(round(lx + math.cos(ang) * dist)), int(round(ly + math.sin(ang) * dist))
-                if bmap.in_bounds(gx, gy) and bmap.get(gx, gy) in WALKABLE_GROUND and not self.protected[gy][gx]:
-                    bmap.set(gx, gy, TALL_GRASS)
+        # 3. Carve Natural Funnel Passes & Wedge Chokepoint Obstacles (`gates`) Between Boulder/Oak Shoulders
+        for pocket in self.spec.get("gated_pockets", []):
+            bstyle = pocket.get("barrier_style", "ancient_thicket")
+            shoulder_ch = ch_rock if bstyle in ("bluff_escarpment", "crag_and_thicket") else ch_canopy
+            for gate in pocket.get("gates", []):
+                gx, gy = int(gate["at"][0]), int(gate["at"][1])
+                fx, fy = int(gate["from"][0]), int(gate["from"][1])
+                tx, ty = int(gate["to"][0]), int(gate["to"][1])
+                axis = gate.get("axis", "ew")
+                depth = int(gate.get("depth", 2))
+                width = int(gate.get("width", 3))
+                gch = v.ch(gate["tile"])
 
-        # Curios, Golden Dormice & Squeak Gags
-        for cid, wx, wy, clab in [
-            ("CUR-1", 24, 482, "Curio: Grandma's Silver Thimble"),
-            ("CUR-2", 162, 474, "Curio: Brass Pocketwatch"),
-            ("CUR-3", 82, 704, "Curio: Tortoiseshell Spectacles"),
-        ]:
-            self._route_footpath(bmap, (74, 514) if wx < 60 else ((94, 468) if wy < 500 else (102, 614)), (wx, wy))
-            lx, ly = bmap.to_local(wx, wy)
-            self.paint_disc(bmap, lx, ly, 2.8, PLAZA, protect_r=4)
-            bmap.markers.append(Marker("curio", cid, lx, ly, clab, {"world": (wx, wy)}))
+                # Carve gentle winding approach trail from outer glade -> throat -> inner glade
+                self._paint_polyline(
+                    [[fx, fy], [gx, gy], [tx, ty]],
+                    v.ch("dirt_path"),
+                    radius=1.35,
+                    protect=True,
+                    allow_through_massif=True,
+                )
 
-        for did, wx, wy, dlab in [
-            ("DOR-1", 138, 650, "Golden Dormouse (-> T09 Hint)"),
-            ("DOR-2", 62, 622, "Golden Dormouse (-> T06 Hint)"),
-        ]:
-            lx, ly = bmap.to_local(wx, wy)
-            self.protect_disc(lx, ly, 3)
-            bmap.markers.append(Marker("dormouse", did, lx, ly, dlab, {"world": (wx, wy)}))
+                half_w = width // 2
+                d_lo = -(depth // 2)
+                d_hi = d_lo + depth - 1
 
-        for gid, wx, wy, glab in [
-            ("GAG-1", 104, 496, "Squeak Gag: Charred Dummy"),
-            ("GAG-2", 180, 586, "Squeak Gag: Jammed Fork"),
-            ("GAG-3", 78, 586, "Squeak Gag: Chalk Owl Doodle"),
-            ("GAG-4", 204, 650, "Squeak Gag: Spilled Button Tin"),
-        ]:
-            lx, ly = bmap.to_local(wx, wy)
-            self.protect_disc(lx, ly, 2)
-            bmap.markers.append(Marker("gag", gid, lx, ly, glab, {"world": (wx, wy)}))
+                if axis == "ew":
+                    # Reinforce solid north/south throat shoulders so Sneak cannot slip around diagonally
+                    for sdx in range(d_lo - 1, d_hi + 2):
+                        for sdy in range(-half_w - 3, half_w + 4):
+                            wx, wy = gx + sdx, gy + sdy
+                            if abs(sdy) > half_w:
+                                self.bmap.set_world(wx, wy, shoulder_ch, protect=True)
+                                self._massif_mask.add((wx, wy))
+                        for sdy in range(-half_w, half_w + 1):
+                            if d_lo <= sdx <= d_hi:
+                                self.bmap.set_world(gx + sdx, gy + sdy, gch, protect=True)
+                                self._gate_mask.add((gx + sdx, gy + sdy))
+                                self._massif_mask.discard((gx + sdx, gy + sdy))
+                    # Accent gate throat with two natural mossy gatepost boulders
+                    self.bmap.set_world(gx + d_lo - 1, gy - half_w - 1, v.ch("boulder"), protect=True)
+                    self.bmap.set_world(gx + d_lo - 1, gy + half_w + 1, v.ch("boulder"), protect=True)
+                else:
+                    # `axis == "ns"`: reinforce solid west/east throat shoulders
+                    for sdy in range(d_lo - 1, d_hi + 2):
+                        for sdx in range(-half_w - 3, half_w + 4):
+                            wx, wy = gx + sdx, gy + sdy
+                            if abs(sdx) > half_w:
+                                self.bmap.set_world(wx, wy, shoulder_ch, protect=True)
+                                self._massif_mask.add((wx, wy))
+                        for sdx in range(-half_w, half_w + 1):
+                            if d_lo <= sdy <= d_hi:
+                                self.bmap.set_world(gx + sdx, gy + sdy, gch, protect=True)
+                                self._gate_mask.add((gx + sdx, gy + sdy))
+                                self._massif_mask.discard((gx + sdx, gy + sdy))
+                    self.bmap.set_world(gx - half_w - 1, gy + d_lo - 1, v.ch("boulder"), protect=True)
+                    self.bmap.set_world(gx + half_w + 1, gy + d_lo - 1, v.ch("boulder"), protect=True)
 
-        # --------------------------------------------------------------
-        # 3. ISSUE #2 FIX (PART A): MEANDERING BURNABLE BRIAR HEDGEROWS (B)
-        #    Partitions former big open lawns into cozy Fire-Dominant glades!
-        # --------------------------------------------------------------
-        hedgerows = [
-            [(162, 648), (176, 658), (192, 652), (206, 660)],   # SE lawn partition 1
-            [(164, 672), (182, 678), (198, 670)],               # SE lawn partition 2
-            [(56, 522), (66, 532), (62, 544)],                  # NW glade partition
-            [(64, 578), (74, 592), (66, 606)],                  # West-central glade partition
-            [(104, 576), (118, 584), (132, 578)],               # Central glade south of UW-1
-            [(88, 652), (100, 662), (94, 676)],                 # South glade partition
-            [(198, 516), (212, 526), (220, 518)],               # NE Aqueduct glade partition
-        ]
-        for h_pts in hedgerows:
-            self._stamp_briar_hedgerow(bmap, h_pts)
+        # 4. Stamp Nooks from `estate_skeleton.json` (organic rounded clearing + small 3x3 stone doorstep)
+        biome_nooks = [n for n in self.skeleton["nooks"] if n["biome"] == self.biome_id and n["layer"] == "surface"]
+        twin_ids = {n["twin_with"] for n in biome_nooks if n.get("twin_with")}
+        partner_nooks = [n for n in self.skeleton["nooks"] if n["id"] in twin_ids and n["layer"] == "surface"]
 
-        # Reserve 16 Lost Bead glades before packing overlapping forest canopies
-        bead_types = [
-            "Pebble Ring [Rock]",
-            "Unlit Lamp [Fire]",
-            "Jammed Vane [Wind]",
-            "Tin Bottlecap [Magnet]",
-            "Lily Gap [Ice]",
-            "Acorn Stump [Bomb]",
-        ]
-        existing_pts = [(m.x, m.y) for m in bmap.markers if bmap.biome_owner[m.y][m.x] == "brambles"]
-        bead_count = 0
-        for _attempt in range(3500):
-            if bead_count >= 16:
+        for nook in biome_nooks + partner_nooks:
+            nx, ny = int(nook["x"]), int(nook["y"])
+            lx, ly = self.bmap.to_local(nx, ny)
+            if not self.bmap.in_bounds(lx, ly):
+                continue
+            self._clear_clearing_world(nx, ny, 3.8, v.ch("grass"))
+            self._fill_world_rect(nx - 1, ny - 1, nx + 1, ny + 1, v.ch("plaza"), protect=True)
+            self.bmap.set_world(nx, ny, v.ch("nook_door"), protect=True)
+            mk_kind = (
+                "twin_nook"
+                if nook["kind"] == "twin"
+                else ("hidden_nook" if nook["kind"] == "hidden" else "nook")
+            )
+            self.bmap.add_marker_world(
+                nook["id"],
+                mk_kind,
+                nx,
+                ny,
+                f"{nook['id']}: {nook['name']}",
+                nook_name=nook["name"],
+                nook_biome=nook["biome"],
+                twin_with=nook.get("twin_with"),
+            )
+
+        # 5. Stamp Multi-Viewport Contraptions & Clear Optical Corridors
+        for con in self.spec.get("contraptions", []):
+            kind = con["kind"]
+            if kind in ("laser_relay", "cross_border_twin"):
+                em = con["emitter"]
+                ex, ey, cur_dir = int(em["x"]), int(em["y"]), em["dir"]
+                self._clear_clearing_world(ex, ey, 2.2, v.ch("grass"))
+                self._fill_world_rect(ex - 1, ey - 1, ex + 1, ey + 1, v.ch("plaza"), protect=True)
+                self.bmap.set_world(ex, ey, v.ch("brazier"), protect=True)
+                self.bmap.add_marker_world(f"{con['id']}_EMIT", "emitter", ex, ey, "Sunbeam Emitter", dir=cur_dir)
+
+                pts: list[tuple[int, int]] = [(ex, ey)]
+                for mir in con.get("mirrors", []):
+                    mx, my = int(mir["x"]), int(mir["y"])
+                    pts.append((mx, my))
+                    cur_dir = reflect_dir(cur_dir, mir["slash"])
+                tgt = con["target"]
+                tx, ty = int(tgt["x"]), int(tgt["y"])
+                pts.append((tx, ty))
+
+                keep_chars = water_chars | {
+                    v.ch("ledge_face"),
+                    v.ch("ledge_w"),
+                    v.ch("ledge_e"),
+                    v.ch("ledge_n"),
+                    v.ch("ledge_s"),
+                    v.ch("low_fence"),
+                    v.ch("dam_gate"),
+                    v.ch("nook_door"),
+                    v.ch("brazier"),
+                }
+                for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                    steps = max(abs(bx - ax), abs(by - ay), 1)
+                    for i in range(steps + 1):
+                        rx = int(round(ax + (bx - ax) * (i / steps)))
+                        ry = int(round(ay + (by - ay) * (i / steps)))
+                        self._laser_corridor.add((rx, ry))
+                        cur_ch = self.bmap.get_world(rx, ry)
+                        if cur_ch not in keep_chars and (rx, ry) not in self._ridge_mask:
+                            self._massif_mask.discard((rx, ry))
+                            self.bmap.set_world(rx, ry, v.ch("grass"), protect=True)
+                    lx0, ly0 = self.bmap.to_local(ax, ay)
+                    lx1, ly1 = self.bmap.to_local(bx, by)
+                    self.bmap.rays.append(RayOverlay("laser", lx0, ly0, lx1, ly1, con["id"]))
+
+                for mir in con.get("mirrors", []):
+                    mx, my = int(mir["x"]), int(mir["y"])
+                    mount_ch = v.ch("pillar_l") if mir.get("mount") == "pillar_l" else v.ch("plaza")
+                    self._clear_clearing_world(mx, my, 2.0, v.ch("grass"))
+                    self.bmap.set_world(mx, my, mount_ch, protect=True)
+                    self.bmap.add_marker_world(
+                        mir["id"], "mirror", mx, my, f"{mir['id']} ({mir['slash']})", slash=mir["slash"]
+                    )
+
+                for bgate in con.get("beam_gates", []):
+                    self.bmap.set_world(int(bgate["x"]), int(bgate["y"]), v.ch(bgate["tile"]), protect=True)
+
+                smoke = con.get("smoke_lane")
+                if smoke:
+                    sx0, sy0, sx1, sy1 = smoke["rect"]
+                    self._fill_world_rect(sx0, sy0, sx1, sy1, v.ch("dry_grass"), protect=True)
+                    if "cover_rect" in smoke:
+                        cx0, cy0, cx1, cy1 = smoke["cover_rect"]
+                        self._fill_world_rect(cx0, cy0, cx1, cy1, v.ch("tall_grass"), protect=True)
+
+                if tx != int(self.biome_meta["dam"]["x"]) or ty != int(self.biome_meta["dam"]["y"]):
+                    self.bmap.set_world(tx, ty, v.ch("plaza"), protect=True)
+
+                rhorn = con.get("reverse_horn")
+                if rhorn:
+                    hx0, hy0 = rhorn["from"]
+                    hx1, hy1 = rhorn["to"]
+                    steps = max(abs(hx1 - hx0), abs(hy1 - hy0), 1)
+                    for i in range(steps + 1):
+                        rx = int(round(hx0 + (hx1 - hx0) * (i / steps)))
+                        ry = int(round(hy0 + (hy1 - hy0) * (i / steps)))
+                        self._laser_corridor.add((rx, ry))
+                        if (rx, ry) not in self._ridge_mask:
+                            self._massif_mask.discard((rx, ry))
+                            self.bmap.set_world(rx, ry, v.ch("plaza"), protect=True)
+                    lx0, ly0 = self.bmap.to_local(hx0, hy0)
+                    lx1, ly1 = self.bmap.to_local(hx1, hy1)
+                    self.bmap.rays.append(RayOverlay("sound_cone", lx0, ly0, lx1, ly1, f"{con['id']}_horn"))
+
+            elif kind == "zipline_shortcut":
+                zx0, zy0 = con["from"]
+                zx1, zy1 = con["to"]
+                self.bmap.set_world(zx0, zy0, v.ch("zipline_anchor"), protect=True)
+                self.bmap.set_world(zx1, zy1, v.ch("plaza"), protect=True)
+                lx0, ly0 = self.bmap.to_local(zx0, zy0)
+                lx1, ly1 = self.bmap.to_local(zx1, zy1)
+                self.bmap.rays.append(RayOverlay("zipline", lx0, ly0, lx1, ly1, con["id"]))
+
+        # 6. Stamp Winding Footpaths, Underworld Portals, Curios, Dormice & Squeak Gags
+        for fp in self.spec.get("footpaths", []):
+            self._paint_polyline(fp, v.ch("dirt_path"), 1.15, protect=True, respect_protected=True)
+
+        for uw in self.spec.get("underworld_portals", []):
+            ux, uy = int(uw["x"]), int(uw["y"])
+            self._clear_clearing_world(ux, uy, 2.2, v.ch("grass"))
+            self.bmap.set_world(ux, uy, v.ch("underworld_portal"), protect=True)
+            self.bmap.add_marker_world(uw["id"], "cave", ux, uy, uw["label"])
+
+        for cur in self.spec.get("curios", []):
+            cx, cy = int(cur["x"]), int(cur["y"])
+            self._clear_clearing_world(cx, cy, 2.6, v.ch("wildflower"))
+            self.bmap.set_world(cx, cy, v.ch("plaza"), protect=True)
+            self.bmap.add_marker_world(cur["id"], "curio", cx, cy, cur["label"])
+
+        for dor in self.spec.get("dormice", []):
+            dx, dy = int(dor["x"]), int(dor["y"])
+            self._clear_clearing_world(dx, dy, 1.8, v.ch("tall_grass"))
+            self.bmap.add_marker_world(dor["id"], "dormouse", dx, dy, dor["label"])
+
+        for gag in self.spec.get("gags", []):
+            gx, gy = int(gag["x"]), int(gag["y"])
+            self._clear_clearing_world(gx, gy, 1.8, v.ch("dirt_path"))
+            self.bmap.add_marker_world(gag["id"], "gag", gx, gy, gag["label"])
+
+    # ------------------------------------------------------------------
+    # PASS 3 (L1): 2D Escher Cliffs, Cohesive Grove Massifs, 16 Lost Beads & Wardens
+    # ------------------------------------------------------------------
+    def _stamp_2d_cliff_ribbon(self, cliff_cfg: dict[str, Any]) -> None:
+        v = self.vocab
+        rid: str = cliff_cfg["id"]
+        archetype: str = cliff_cfg["archetype"]
+        mode: str = cliff_cfg["mode"]
+        waypoints: list[list[int]] = cliff_cfg["waypoints"]
+        side_drop_dir: str = cliff_cfg.get("side_drop_dir", "W")
+        lip_gap_wx: int | None = cliff_cfg.get("lip_gap_wx")
+
+        pts: list[tuple[int, int, int]] = []
+        for (x0, y0, f0), (x1, y1, f1) in zip(waypoints, waypoints[1:]):
+            steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+            for s in range(steps + 1):
+                wx = int(round(x0 + (x1 - x0) * (s / steps)))
+                wy = int(round(y0 + (y1 - y0) * (s / steps)))
+                fc = f0 if s < steps else f1
+                if not pts or (pts[-1][0], pts[-1][1]) != (wx, wy):
+                    pts.append((wx, wy, fc))
+
+        coords_local: list[tuple[int, int]] = []
+        n = len(pts)
+        for i, (wx, wy, fcnt) in enumerate(pts):
+            lx, ly = self.bmap.to_local(wx, wy)
+            if not self.bmap.in_bounds(lx, ly):
+                continue
+            prev_pt = pts[i - 1] if i > 0 else None
+            next_pt = pts[i + 1] if i + 1 < n else None
+            dx_in = (wx - prev_pt[0]) if prev_pt else 0
+            dy_in = (wy - prev_pt[1]) if prev_pt else 0
+            dx_out = (next_pt[0] - wx) if next_pt else 0
+            dy_out = (next_pt[1] - wy) if next_pt else 0
+
+            if prev_pt is None:
+                ch = (
+                    v.ch("ledge_cap_w")
+                    if dx_out > 0
+                    else (
+                        v.ch("ledge_cap_e")
+                        if dx_out < 0
+                        else (v.ch("ledge_cap_n") if dy_out > 0 else v.ch("ledge_cap_s"))
+                    )
+                )
+            elif next_pt is None:
+                ch = (
+                    v.ch("ledge_cap_e")
+                    if dx_in > 0
+                    else (
+                        v.ch("ledge_cap_w")
+                        if dx_in < 0
+                        else (v.ch("ledge_cap_s") if dy_in > 0 else v.ch("ledge_cap_n"))
+                    )
+                )
+            elif (dx_in != 0 and dy_out != 0) or (dy_in != 0 and dx_out != 0):
+                has_n = dy_in > 0 or dy_out < 0
+                has_s = dy_in < 0 or dy_out > 0
+                has_w = dx_in > 0 or dx_out < 0
+                has_e = dx_in < 0 or dx_out > 0
+                if has_s and has_e:
+                    ch = v.ch("ledge_corner_tl")
+                elif has_s and has_w:
+                    ch = v.ch("ledge_corner_tr")
+                elif has_n and has_e:
+                    ch = v.ch("ledge_corner_bl")
+                else:
+                    ch = v.ch("ledge_corner_br")
+            elif dy_in != 0 or dy_out != 0:
+                ch = v.ch("ledge_w") if side_drop_dir == "W" else v.ch("ledge_e")
+            else:
+                ch = v.ch("ledge_s")
+
+            if lip_gap_wx is not None and wx == lip_gap_wx:
+                self.bmap.set(lx, ly, v.ch("dirt_path"), protect=True)
+            elif lip_gap_wx is not None and wx == lip_gap_wx - 1 and ch == v.ch("ledge_s"):
+                self.bmap.set(lx, ly, v.ch("ledge_cap_e"), protect=True)
+                coords_local.append((lx, ly))
+            elif lip_gap_wx is not None and wx == lip_gap_wx + 1 and ch == v.ch("ledge_s"):
+                self.bmap.set(lx, ly, v.ch("ledge_cap_w"), protect=True)
+                coords_local.append((lx, ly))
+            else:
+                self.bmap.set(lx, ly, ch, protect=True)
+                coords_local.append((lx, ly))
+
+            for r in range(1, fcnt + 1):
+                if self.bmap.in_bounds(lx, ly + r):
+                    self.bmap.set(lx, ly + r, v.ch("ledge_face"), protect=True)
+
+        for sx, sy in cliff_cfg.get("alcove_shrubs", []):
+            if lip_gap_wx is not None and sx == lip_gap_wx:
+                continue
+            self.bmap.set_world(sx, sy, v.ch("shrub"), protect=True)
+
+        self.bmap.ribbons.append(CliffRibbonSpec(id=rid, archetype=archetype, mode=mode, coords=coords_local))
+
+    def _compute_ring_road_tiles(self) -> set[tuple[int, int]]:
+        v = self.vocab
+        road_chars = v.zero_item_road_chars
+        lo = self.biome_meta["lookout"]
+        sx, sy = self.bmap.to_local(int(lo["x"]), int(lo["y"]))
+        seen: set[tuple[int, int]] = {(sx, sy)}
+        q: deque[tuple[int, int]] = deque([(sx, sy)])
+        max_steps = self.bmap.w * self.bmap.h + 1
+        for _ in range(max_steps):
+            if not q:
                 break
-            lx = self.rng.randint(12, 230)
-            ly = self.rng.randint(14, self.h - 14)
-            if bmap.biome_owner[ly][lx] != "brambles":
-                continue
-            if bmap.get(lx, ly) not in WALKABLE_GROUND or self.protected[ly][lx]:
-                continue
-            if any(math.hypot(lx - px, ly - py) < 23.0 for px, py in existing_pts):
-                continue
-            if any(bmap.in_bounds(lx + dx, ly + dy) and bmap.get(lx + dx, ly + dy) == COBBLESTONE for dy in range(-6, 7) for dx in range(-6, 7)):
-                continue
-            btype = bead_types[bead_count % len(bead_types)]
-            bid = f"B{bead_count + 1:02d}"
-            self.paint_disc(bmap, lx, ly, 2.2, GRASS, protect_r=3)
-            bmap.markers.append(Marker("bead", bid, lx, ly, btype, {"world": bmap.to_world(lx, ly)}))
-            existing_pts.append((lx, ly))
-            bead_count += 1
+            x, y = q.popleft()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if self.bmap.in_bounds(nx, ny) and (nx, ny) not in seen:
+                    if self.bmap.grid[ny][nx] in road_chars:
+                        seen.add((nx, ny))
+                        q.append((nx, ny))
+        else:
+            raise RuntimeError(f"_compute_ring_road_tiles exceeded max_steps={max_steps}")
+        return seen
 
-        # --------------------------------------------------------------
-        # 4. ISSUE #3 FIX: STAGGERED OVERLAPPING CANOPY FORESTS (ZERO ORCHARD GRID!)
-        #    3-tile hexagonal stagger + jitter + mixed 4x4 Oaks, 3x3 Hazel/Olive & 2x2 Berry Thickets!
-        # --------------------------------------------------------------
-        trunk_taken = [[False for _ in range(self.w)] for _ in range(self.h)]
-        for t in bmap.trees:
-            for dy in range(t.size):
-                for dx in range(t.size):
-                    if bmap.in_bounds(t.x + dx, t.y + dy):
-                        trunk_taken[t.y + dy][t.x + dx] = True
+    def _pass3_l1_cliffs_groves_beads_and_wardens(self) -> None:
+        targets = self.spec.get("targets", {})
 
-        candidates: list[tuple[float, int, int, int, int]] = []
+        # 1. Stamp 2D Escher Cliff Ribbons
+        for cliff_cfg in self.spec.get("cliffs", []):
+            self._stamp_2d_cliff_ribbon(cliff_cfg)
+
+        # 2. Place `16` Lost Beads (`targets.lost_bead_count`) across sunlit woodland clearings
+        bead_target = int(targets.get("lost_bead_count", 16))
+        self._place_lost_beads(bead_target)
+
+        # 3. Crown undulating Massifs & Cohesive Interior Grove Islands (leaving sunlit clearings open!)
+        self._populate_massif_crowns_and_interior_grove_islands()
+
+        # 4. Place Wardens (0 Ring Road overlap + auto-tuned within target off-road % band!)
+        self._place_and_tune_wardens(
+            min_pct=float(targets.get("warden_coverage_min_pct", 25.0)),
+            max_pct=float(targets.get("warden_coverage_max_pct", 30.0)),
+        )
+
+    def _place_lost_beads(self, count: int) -> None:
+        v = self.vocab
+        ch_grass = v.ch("grass")
+        ch_flw = v.ch("wildflower")
+        ch_braz = v.ch("brazier")
+
+        existing_pois: list[tuple[int, int]] = [
+            (m.wx, m.wy)
+            for m in self.bmap.markers
+            if m.kind in ("lookout", "dam", "nook", "twin_nook", "hidden_nook", "cave", "curio", "dormouse", "gag")
+        ]
+        valid_spots: list[tuple[int, int]] = []
+        for gy in range(self.bmap.wy0 + 16, self.bmap.wy0 + self.bmap.h - 14, 18):
+            for gx in range(self.bmap.wx0 + 14, self.bmap.wx0 + self.bmap.w - 14, 18):
+                found_pt: tuple[int, int] | None = None
+                for rad in range(0, 8):
+                    for dy in range(-rad, rad + 1):
+                        for dx in range(-rad, rad + 1):
+                            if max(abs(dx), abs(dy)) != rad:
+                                continue
+                            wx, wy = gx + dx, gy + dy
+                            lx, ly = self.bmap.to_local(wx, wy)
+                            if not (3 <= lx < self.bmap.w - 3 and 3 <= ly < self.bmap.h - 3):
+                                continue
+                            if self.bmap.biome_owner[ly][lx] != self.bmap.default_owner:
+                                continue
+                            if all(
+                                not self.bmap.protected[ly + sy][lx + sx]
+                                and self.bmap.grid[ly + sy][lx + sx] == ch_grass
+                                for sy in range(-2, 3)
+                                for sx in range(-2, 3)
+                            ):
+                                found_pt = (wx, wy)
+                                break
+                        if found_pt:
+                            break
+                    if found_pt:
+                        break
+                if found_pt:
+                    valid_spots.append(found_pt)
+
+        used_pts: list[tuple[int, int]] = list(existing_pois)
+        for placed in range(1, count + 1):
+            best_pt: tuple[int, int] | None = None
+            best_score = -1.0
+            for wx, wy in valid_spots:
+                min_d2 = min((wx - ux) ** 2 + (wy - uy) ** 2 for ux, uy in used_pts) if used_pts else 1e9
+                if min_d2 < 19 ** 2:
+                    continue
+                # Farthest-point blue-noise selection fills quiet glades evenly without leaving >48-tile gaps
+                jitter = 0.25 * self.rng.random()
+                score = math.sqrt(min_d2) + jitter
+                if score > best_score:
+                    best_score = score
+                    best_pt = (wx, wy)
+            if best_pt is None:
+                break
+            bx, by = best_pt
+            used_pts.append((bx, by))
+            pattern = placed % 3
+            if pattern == 0:
+                for rdy in (-1, 0, 1):
+                    for rdx in (-1, 0, 1):
+                        self.bmap.set_world(bx + rdx, by + rdy, ch_grass if (rdx == 0 and rdy == 0) else ch_flw, protect=True)
+            elif pattern == 1:
+                self._fill_world_rect(bx - 1, by - 1, bx + 1, by + 1, ch_grass, protect=True)
+                self.bmap.set_world(bx, by - 1, ch_braz, protect=True)
+            else:
+                self._fill_world_rect(bx - 1, by - 1, bx + 1, by + 1, ch_grass, protect=True)
+                for rdx, rdy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    self.bmap.set_world(bx + rdx, by + rdy, v.ch("dirt_path"), protect=True)
+
+            self.bmap.add_marker_world(f"BEAD-{placed:02d}", "bead", bx, by, f"Lost Bead #{placed}")
+
+    def _populate_massif_crowns_and_interior_grove_islands(self) -> None:
+        v = self.vocab
+        ch_grass = v.ch("grass")
+        ch_canopy = v.ch("canopy_solid")
+        grove_thresh = float(self.spec.get("interior_grove_threshold", 0.34))
+
+        # A. Dense Multi-Scale Overlapping Canopy Crowns across the `canopy_solid` Massifs
+        #    Jittered staggered placement of 4x4 Oaks & 3x3 Maples + 2x2 fringe thickets (0 regular rows!)
+        covered_canopy: set[tuple[int, int]] = set()
+        m_row = 0
+        for ly_base in range(1, self.bmap.h - 4, 3):
+            m_row += 1
+            x_shift = 2 if (m_row & 1) else 0
+            for lx_base in range(1 + x_shift, self.bmap.w - 4, 3):
+                jx = lx_base + self.rng.randint(-1, 1)
+                jy = ly_base + self.rng.randint(-1, 1)
+                if not self.bmap.in_bounds(jx, jy) or self.bmap.get(jx, jy) != ch_canopy:
+                    continue
+                order = (4, 3, 2) if self.rng.random() < 0.55 else (3, 4, 2)
+                for sz in order:
+                    if jx + sz > self.bmap.w or jy + sz > self.bmap.h:
+                        continue
+                    if all(self.bmap.get(jx + dx, jy + dy) == ch_canopy for dy in range(sz) for dx in range(sz)):
+                        variant = 0 if sz == 4 else (1 if self.rng.random() < 0.6 else 2)
+                        self.bmap.trees.append(CanopyTree(x=jx, y=jy, size=sz, variant=variant))
+                        for dy in range(sz):
+                            for dx in range(sz):
+                                covered_canopy.add((jx + dx, jy + dy))
+                        break
+
+        # Fill any uncovered 2x2 edge lobes of `canopy_solid` with berry thickets so no bare dark-floor squares show
+        for ly in range(1, self.bmap.h - 2, 2):
+            for lx in range(1, self.bmap.w - 2, 2):
+                if (lx, ly) in covered_canopy or self.bmap.get(lx, ly) != ch_canopy:
+                    continue
+                if all(self.bmap.get(lx + dx, ly + dy) == ch_canopy for dy in (0, 1) for dx in (0, 1)):
+                    self.bmap.trees.append(CanopyTree(x=lx, y=ly, size=2, variant=(lx + ly) % 3))
+                    for dy in (0, 1):
+                        for dx in (0, 1):
+                            covered_canopy.add((lx + dx, ly + dy))
+
+        # B. Cohesive Interior Grove Islands inside Glades (NO uniform salt-and-pepper scatter!):
+        #    Trees grow ONLY where smooth `fbm2 > grove_thresh`, forming natural 8-14 tile tree clumps
+        #    surrounded by wide, breathable sunlit *Link's Awakening* clearings!
         row_idx = 0
-        for gy in range(6, self.h - 8, 3):
-            hex_shift = 2 if (row_idx & 1) else 0
+        for ly_base in range(4, self.bmap.h - 6, 3):
             row_idx += 1
-            for gx in range(6 + hex_shift, self.w - 8, 3):
-                lx = gx + self.rng.choice((-1, 0, 0, 1))
-                ly = gy + self.rng.choice((-1, 0, 0, 1))
-                if not bmap.in_bounds(lx + 4, ly + 4):
+            x_shift = 2 if (row_idx & 1) else 0
+            for lx_base in range(4 + x_shift, self.bmap.w - 6, 3):
+                lx = lx_base + self.rng.randint(-1, 1)
+                ly = ly_base + self.rng.randint(-1, 1)
+                if not (2 <= lx < self.bmap.w - 5 and 2 <= ly < self.bmap.h - 5):
                     continue
-                owner = bmap.biome_owner[ly][lx]
-                if owner not in ("brambles", "shore"):
+                owner = self.bmap.biome_owner[ly][lx]
+                if owner not in (self.bmap.default_owner, "garden"):
                     continue
-                wx, wy = bmap.to_world(lx, ly)
-                # Multi-frequency woodland density mask (macro groves + smaller copses inside clearings!)
-                macro = fbm2(wx * 0.042, wy * 0.042, self.seed + 707, octaves=3)
-                copse = fbm2(wx * 0.11, wy * 0.11, self.seed + 919, octaves=2)
-                score = 0.72 * macro + 0.28 * copse + self.rng.uniform(-0.04, 0.04)
+                wx, wy = self.bmap.to_world(lx, ly)
+                grove_val = fbm2(wx * 0.058, wy * 0.058, self.seed + 77)
+                if grove_val <= grove_thresh:
+                    continue
 
-                thresh = (1.0 - self.forest_density) if owner == "brambles" else 0.62
-                if score > thresh:
-                    # Deep grove interior -> 4x4 Ancient Oak; mid-grove -> 3x3 Maple/Rowan; fringe -> 2x2 Berry Thicket!
-                    excess = score - thresh
-                    if excess > 0.11:
-                        tsize = 4
-                    elif excess > 0.04:
-                        tsize = 3
-                    else:
-                        tsize = 2
-                    variant = 0 if (fbm2(wx * 0.09, wy * 0.09, self.seed + 123) < 0.56) else (1 if self.rng.random() < 0.62 else 2)
-                    candidates.append((score, lx, ly, tsize, variant))
+                size = 4 if grove_val > 0.52 else (3 if grove_val > 0.41 else 2)
 
-        candidates.sort(reverse=True)
-        max_trees = 2400
-        placed = 0
-        for _, lx, ly, tsize, variant in candidates:
-            if placed >= max_trees:
-                break
-            # Check full crown doesn't intrude on protected roads/lasers/courtyards, while allowing 1-tile canopy overlap with neighbor trees!
-            can_place = True
-            for dy in range(tsize):
-                for dx in range(tsize):
-                    nx, ny = lx + dx, ly + dy
-                    if not bmap.in_bounds(nx, ny) or self.protected[ny][nx]:
-                        can_place = False
+                # Require a 2-tile walkable moat around interior grove islands so they NEVER seal off glade paths!
+                can_place = True
+                for sy in range(-2, size + 2):
+                    for sx in range(-2, size + 2):
+                        tx, ty = lx + sx, ly + sy
+                        if not self.bmap.in_bounds(tx, ty):
+                            can_place = False
+                            break
+                        twx, twy = self.bmap.to_world(tx, ty)
+                        if (twx, twy) in self._laser_corridor or (twx, twy) in self._gate_mask:
+                            can_place = False
+                            break
+                        inside_crown = 0 <= sx < size and 0 <= sy < size
+                        if inside_crown:
+                            if self.bmap.protected[ty][tx] or self.bmap.grid[ty][tx] != ch_grass:
+                                can_place = False
+                                break
+                        else:
+                            # Keep interior grove islands separated from massif walls & roads so clearings flow around them!
+                            if (twx, twy) in self._massif_mask or (twx, twy) in self._ridge_mask:
+                                can_place = False
+                                break
+                            if self.bmap.grid[ty][tx] in v.zero_item_road_chars | {v.ch("nook_door"), v.ch("dam_gate")}:
+                                can_place = False
+                                break
+                    if not can_place:
                         break
-                    if bmap.get(nx, ny) not in (GRASS, FERN, FLOWER, TREE_SOLID):
-                        can_place = False
-                        break
+
                 if not can_place:
+                    continue
+
+                for sy in range(size):
+                    for sx in range(size):
+                        self.bmap.set(lx + sx, ly + sy, ch_canopy, protect=False)
+                variant = 0 if size == 4 else (1 if self.rng.random() < 0.62 else 2)
+                self.bmap.trees.append(CanopyTree(x=lx, y=ly, size=size, variant=variant))
+
+        # Sort all canopy crowns strictly back-to-front by bottom Y
+        self.bmap.trees.sort(key=lambda t: (t.y + t.size, t.x))
+
+        # C. Cohesive Woodland Undergrowth Patches (fern fringes along canopy edges, clustered wildflower meadows,
+        #    stealth tall-grass patches, and occasional mossy boulders/fallen logs hugging forest toes!)
+        for ly in range(2, self.bmap.h - 2):
+            for lx in range(2, self.bmap.w - 2):
+                if self.bmap.protected[ly][lx] or self.bmap.grid[ly][lx] != ch_grass:
+                    continue
+                wx, wy = self.bmap.to_world(lx, ly)
+                if (wx, wy) in self._laser_corridor or (wx, wy) in self._gate_mask:
+                    continue
+                owner = self.bmap.biome_owner[ly][lx]
+                adj_canopy = sum(
+                    1
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                    if self.bmap.get(lx + dx, ly + dy) in (ch_canopy, v.ch("rock_wall"))
+                )
+                meadow_n = fbm2(wx * 0.11, wy * 0.11, self.seed + 131)
+                patch_n = fbm2(wx * 0.16, wy * 0.16, self.seed + 167)
+
+                if owner == self.bmap.default_owner:
+                    if adj_canopy > 0:
+                        # Natural woodland fringe hugging grove/crag edges
+                        if patch_n > 0.18:
+                            self.bmap.grid[ly][lx] = v.ch("fern")
+                        elif patch_n < -0.32:
+                            self.bmap.grid[ly][lx] = v.ch("tall_grass")
+                        elif adj_canopy >= 2 and self.rng.random() < 0.08:
+                            # Tucked into a concave forest nook, never blocking a corridor
+                            self.bmap.grid[ly][lx] = v.ch("boulder") if self.rng.random() < 0.6 else v.ch("fallen_log")
+                    else:
+                        # Cohesive sunlit meadow patches (not random per-tile confetti!)
+                        if meadow_n > 0.36:
+                            self.bmap.grid[ly][lx] = v.ch("wildflower")
+                        elif meadow_n < -0.36:
+                            self.bmap.grid[ly][lx] = v.ch("tall_grass")
+                        elif 0.18 < patch_n < 0.34:
+                            self.bmap.grid[ly][lx] = v.ch("fern")
+                        elif patch_n < -0.44:
+                            self.bmap.grid[ly][lx] = v.ch("dry_grass")
+                elif owner == "shore":
+                    if meadow_n > 0.28:
+                        self.bmap.grid[ly][lx] = v.ch("wildflower")
+
+    def _place_and_tune_wardens(self, min_pct: float, max_pct: float) -> None:
+        v = self.vocab
+        road_tiles = self._compute_ring_road_tiles()
+
+        warden_specs = list(self.spec.get("wardens", []))
+        placed_wardens: list[dict[str, Any]] = []
+        for wcfg in warden_specs:
+            wx, wy = int(wcfg["x"]), int(wcfg["y"])
+            lx, ly = self.bmap.to_local(wx, wy)
+            base_r = int(wcfg["radius"])
+            max_safe_r = base_r + 8
+            for rx, ry in road_tiles:
+                d = int(math.floor(math.hypot(rx - lx, ry - ly))) - 1
+                if d < max_safe_r:
+                    max_safe_r = d
+            max_safe_r = max(3, max_safe_r)
+            placed_wardens.append(
+                {
+                    "id": wcfg["id"],
+                    "archetype": wcfg.get("archetype", "watcher_owl"),
+                    "counter_items": wcfg.get("counter_items"),
+                    "wx": wx,
+                    "wy": wy,
+                    "lx": lx,
+                    "ly": ly,
+                    "label": wcfg["label"],
+                    "radius": min(base_r, max_safe_r),
+                    "max_safe_r": max_safe_r,
+                }
+            )
+
+        full_walkable = v.walkable_chars_for_kit(
+            {"bomb", "fire", "decoy", "wind", "magnet", "ice", "rock", "cloak:bramble"}
+        )
+        offroad_turf_set: set[tuple[int, int]] = set()
+        for ly in range(self.bmap.h):
+            for lx in range(self.bmap.w):
+                if self.bmap.biome_owner[ly][lx] == self.bmap.default_owner and (lx, ly) not in road_tiles:
+                    if self.bmap.grid[ly][lx] in full_walkable:
+                        offroad_turf_set.add((lx, ly))
+
+        def coverage_pct() -> float:
+            if not offroad_turf_set:
+                return 0.0
+            covered: set[tuple[int, int]] = set()
+            for wd in placed_wardens:
+                r = wd["radius"]
+                r2 = r * r
+                wlx, wly = wd["lx"], wd["ly"]
+                for dy in range(-r, r + 1):
+                    for dx in range(-r, r + 1):
+                        if dx * dx + dy * dy <= r2:
+                            pt = (wlx + dx, wly + dy)
+                            if pt in offroad_turf_set:
+                                covered.add(pt)
+            return (100.0 * len(covered)) / len(offroad_turf_set)
+
+        target_mid = 0.5 * (min_pct + max_pct)
+        for _step in range(12):
+            pct = coverage_pct()
+            if min_pct <= pct <= max_pct:
+                break
+            delta = 1 if pct < target_mid else -1
+            changed = False
+            for wd in placed_wardens:
+                nr = max(3, min(wd["max_safe_r"], wd["radius"] + delta))
+                if nr != wd["radius"]:
+                    wd["radius"] = nr
+                    changed = True
+                    if abs(coverage_pct() - target_mid) <= 0.5 * (max_pct - min_pct):
+                        break
+            if not changed:
+                break
+
+        for wd in placed_wardens:
+            for sdy in (-1, 0, 1):
+                for sdx in (-1, 0, 1):
+                    tlx, tly = wd["lx"] + sdx, wd["ly"] + sdy
+                    if self.bmap.in_bounds(tlx, tly) and not self.bmap.protected[tly][tlx]:
+                        self.bmap.set(tlx, tly, v.ch("grass"), protect=True)
+            self.bmap.add_marker_world(
+                wd["id"],
+                "warden",
+                wd["wx"],
+                wd["wy"],
+                wd["label"],
+                archetype=wd["archetype"],
+                counter_items=wd["counter_items"],
+                radius=wd["radius"],
+            )
+
+    # ------------------------------------------------------------------
+    # Post-Generation Flood-Fill Pocket Interior Discovery (Zero Rectangles!)
+    # ------------------------------------------------------------------
+    def _discover_flood_fill_pocket_interiors(self) -> None:
+        """Define each gated pocket's interior by bounded flood-fill from `probe_world`
+        with all gates, deep water, cliffs, grates, and solid canopy/rock massifs closed.
+        """
+        v = self.vocab
+        open_floor_chars = v.walkable_chars_for_kit(set()) | {v.ch("shrub")}
+        max_steps = self.bmap.w * self.bmap.h + 1
+
+        for pocket in self.spec.get("gated_pockets", []):
+            pid = pocket["id"]
+            pwx, pwy = int(pocket["probe_world"][0]), int(pocket["probe_world"][1])
+            sx, sy = self.bmap.to_local(pwx, pwy)
+            if not self.bmap.in_bounds(sx, sy):
+                self.bmap.pocket_interiors[pid] = set()
+                continue
+
+            seen: set[tuple[int, int]] = {(sx, sy)}
+            q: deque[tuple[int, int]] = deque([(sx, sy)])
+            for _ in range(max_steps):
+                if not q:
                     break
-            if not can_place:
-                continue
+                x, y = q.popleft()
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if not self.bmap.in_bounds(nx, ny) or (nx, ny) in seen:
+                        continue
+                    nwx, nwy = self.bmap.to_world(nx, ny)
+                    if (nwx, nwy) in self._gate_mask or (nwx, nwy) in self._ridge_mask:
+                        continue
+                    if self.bmap.grid[ny][nx] in open_floor_chars:
+                        seen.add((nx, ny))
+                        q.append((nx, ny))
+            else:
+                raise RuntimeError(f"_discover_flood_fill_pocket_interiors exceeded max_steps={max_steps}")
 
-            # Inner trunk core must not collide with another tree's trunk core (allows lush 1-tile canopy overlap!)
-            c0 = 1 if tsize >= 3 else 0
-            c1 = (tsize - 1) if tsize >= 4 else (2 if tsize == 3 else 2)
-            if any(trunk_taken[ly + dy][lx + dx] for dy in range(c0, c1) for dx in range(c0, c1)):
-                continue
-
-            for dy in range(c0, c1):
-                for dx in range(c0, c1):
-                    trunk_taken[ly + dy][lx + dx] = True
-                    bmap.set(lx + dx, ly + dy, TREE_SOLID)
-            bmap.trees.append(CanopyTree(lx, ly, tsize, variant))
-            placed += 1
-
-        # Y-sort all trees top-to-bottom so overlapping canopies layer with authentic 2D depth!
-        bmap.trees.sort(key=lambda t: (t.y + t.size, t.x))
-
-        # --------------------------------------------------------------
-        # 5. ISSUE #2 FIX (PART B): WOODLAND GROUND TEXTURE & MICRO-PROPS
-        #    Ferns, Wildflower Clover, Fringe Shrubs, Mossy Boulders & Fallen Hollow Logs!
-        # --------------------------------------------------------------
-        for ly in range(6, self.h - 6):
-            for lx in range(6, self.w - 6):
-                if bmap.get(lx, ly) != GRASS:
-                    continue
-                owner = bmap.biome_owner[ly][lx]
-                if owner not in ("brambles", "shore"):
-                    continue
-                wx, wy = bmap.to_world(lx, ly)
-                g_noise = fbm2(wx * 0.13, wy * 0.13, self.seed + 555, octaves=2)
-                f_noise = fbm2(wx * 0.17, wy * 0.17, self.seed + 888, octaves=2)
-
-                if g_noise > 0.60:
-                    bmap.set(lx, ly, FERN)
-                elif f_noise > 0.66:
-                    bmap.set(lx, ly, FLOWER)
-
-                # Scatter occasional 1x1 shrubs, mossy boulders & 2-tile fallen logs on unprotected glade edges!
-                if not self.protected[ly][lx] and owner == "brambles":
-                    r_roll = self.rng.random()
-                    if r_roll < 0.022:
-                        bmap.set(lx, ly, SHRUB)
-                    elif r_roll < 0.029:
-                        bmap.set(lx, ly, BOULDER)
-                    elif r_roll < 0.034 and bmap.in_bounds(lx + 1, ly) and bmap.get(lx + 1, ly) in WALKABLE_GROUND and not self.protected[ly][lx + 1]:
-                        bmap.set(lx, ly, FALLEN_LOG)
-                        bmap.set(lx + 1, ly, FALLEN_LOG)
+            self.bmap.pocket_interiors[pid] = seen

@@ -1,111 +1,133 @@
-"""Tile vocabulary and spatial data structures for the L3->L2->L1 Biome Generator (v2)."""
+"""Schema-driven tile vocabulary and serializable BiomeMap data model.
 
-from dataclasses import dataclass, field
+Loads `data/schemas/tiles.json` as the single source of truth shared between the
+Python biome generator/linter and the future TypeScript PixiJS runtime.
+"""
 
-# Terrain & Architectural Tile IDs (16x16 orthographic grid)
-VOID = " "
-CHASM = "#"          # Untraversable border chasm / sheer canyon rock
-DEEP_WATER = "~"     # Deep water / moat / river channel (rafts/ice/ferries)
-CURRENT_N = "1"      # Flowing stream North (6.5 tiles/s raft transit)
-CURRENT_S = "2"      # Flowing stream South
-CURRENT_E = "3"      # Flowing stream East
-CURRENT_W = "4"      # Flowing stream West
-SHALLOW = ";"        # Walkable shallow water / lily flat (freezes to slick frost)
-WATERFALL = "|"      # Cascading waterfall / drip douse veil
+from __future__ import annotations
 
-GRASS = "."          # Open walkable meadow / woodland turf
-FERN = "f"           # Walkable woodland fern / mossy carpet (breaks up flat grass!)
-FLOWER = "w"         # Walkable wildflower clover patch
-TALL_GRASS = "\""    # Stealth cover tall grass (hides Sneak in outer sight band)
-LEAF_LITTER = ","    # Dry leaf-litter fuse trail (burns + raises 5s smoke cloud!)
-DIRT_PATH = ":"      # Off-road mossy/dirt footpath
-COBBLESTONE = "="    # Unblocked Estate Ring Road / Feeder cobblestone
-BRIDGE = "H"         # Timber/stone drawbridge or culvert bridge
-PLAZA = "+"          # Cobblestone plaza (Lookout / Courtyard)
-
-TREE_SOLID = "T"     # Trunk / impassable footprint of canopy trees
-SHRUB = "s"          # 1x1 Mabe-Village style woodland bush / berry shrub (shakable/burnable!)
-FALLEN_LOG = "l"     # Mossy fallen hollow log (low obstacle / woodland prop)
-BOULDER = "o"        # Mossy field boulder
-ROCK_WALL = "R"      # Solid stone outcrop / ruin wall
-CRACKED = "%"        # Bomb-breakable rock / log chock / rubble plug
-BRAMBLE = "B"        # Fire-burnable briar hedgerow (channels glades, burns away with Fire!)
-THORN_GATE = "Y"     # Needle-thorn underbrush (HARD GATE: requires Bramble-Stitch Cloak!)
-TULIP = "*"          # Fragile prize tulip (stepping/blasting triggers Gardener shoo-back!)
-FENCE = "-"          # Low wooden balustrade (airborne throws/lasers/sound cross)
-GRATE = "g"          # Slotted floor grate (frost-sliding crates, lasers, gusts cross)
-MOUSEHOLE = "m"      # Mouse-only tunnel (through wall or 1-3 row cliff face)
-
-# Link's Awakening 2D Escher Cliff Ribbon Tiles (zero stored 0/1/2 height!)
-LEDGE_N = "N"        # Un-hoppable north cliff rim
-LEDGE_S = "S"        # South-facing cliff lip (hop S across contiguous LEDGE_FACE stack)
-LEDGE_E = "E"        # East-facing vertical cliff lip (hop E)
-LEDGE_W = "W"        # West-facing vertical cliff lip (hop W)
-LEDGE_CORNER_TL = "7"  # Lip corner connecting right + down
-LEDGE_CORNER_TR = "9"  # Lip corner connecting left + down
-LEDGE_CORNER_BL = "3"  # Lip corner connecting up + right
-LEDGE_CORNER_BR = "5"  # Lip corner connecting up + left
-LEDGE_CAP_W = "("    # Rounded left lip end-cap terminating cleanly onto flat ground
-LEDGE_CAP_E = ")"    # Rounded right lip end-cap terminating cleanly onto flat ground
-LEDGE_CAP_N = "^"    # Rounded top vertical lip end-cap
-LEDGE_CAP_S = "v"    # Rounded bottom vertical lip end-cap
-LEDGE_FACE = "F"     # Vertical brown cliff wall row (stackable 1..3 rows high!)
-RAMP = "/"           # Two-way stone stair / mossy slope cut into a cliff ribbon
-PILLAR_L = "L"       # Raisable floor pillar / mirror periscope
-
-# Landmarks & Portals
-NOOK_DOOR = "D"      # Nook archway entrance (22x26 single-screen puzzle inside)
-DAM_CORE = "X"       # Headwater Automaton Dam gate
-LOOKOUT = "A"        # Roadside Lookout tower base
-CAVE_PORTAL = "U"    # 1:1 Surface <-> Underworld well / sinkhole / mine stair
-ZIPLINE_TOP = "Z"    # Kick-down Spool Zip-Line anchor (world-knitting shortcut)
-
-WALKABLE_GROUND = {GRASS, FERN, FLOWER}
-
-WALKABLE_BASE = WALKABLE_GROUND | {
-    TALL_GRASS, LEAF_LITTER, DIRT_PATH, COBBLESTONE, BRIDGE, PLAZA,
-    SHALLOW, WATERFALL, RAMP, PILLAR_L, NOOK_DOOR, LOOKOUT, CAVE_PORTAL, ZIPLINE_TOP,
-}
-
-# Walkable with 7-Bomb Kit (0 Tunics): % cracked, B brambles, s shrubs (Fire/Bomb), ~ water (Ice), m mousehole, X dam
-WALKABLE_WITH_7_BOMBS = WALKABLE_BASE | {
-    CRACKED, BRAMBLE, SHRUB, DEEP_WATER, CURRENT_N, CURRENT_S, CURRENT_E, CURRENT_W, MOUSEHOLE, DAM_CORE,
-}
-
-CLIFF_CAP_TILES = {LEDGE_CAP_W, LEDGE_CAP_E, LEDGE_CAP_N, LEDGE_CAP_S}
-
-CLIFF_LIP_TILES = CLIFF_CAP_TILES | {
-    LEDGE_N, LEDGE_S, LEDGE_E, LEDGE_W,
-    LEDGE_CORNER_TL, LEDGE_CORNER_TR, LEDGE_CORNER_BL, LEDGE_CORNER_BR,
-}
-
-SOLID_ANCHOR_TILES = {
-    CHASM, DEEP_WATER, TREE_SOLID, SHRUB, FALLEN_LOG, BOULDER,
-    ROCK_WALL, LEDGE_FACE, BRAMBLE, THORN_GATE, CRACKED, RAMP, MOUSEHOLE,
-}
+from dataclasses import asdict, dataclass, field
+import json
+from pathlib import Path
+from typing import Any
 
 
-@dataclass
-class CanopyTree:
-    x: int          # Top-left tile x
-    y: int          # Top-left tile y
-    size: int       # 4 = Ancient Oak, 3 = Woodland Maple/Rowan, 2 = Dense Berry Thicket
-    variant: int    # 0 = deep emerald, 1 = mossy olive, 2 = warm autumn-hazel
+@dataclass(frozen=True)
+class TileDef:
+    id: str
+    char: str
+    walkable: bool
+    optical_pass: bool
+    unlocked_by: str | None
+    category: str
+
+
+class TileVocab:
+    """Validated bijective lookup over `data/schemas/tiles.json`."""
+
+    def __init__(self, schema_path: str | Path):
+        p = Path(schema_path)
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        self.version: int = int(raw["version"])
+        self.tiles: list[TileDef] = []
+        self.by_id: dict[str, TileDef] = {}
+        self.by_char: dict[str, TileDef] = {}
+
+        for entry in raw["tiles"]:
+            td = TileDef(
+                id=entry["id"],
+                char=entry["char"],
+                walkable=bool(entry["walkable"]),
+                optical_pass=bool(entry["optical_pass"]),
+                unlocked_by=entry.get("unlocked_by"),
+                category=entry["category"],
+            )
+            if len(td.char) != 1:
+                raise ValueError(f"Tile '{td.id}' char must be length 1, got {td.char!r}")
+            if td.id in self.by_id:
+                raise ValueError(f"Duplicate tile id in schema: {td.id!r}")
+            if td.char in self.by_char:
+                prev = self.by_char[td.char].id
+                raise ValueError(f"Duplicate tile char {td.char!r}: used by both {prev!r} and {td.id!r}")
+            self.tiles.append(td)
+            self.by_id[td.id] = td
+            self.by_char[td.char] = td
+
+    def ch(self, tile_id: str) -> str:
+        return self.by_id[tile_id].char
+
+    def walkable_chars_for_kit(self, kit: set[str]) -> set[str]:
+        """Return tile chars directly walkable in-place for a given item/tunic kit.
+
+        Directional / bounded-span traversal primitives are modeled geometrically
+        as directed edges in `linter.bfs_reachable_for_kit` rather than flat
+        infinite walkability:
+          - `1-3` row `S/E/W` cliff ledge hops (`TECHNICAL.md` §3.2)
+          - `wind`: horizontal `1-2` tile `^` pit jumps ONLY (never climbs cliffs; `GAME.md` §4.4)
+          - `updraft_vent` (`V`) & `spring_pad` (`J`): environmental upward cliff-climb launchers
+          - `rock` / `B=Roll`: `1-2` tile `!` spike crossings (only `ice` `Self-Cryo`
+            crosses arbitrarily wide `!` spike marshes; `GAME.md` §4.6-4.7)
+          - `mousehole` (`m`): always passable empty-handed (`0` items; `TECHNICAL.md` §3.2)
+        """
+        out: set[str] = set()
+        for td in self.tiles:
+            if td.walkable:
+                out.add(td.char)
+                continue
+            ub = td.unlocked_by
+            if not ub:
+                continue
+            if ub == "fire" and "fire" in kit:
+                out.add(td.char)
+            elif ub == "bomb" and "bomb" in kit:
+                out.add(td.char)
+            elif ub in ("fire_or_bomb", "bomb_or_fire") and ("fire" in kit or "bomb" in kit):
+                out.add(td.char)
+            elif ub == "ice" and "ice" in kit:
+                out.add(td.char)
+            elif ub.startswith("cloak:") and ub in kit:
+                out.add(td.char)
+        return out
+
+    @property
+    def zero_item_road_chars(self) -> set[str]:
+        return {self.ch("cobble_road"), self.ch("dirt_path"), self.ch("plaza"), self.ch("bridge"), self.ch("lookout")}
+
+    @property
+    def water_conduit_chars(self) -> set[str]:
+        return {
+            self.ch("shallow_water"),
+            self.ch("deep_water"),
+            self.ch("current_n"),
+            self.ch("current_s"),
+            self.ch("current_e"),
+            self.ch("current_w"),
+            self.ch("waterfall"),
+            self.ch("bridge"),
+            self.ch("grate"),
+            self.ch("dam_gate"),
+        }
+
+    @property
+    def cliff_lip_and_cap_chars(self) -> set[str]:
+        return {td.char for td in self.tiles if td.category in ("cliff_lip", "cliff_cap")}
 
 
 @dataclass
 class Marker:
-    kind: str
     id: str
-    x: int
-    y: int
-    label: str = ""
-    meta: dict = field(default_factory=dict)
+    kind: str  # lookout, dam, nook, twin_nook, hidden_nook, cave, curio, bead, warden, dormouse, mirror, gag, emitter
+    x: int     # local x in [0, w)
+    y: int     # local y in [0, h)
+    wx: int    # world x
+    wy: int    # world y
+    label: str
+    meta: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
-class RaySegment:
-    kind: str       # 'laser', 'sound_cone', 'zipline', 'gust'
+class RayOverlay:
+    kind: str  # laser, sound_cone, zipline
     x0: int
     y0: int
     x1: int
@@ -114,43 +136,233 @@ class RaySegment:
 
 
 @dataclass
-class EscherRibbonRecord:
+class CliffRibbonSpec:
     id: str
-    archetype: str  # 'mabe_alcove', 'l_bend_escher', 'stepped_s_curve', 'anchored_alcove'
-    mode: str       # 'open_escher' or 'anchored_barrier'
-    max_face_rows: int
+    archetype: str
+    mode: str
+    coords: list[tuple[int, int]]
+
+
+@dataclass
+class CanopyTree:
+    x: int
+    y: int
+    size: int     # 4, 3, or 2 (every covered tile is marked `canopy_solid` on grid!)
+    variant: int  # palette variant 0..2
+
+
+def _encode_owner_rle(owner_grid: list[list[str]]) -> list[list[Any]]:
+    """Compact per-row run-length encoding `[[owner, count], ...]` for JSON export."""
+    rows_rle: list[list[Any]] = []
+    for row in owner_grid:
+        if not row:
+            rows_rle.append([])
+            continue
+        cur = row[0]
+        cnt = 1
+        rle: list[Any] = []
+        for cell in row[1:]:
+            if cell == cur:
+                cnt += 1
+            else:
+                rle.append([cur, cnt])
+                cur = cell
+                cnt = 1
+        rle.append([cur, cnt])
+        rows_rle.append(rle)
+    return rows_rle
+
+
+def _encode_coord_spans_world(coords_local: set[tuple[int, int]], wx0: int, wy0: int) -> list[list[int]]:
+    """Encode a set of `(lx, ly)` tiles as sorted world-coordinate row intervals `[wy, wx_start, wx_end]`."""
+    by_y: dict[int, list[int]] = {}
+    for lx, ly in coords_local:
+        by_y.setdefault(ly + wy0, []).append(lx + wx0)
+    spans: list[list[int]] = []
+    for wy in sorted(by_y):
+        xs = sorted(by_y[wy])
+        s = xs[0]
+        p = xs[0]
+        for x in xs[1:]:
+            if x == p + 1:
+                p = x
+            else:
+                spans.append([wy, s, p])
+                s = p = x
+        spans.append([wy, s, p])
+    return spans
 
 
 @dataclass
 class BiomeMap:
     biome_id: str
     title: str
+    dominant_bomb: str
     wx0: int
     wy0: int
     w: int
     h: int
+    default_owner: str
     grid: list[list[str]]
     biome_owner: list[list[str]]
-    trees: list[CanopyTree] = field(default_factory=list)
+    protected: list[list[bool]]
     markers: list[Marker] = field(default_factory=list)
-    rays: list[RaySegment] = field(default_factory=list)
-    ribbons: list[EscherRibbonRecord] = field(default_factory=list)
+    rays: list[RayOverlay] = field(default_factory=list)
+    ribbons: list[CliffRibbonSpec] = field(default_factory=list)
+    trees: list[CanopyTree] = field(default_factory=list)
     pass_tiles: set[tuple[int, int]] = field(default_factory=set)
+    ridge_lip_tiles: set[tuple[int, int]] = field(default_factory=set)
+    pocket_interiors: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
+    contraptions: list[dict[str, Any]] = field(default_factory=list)
+    hydrology_graph: dict[str, Any] = field(default_factory=dict)
+    gated_pockets: list[dict[str, Any]] = field(default_factory=list)
+
+    @classmethod
+    def create(
+        cls,
+        biome_id: str,
+        title: str,
+        dominant_bomb: str,
+        wx0: int,
+        wy0: int,
+        w: int,
+        h: int,
+        grass_char: str,
+    ) -> "BiomeMap":
+        default_owner = biome_id.replace("the-", "")
+        return cls(
+            biome_id=biome_id,
+            title=title,
+            dominant_bomb=dominant_bomb,
+            wx0=wx0,
+            wy0=wy0,
+            w=w,
+            h=h,
+            default_owner=default_owner,
+            grid=[[grass_char for _ in range(w)] for _ in range(h)],
+            biome_owner=[[default_owner for _ in range(w)] for _ in range(h)],
+            protected=[[False for _ in range(w)] for _ in range(h)],
+        )
 
     def in_bounds(self, lx: int, ly: int) -> bool:
         return 0 <= lx < self.w and 0 <= ly < self.h
-
-    def get(self, lx: int, ly: int) -> str:
-        if not self.in_bounds(lx, ly):
-            return CHASM
-        return self.grid[ly][lx]
-
-    def set(self, lx: int, ly: int, ch: str) -> None:
-        if self.in_bounds(lx, ly):
-            self.grid[ly][lx] = ch
 
     def to_local(self, wx: int, wy: int) -> tuple[int, int]:
         return wx - self.wx0, wy - self.wy0
 
     def to_world(self, lx: int, ly: int) -> tuple[int, int]:
         return lx + self.wx0, ly + self.wy0
+
+    def set(self, lx: int, ly: int, ch: str, protect: bool = False) -> None:
+        if self.in_bounds(lx, ly):
+            self.grid[ly][lx] = ch
+            if protect:
+                self.protected[ly][lx] = True
+
+    def set_world(self, wx: int, wy: int, ch: str, protect: bool = False) -> None:
+        self.set(wx - self.wx0, wy - self.wy0, ch, protect=protect)
+
+    def get(self, lx: int, ly: int, default: str = "#") -> str:
+        if self.in_bounds(lx, ly):
+            return self.grid[ly][lx]
+        return default
+
+    def get_world(self, wx: int, wy: int, default: str = "#") -> str:
+        return self.get(wx - self.wx0, wy - self.wy0, default=default)
+
+    def add_marker_world(
+        self,
+        id_: str,
+        kind: str,
+        wx: int,
+        wy: int,
+        label: str,
+        **meta: Any,
+    ) -> Marker:
+        lx, ly = self.to_local(wx, wy)
+        m = Marker(id=id_, kind=kind, x=lx, y=ly, wx=wx, wy=wy, label=label, meta=meta)
+        self.markers.append(m)
+        return m
+
+    def to_json_dict(self, tile_schema_version: int, linter_report: dict[str, Any]) -> dict[str, Any]:
+        """Serialize complete biome map data for TypeScript runtime & Puzzle Lab."""
+        enriched_pockets: list[dict[str, Any]] = []
+        for p in self.gated_pockets:
+            pid = p["id"]
+            interior_pts = self.pocket_interiors.get(pid, set())
+            entry = dict(p)
+            entry["interior_tile_count"] = len(interior_pts)
+            entry["interior_world_spans"] = _encode_coord_spans_world(interior_pts, self.wx0, self.wy0)
+            enriched_pockets.append(entry)
+
+        return {
+            "format": "sneak-biome-map-v1",
+            "tile_schema_version": tile_schema_version,
+            "biome_id": self.biome_id,
+            "title": self.title,
+            "dominant_bomb": self.dominant_bomb,
+            "window": {"wx0": self.wx0, "wy0": self.wy0, "w": self.w, "h": self.h},
+            "default_owner": self.default_owner,
+            "rows": ["".join(row) for row in self.grid],
+            "owner_rle": _encode_owner_rle(self.biome_owner),
+            "tree_tuple_fields": ["wx", "wy", "size", "variant"],
+            "trees": [[t.x + self.wx0, t.y + self.wy0, t.size, t.variant] for t in self.trees],
+            "markers": [asdict(m) for m in self.markers],
+            "rays": [
+                {
+                    "kind": r.kind,
+                    "wx0": r.x0 + self.wx0,
+                    "wy0": r.y0 + self.wy0,
+                    "wx1": r.x1 + self.wx0,
+                    "wy1": r.y1 + self.wy0,
+                    "label": r.label,
+                }
+                for r in self.rays
+            ],
+            "contraptions": self.contraptions,
+            "hydrology_graph": self.hydrology_graph,
+            "gated_pockets": enriched_pockets,
+            "cliffs": [
+                {
+                    "id": rb.id,
+                    "archetype": rb.archetype,
+                    "mode": rb.mode,
+                    "world_coords": [[lx + self.wx0, ly + self.wy0] for (lx, ly) in rb.coords],
+                }
+                for rb in self.ribbons
+            ],
+            "linter_report": linter_report,
+        }
+
+
+def _format_compact_json(obj: Any, indent: int = 0) -> str:
+    """Pure linear O(N) deterministic JSON formatter (zero regexes, zero backtracking)."""
+    if indent > 24:
+        raise ValueError("JSON nesting depth exceeded safety bound")
+    pad = " " * indent
+    inner_pad = " " * (indent + 2)
+    if isinstance(obj, dict):
+        if not obj:
+            return "{}"
+        if all(isinstance(v, (int, float, str, bool)) or v is None for v in obj.values()) and len(obj) <= 6:
+            parts = [f"{json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}" for k, v in obj.items()]
+            one_line = "{ " + ", ".join(parts) + " }"
+            if len(one_line) <= 110:
+                return one_line
+        items = [f"{inner_pad}{json.dumps(k, ensure_ascii=False)}: {_format_compact_json(v, indent + 2)}" for k, v in obj.items()]
+        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+    if isinstance(obj, list):
+        if not obj:
+            return "[]"
+        if all(isinstance(x, (int, float, bool)) or x is None for x in obj) and len(obj) <= 8:
+            return "[" + ", ".join(json.dumps(x, ensure_ascii=False) for x in obj) + "]"
+        if len(obj) == 2 and isinstance(obj[0], str) and isinstance(obj[1], int):
+            return f"[{json.dumps(obj[0], ensure_ascii=False)}, {obj[1]}]"
+        items = [f"{inner_pad}{_format_compact_json(x, indent + 2)}" for x in obj]
+        return "[\n" + ",\n".join(items) + "\n" + pad + "]"
+    return json.dumps(obj, ensure_ascii=False)
+
+
+def dumps_compact_map_json(data: dict[str, Any]) -> str:
+    """Deterministic, git-friendly JSON serializer (~150 KB, O(N), zero regexes)."""
+    return _format_compact_json(data, 0) + "\n"

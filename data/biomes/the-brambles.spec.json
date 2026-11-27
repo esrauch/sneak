@@ -1,0 +1,349 @@
+{
+  "biome_id": "the-brambles",
+  "seed": 20261126,
+  "window": { "wx0": 0, "wy0": 446, "w": 275, "h": 283 },
+  "interior_grove_threshold": 0.34,
+  "targets": {
+    "warden_coverage_min_pct": 25.0,
+    "warden_coverage_max_pct": 30.0,
+    "lost_bead_count": 16,
+    "curio_count": 3,
+    "zero_item_max_biome_pct": 45.0,
+    "dominant_item_min_gated_pct": 28.0,
+    "dominant_item_min_gated_nooks": 4,
+    "poi_avg_walk_sec_min": 5.5,
+    "poi_avg_walk_sec_max": 12.5,
+    "poi_max_nearest_tiles": 48.0,
+    "survey_zoom_box": [44, 52],
+    "wide_zoom_box": [88, 104]
+  },
+  "owner_regions": [
+    { "owner": "garden", "rect": [171, 446, 274, 499] },
+    { "owner": "quarry", "rect": [0, 446, 171, 452] },
+    { "owner": "shore",  "rect": [242, 500, 274, 728] }
+  ],
+  "raised_border_ridges": [
+    { "id": "ridge_north_quarry", "rect": [0, 449, 168, 455],   "orientation": "horizontal", "meander_amp": 2.2 },
+    { "id": "ridge_garden_west",  "rect": [168, 446, 174, 502], "orientation": "vertical",   "meander_amp": 1.6 },
+    { "id": "ridge_garden_south", "rect": [168, 496, 274, 502], "orientation": "horizontal", "meander_amp": 2.0 },
+    { "id": "ridge_east_shore",   "rect": [239, 502, 245, 728], "orientation": "vertical",   "meander_amp": 2.4, "twin_trench_y": [665, 679] },
+    { "id": "ridge_outer_west",   "rect": [0, 446, 5, 728],     "orientation": "vertical",   "meander_amp": 0.0 },
+    { "id": "ridge_outer_south",  "rect": [0, 722, 274, 728],   "orientation": "horizontal", "meander_amp": 0.0 }
+  ],
+  "road_passes": [
+    { "id": "pass_quarry_north", "rect": [95, 446, 99, 458],   "pass_band": [94, 448, 100, 456] },
+    { "id": "pass_garden_sw",    "rect": [184, 493, 188, 505], "pass_band": [183, 495, 189, 503] },
+    { "id": "pass_shore_south",  "rect": [236, 636, 248, 640], "pass_band": [238, 635, 246, 641] }
+  ],
+  "roads": [
+    {
+      "id": "ring_road",
+      "tile": "cobble_road",
+      "radius": 2.1,
+      "waypoints": [[97, 446], [97, 458], [88, 482], [76, 514], [84, 540], [90, 562], [94, 598], [104, 626], [142, 636], [186, 632], [220, 636], [242, 638], [272, 634]]
+    },
+    {
+      "id": "sw_feeder",
+      "tile": "cobble_road",
+      "radius": 1.8,
+      "waypoints": [[186, 490], [186, 506], [190, 544], [188, 574], [189, 594], [186, 632]]
+    },
+    {
+      "id": "shore_twin_spur",
+      "tile": "dirt_path",
+      "radius": 1.4,
+      "waypoints": [[262, 636], [260, 654], [255, 672]]
+    }
+  ],
+  "culvert_bridges": [
+    { "id": "culvert_sw_feeder_stream1", "rect": [187, 592, 191, 596] }
+  ],
+  "open_glades": [
+    {
+      "id": "open_ring_and_tarn_shore",
+      "lobes": [
+        [90, 480, 16, 22],
+        [118, 494, 24, 10],
+        [148, 482, 22, 20],
+        [82, 516, 15, 22],
+        [86, 548, 16, 18]
+      ]
+    },
+    {
+      "id": "open_old_oak_and_west_hollow",
+      "lobes": [[84, 568, 22, 22], [56, 576, 26, 24], [38, 604, 26, 28], [74, 616, 24, 20]]
+    },
+    {
+      "id": "open_sw_feeder_and_south_road",
+      "lobes": [
+        [174, 534, 20, 22],
+        [188, 574, 13, 24],
+        [188, 616, 16, 18],
+        [146, 634, 44, 11],
+        [218, 636, 24, 10],
+        [154, 656, 11, 24]
+      ]
+    },
+    {
+      "id": "open_garden_preview",
+      "lobes": [[224, 472, 44, 22]]
+    },
+    {
+      "id": "open_shore_preview",
+      "lobes": [[260, 580, 16, 72], [260, 672, 16, 44]]
+    }
+  ],
+  "gated_pockets": [
+    {
+      "id": "pocket_bomb_nw_ravine",
+      "required_item": "bomb",
+      "barrier_style": "crag_and_thicket",
+      "lobes": [[34, 484, 24, 22], [36, 522, 26, 24], [52, 504, 18, 18]],
+      "gates": [
+        { "at": [66, 514], "from": [76, 514], "to": [52, 518], "axis": "ew", "depth": 2, "width": 3, "tile": "cracked" }
+      ],
+      "probe_world": [36, 526],
+      "min_interior_tiles": 900,
+      "description": "Northwest crag-and-hollow-log ravine (T03 + Silver Thimble Curio) behind a % boulder rockslide"
+    },
+    {
+      "id": "pocket_bomb_mine_spur",
+      "required_item": "bomb",
+      "barrier_style": "crag_and_thicket",
+      "lobes": [[118, 467, 14, 10]],
+      "gates": [
+        { "at": [103, 469], "from": [92, 472], "to": [114, 468], "axis": "ew", "depth": 2, "width": 3, "tile": "cracked" }
+      ],
+      "probe_world": [118, 468],
+      "min_interior_tiles": 80,
+      "description": "UW-4 Quarry Mine Drift hollow behind a % collapsed mine-timber rockslide"
+    },
+    {
+      "id": "pocket_ice_mirror_pond",
+      "required_item": "ice",
+      "barrier_style": "ancient_thicket",
+      "lobes": [],
+      "moat_pond": { "cx": 152, "cy": 478, "outer_rx": 12.5, "outer_ry": 12.0, "island_rx": 5.5, "island_ry": 5.5 },
+      "gates": [],
+      "probe_world": [152, 478],
+      "min_interior_tiles": 60,
+      "description": "Woodland tarn & mossy islet holding Grandma's Brass Pocketwatch (5-tile ~ deep tarn requires Ice Bomb)"
+    },
+    {
+      "id": "pocket_fire_heartwood",
+      "required_item": "fire",
+      "barrier_style": "ancient_thicket",
+      "lobes": [
+        [130, 526, 22, 18],
+        [124, 554, 22, 22],
+        [152, 558, 20, 20],
+        [156, 594, 22, 22],
+        [130, 596, 22, 20]
+      ],
+      "gates": [
+        { "at": [103, 560], "from": [90, 562],  "to": [114, 556], "axis": "ew", "depth": 2, "width": 3, "tile": "bramble" },
+        { "at": [162, 548], "from": [166, 540], "to": [154, 554], "axis": "ns", "depth": 2, "width": 3, "tile": "bramble" },
+        { "at": [180, 582], "from": [188, 582], "to": [166, 582], "axis": "ew", "depth": 2, "width": 3, "tile": "bramble" }
+      ],
+      "probe_world": [136, 554],
+      "min_interior_tiles": 2200,
+      "description": "Multi-clearing Heartwood (T02, Sunbeam Relay, Owl Smoke Clearing, Mabe Well UW-1 & ★1 Briar Owl Dam)"
+    },
+    {
+      "id": "pocket_fire_east_aqueduct",
+      "required_item": "fire",
+      "barrier_style": "ancient_thicket",
+      "lobes": [[214, 534, 18, 22], [214, 568, 20, 24], [216, 602, 18, 18]],
+      "gates": [
+        { "at": [197, 562], "from": [189, 562], "to": [208, 562], "axis": "ew", "depth": 2, "width": 3, "tile": "bramble" }
+      ],
+      "probe_world": [212, 562],
+      "min_interior_tiles": 1200,
+      "description": "Eastern Aqueduct glade housing T05 ('No Match, Borrow the Ray') behind tangled B briars"
+    },
+    {
+      "id": "pocket_wind_sw_bluff",
+      "required_item": "wind",
+      "barrier_style": "bluff_escarpment",
+      "lobes": [[34, 668, 24, 22], [38, 698, 24, 18]],
+      "gates": [
+        { "at": [42, 641], "from": [42, 610], "to": [38, 664], "axis": "ns", "depth": 2, "width": 3, "tile": "pit" }
+      ],
+      "probe_world": [38, 668],
+      "min_interior_tiles": 900,
+      "description": "Southwest fern bluff housing T06 ('Smoke the Perch') behind a curved 2-row rocky escarpment & 2-tile ^ ravine"
+    },
+    {
+      "id": "pocket_cloak_canopy_maze",
+      "required_item": "cloak:bramble",
+      "barrier_style": "ancient_thicket",
+      "lobes": [[154, 702, 16, 16]],
+      "gates": [
+        { "at": [154, 681], "from": [154, 636], "to": [154, 702], "axis": "ns", "depth": 2, "width": 3, "tile": "thorn_gate" }
+      ],
+      "probe_world": [154, 706],
+      "min_interior_tiles": 220,
+      "description": "T09 ('The Canopy Maze') deep southern hollow behind needle-thorn underbrush (Bramble-Stitch Cloak)"
+    },
+    {
+      "id": "pocket_fire_south_west_woods",
+      "required_item": "fire",
+      "barrier_style": "ancient_thicket",
+      "lobes": [[114, 672, 26, 20], [92, 698, 24, 18]],
+      "gates": [
+        { "at": [118, 648], "from": [118, 636], "to": [118, 668], "axis": "ns", "depth": 2, "width": 3, "tile": "bramble" }
+      ],
+      "probe_world": [118, 672],
+      "min_interior_tiles": 1100,
+      "description": "Southwest Briar Woods glade (T07 'The Burning Bridge' & Tortoiseshell Spectacles Curio)"
+    },
+    {
+      "id": "pocket_fire_south_east_twin",
+      "required_item": "fire",
+      "barrier_style": "ancient_thicket",
+      "lobes": [[198, 672, 24, 20], [224, 674, 18, 20], [206, 700, 24, 16]],
+      "gates": [
+        { "at": [204, 648], "from": [204, 636], "to": [204, 668], "axis": "ns", "depth": 2, "width": 3, "tile": "bramble" }
+      ],
+      "probe_world": [204, 672],
+      "min_interior_tiles": 1100,
+      "description": "Southeast Briar Woods & T08 Cross-Divide Twin Courtyard ('Ember Downwind')"
+    }
+  ],
+  "hydrology_graph": {
+    "stream_id": "stream_1_briar_brook",
+    "nodes": [
+      { "id": "spring_head",       "kind": "source",     "x": 154, "y": 580, "radius": 5 },
+      { "id": "drip_veil",         "kind": "veil",       "x": 154, "y": 589 },
+      { "id": "dam_star1",         "kind": "dam",        "x": 154, "y": 594 },
+      { "id": "y_sluice",          "kind": "y_sluice",   "x": 173, "y": 594 },
+      { "id": "local_toad_hollow", "kind": "local_sink", "x": 173, "y": 607, "radius": 5 },
+      { "id": "aqueduct_bend_1",   "kind": "junction",   "x": 224, "y": 594 },
+      { "id": "aqueduct_bend_2",   "kind": "junction",   "x": 224, "y": 552 },
+      { "id": "aqueduct_bend_3",   "kind": "junction",   "x": 228, "y": 552 },
+      { "id": "cistern_siphon",    "kind": "outlet",     "x": 228, "y": 504 }
+    ],
+    "segments": [
+      { "id": "seg_spring_to_dam",   "from": "spring_head",     "to": "dam_star1",         "branch": "headwater", "tile": "deep_water",    "width": 3 },
+      { "id": "seg_dam_to_ysluice",  "from": "dam_star1",       "to": "y_sluice",          "branch": "shared",    "tile": "deep_water",    "width": 3 },
+      { "id": "seg_ysluice_local",   "from": "y_sluice",        "to": "local_toad_hollow", "branch": "local",     "tile": "shallow_water", "width": 3 },
+      { "id": "seg_ysluice_bend1",   "from": "y_sluice",        "to": "aqueduct_bend_1",   "branch": "trunk",     "tile": "deep_water",    "width": 3 },
+      { "id": "seg_bend1_to_bend2",  "from": "aqueduct_bend_1", "to": "aqueduct_bend_2",   "branch": "trunk",     "tile": "current_n",     "width": 3 },
+      { "id": "seg_bend2_to_bend3",  "from": "aqueduct_bend_2", "to": "aqueduct_bend_3",   "branch": "trunk",     "tile": "deep_water",    "width": 3 },
+      { "id": "seg_bend3_to_cistern","from": "aqueduct_bend_3", "to": "cistern_siphon",    "branch": "trunk",     "tile": "current_n",     "width": 3 }
+    ]
+  },
+  "contraptions": [
+    {
+      "id": "sunbeam_owl_dam_relay",
+      "kind": "laser_relay",
+      "lookout_framed_by": "▲1",
+      "emitter": { "x": 128, "y": 518, "dir": "S" },
+      "mirrors": [
+        { "id": "MIR-1", "x": 128, "y": 554, "slash": "\\", "mount": "turntable" },
+        { "id": "PER-L", "x": 154, "y": 554, "slash": "\\", "mount": "pillar_l" }
+      ],
+      "smoke_lane": { "rect": [136, 556, 149, 558], "cover_rect": [134, 548, 146, 550] },
+      "beam_gates": [{ "x": 128, "y": 534, "tile": "bramble" }],
+      "target": { "id": "★1", "x": 154, "y": 594 }
+    },
+    {
+      "id": "twin_south_divide_handshake",
+      "kind": "cross_border_twin",
+      "lookout_framed_by": null,
+      "emitter": { "x": 235, "y": 669, "dir": "E" },
+      "mirrors": [],
+      "target": { "id": "T15_ROPE", "x": 251, "y": 669 },
+      "reverse_horn": { "from": [250, 675], "to": [232, 675], "dir": "W" }
+    },
+    {
+      "id": "west_bluff_zipline_shortcut",
+      "kind": "zipline_shortcut",
+      "lookout_framed_by": "▲1",
+      "from": [68, 562],
+      "to": [85, 562]
+    }
+  ],
+  "underworld_portals": [
+    { "id": "UW-1", "x": 115, "y": 554, "label": "UW-1 Well (3-Row Mabe Drop)" },
+    { "id": "UW-4", "x": 118, "y": 468, "label": "UW-4 Quarry Mine Stair" }
+  ],
+  "cliffs": [
+    {
+      "id": "ESC-MABE-WELL",
+      "archetype": "mabe_alcove",
+      "mode": "open_escher",
+      "waypoints": [[109, 548, 1], [111, 548, 1], [111, 550, 3], [119, 550, 3], [119, 548, 1], [122, 548, 1]],
+      "alcove_shrubs": [[113, 548], [115, 548], [117, 548]],
+      "lip_gap_wx": 115
+    },
+    {
+      "id": "ESC-LBEND-WEST",
+      "archetype": "l_bend_escher",
+      "mode": "open_escher",
+      "side_drop_dir": "W",
+      "waypoints": [[55, 556, 0], [55, 563, 2], [69, 563, 2]],
+      "alcove_shrubs": [[58, 561], [61, 561]]
+    },
+    {
+      "id": "ESC-LBEND-SE",
+      "archetype": "l_bend_escher",
+      "mode": "open_escher",
+      "side_drop_dir": "E",
+      "waypoints": [[206, 582, 2], [218, 582, 2], [218, 575, 0]],
+      "alcove_shrubs": [[209, 580], [213, 580]]
+    },
+    {
+      "id": "ESC-ALCOVE-SOUTH",
+      "archetype": "mabe_alcove",
+      "mode": "open_escher",
+      "waypoints": [[98, 682, 1], [102, 682, 1], [102, 684, 2], [110, 684, 2], [110, 682, 1], [114, 682, 1]],
+      "alcove_shrubs": [[105, 682], [108, 682]]
+    }
+  ],
+  "footpaths": [
+    [[52, 518], [36, 526]],
+    [[36, 526], [30, 486]],
+    [[90, 492], [118, 494], [140, 486]],
+    [[114, 556], [122, 542]],
+    [[122, 542], [128, 520]],
+    [[188, 540], [166, 540]],
+    [[154, 556], [142, 556]],
+    [[166, 582], [148, 594], [153, 595]],
+    [[208, 562], [212, 562]],
+    [[90, 562], [64, 578], [42, 596]],
+    [[42, 596], [42, 612]],
+    [[118, 668], [118, 672]],
+    [[118, 672], [92, 698]],
+    [[204, 668], [216, 670], [229, 672]]
+  ],
+  "curios": [
+    { "id": "CUR-1", "x": 30,  "y": 486, "label": "Curio: Silver Thimble" },
+    { "id": "CUR-2", "x": 152, "y": 478, "label": "Curio: Brass Pocketwatch" },
+    { "id": "CUR-3", "x": 92,  "y": 698, "label": "Curio: Tortoiseshell Spectacles" }
+  ],
+  "dormice": [
+    { "id": "DOR-1", "x": 148, "y": 662, "label": "Golden Dormouse (-> T09)" },
+    { "id": "DOR-2", "x": 52,  "y": 616, "label": "Golden Dormouse (-> T06)" }
+  ],
+  "gags": [
+    { "id": "GAG-1", "x": 118, "y": 520, "label": "Squeak Gag: Charred Dummy" },
+    { "id": "GAG-2", "x": 168, "y": 588, "label": "Squeak Gag: Jammed Fork" },
+    { "id": "GAG-3", "x": 68,  "y": 584, "label": "Squeak Gag: Chalk Owl Doodle" },
+    { "id": "GAG-4", "x": 196, "y": 674, "label": "Squeak Gag: Spilled Button Tin" }
+  ],
+  "wardens": [
+    { "id": "W-OWL1",  "archetype": "watcher_owl",       "x": 143, "y": 550, "label": "Perched Briar Owl",       "radius": 13 },
+    { "id": "W-OWL2",  "archetype": "watcher_owl",       "x": 140, "y": 524, "label": "North Heartwood Owl",     "radius": 15 },
+    { "id": "W-TOAD1", "archetype": "dozing_toad",       "x": 172, "y": 608, "label": "Dozing Hollow Toad",      "radius": 12 },
+    { "id": "W-GATE1", "archetype": "gatekeeper_beetle", "x": 212, "y": 572, "label": "T05 Gatekeeper Beetle",   "radius": 16 },
+    { "id": "W-BOAR1", "archetype": "charger_boar",      "x": 40,  "y": 532, "label": "Ravine Briar Boar",       "radius": 17 },
+    { "id": "W-TOAD2", "archetype": "dozing_toad",       "x": 34,  "y": 494, "label": "Silver-Thimble Badger",   "radius": 16 },
+    { "id": "W-BOAR2", "archetype": "charger_boar",      "x": 34,  "y": 606, "label": "West Meadow Charger",     "radius": 16 },
+    { "id": "W-GARD1", "archetype": "watcher_owl",       "x": 36,  "y": 676, "label": "SW Bluff Watcher Owl",    "radius": 17 },
+    { "id": "W-CROW1", "archetype": "watcher_owl",       "x": 120, "y": 680, "label": "Burning-Bridge Crow",     "radius": 17 },
+    { "id": "W-CROW2", "archetype": "dozing_toad",       "x": 96,  "y": 692, "label": "Spectacles Glade Badger", "radius": 16 },
+    { "id": "W-BEET2", "archetype": "gatekeeper_beetle", "x": 216, "y": 682, "label": "Twin-Bank Gatekeeper",    "radius": 17 },
+    { "id": "W-CROW3", "archetype": "watcher_owl",       "x": 188, "y": 692, "label": "South Woods Watcher",     "radius": 16 }
+  ]
+}
