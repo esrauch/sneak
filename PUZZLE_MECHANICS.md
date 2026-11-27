@@ -47,12 +47,17 @@ place for a rolling Bomb"*.
    overworld** (zero flip-screens), where compact & large-scale (`40–100+` tile)
    outdoor contraptions and the **`6` Biome Streams → `The Clocktower Gate`**
    act as the macro-dungeon progression (`OVERWORLD.md` §2.4, §3.4).
-5. **Creative "aha!" solutions, kit restrictions & 3-stage escalation triads.**
-   Every puzzle room is built around **dual-role physical affordances** (routing
-   a Laser to its sensor *without* burning the wooden crate you also need as a
-   bridge), **deliberate kit restrictions** (*"without Fire, how do you steal
-   flame from the room's Laser?"*), and **progressive `A → A' → A''` escalation
-   chains**.
+5. **Creative "aha!" solutions, Doorway Bomb Crests indoors & Toybox Contraptions outdoors.**
+   - **Indoors (`60` Nooks):** Every Trial Nook declares an **Allowed Bomb Crest
+     (`allowedBombs`)** at its threshold (restricting Sneak's active satchel to
+     `1–4` bombs or withholding an obvious bomb, e.g. *"without Fire, how do you
+     steal flame from the room's Laser?"*), keeping pure `A → A' → A''` logic
+     chains completely immune to 7-bomb cheese.
+   - **Outdoors (`The Estate`):** Sneak carries all `7` Bombs at all times, so
+     off-road areas never lock behind bare `1`-tile `B`/`%` doors; instead, each
+     pocket opens via **`1` clear physical/creature Toybox Contraption** (hoist
+     ropes `&` + drawbridges `N`, grated log chocks `c`, Tidy Gatekeeper yards,
+     Shell Tortoise ferries, Charger ram barricades `I`, creek weirs `$`).
 6. **Every state and wire is visible.** Lit or unlit, raised or lowered, flooded
    or drained, beam live or blocked, magnetic `N` or `S`, two-tone sight bands,
    acoustic ripple rings, and point-to-point carved floor rune traces for local
@@ -204,7 +209,7 @@ refinement as Nooks and overworld toybox vignettes are playtested.)*
 | **Mine Cart `'cart'` on `'t'`** | `[S]` Loads & rolls (`cart-load`) | `[S]` Loads & rolls | — | `[S]` Loads & rolls | `[O]` Loads & rolls (mobile puller!) | `[O]` Loads & rolls (remote cryo!) | `[S]` Loads & rolls |
 | **Unified Laser (Fire + Signal)** | — | — | — | — | `[S]` Pulls metal shutter in/out | `[S]` Frost-coat absorbs beam briefly | `[S]` Blocks beam (fireproof shutter!) |
 | **Fan / Gust lane** | Blown downwind | Sparks blown downwind | Blown downwind | `[S]` Cross-vortex redirect | — | `[O]` Ice-Sneak / cubes blown on frost | `[S]` Blocks gust (calm lee!) |
-| **Sneak (the mouse!)** | `1`-tile knockback hop | — | — | `[S]` Jumps `+1` tier / `2` tiles | — | `[O]` Self-Cryo (`Ice-Sneak` cube!) | — |
+| **Sneak (the mouse!)** | `1`-tile knockback hop | — | — | `[S]` Blast-jumps `2` tiles horizontally | — | `[O]` Self-Cryo (`Ice-Sneak` cube!) | — |
 | **Live ticking Item** | `[O]` 1st shoves / 2nd chains | — | — | `[P]` Catapults `3–4` tiles | `[O]` Curves / pulls iron item | Stops drift if water freezes *(countdown continues)* | `[S]` Backstop |
 | **Crystal `C` / Sluice / Turntable** | `[P]` Flips / Rotates `90°` | `[O]` Flips / Rotates `90°` | — | — *(delivers item)* | `[S]` Flips Polarity `N ↔ S` | — | — |
 | **Brazier `T` / Fuse `,`** | — | `[P]` Lights / Ignites (+ outdoor smoke) | — | `[S]` Spins wind vanes | — | `[S]` Snuffs `T` / Cuts `,` | `[S]` Windbreak / Laser & Sight shield |

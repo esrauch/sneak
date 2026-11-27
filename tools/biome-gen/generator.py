@@ -114,10 +114,15 @@ class BiomeGenerator:
         self.bmap.contraptions = list(biome_spec.get("contraptions", []))
         self.bmap.hydrology_graph = dict(biome_spec.get("hydrology_graph", {}))
         self.bmap.gated_pockets = list(biome_spec.get("gated_pockets", []))
+        self.bmap.toybox_clusters = list(biome_spec.get("toybox_clusters", []))
+        self.bmap.vignettes = list(biome_spec.get("vignettes", []))
+        self.bmap.shortcuts = list(biome_spec.get("shortcuts", []))
+        self.bmap.underworld_tunnels = list(biome_spec.get("underworld_tunnels", []))
 
         self._ridge_mask: set[tuple[int, int]] = set()
         self._massif_mask: set[tuple[int, int]] = set()
         self._gate_mask: set[tuple[int, int]] = set()
+        self._shortcut_mask: set[tuple[int, int]] = set()
         self._laser_corridor: set[tuple[int, int]] = set()
 
     def generate(self) -> BiomeMap:
@@ -376,7 +381,7 @@ class BiomeGenerator:
         for seg in hydro.get("segments", []):
             n0 = nodes_by_id[seg["from"]]
             n1 = nodes_by_id[seg["to"]]
-            seg_ch = v.ch(seg["tile"])
+            seg_ch = v.ch(seg.get("initial_tile", seg["tile"]))
             half_w = max(0, int(seg.get("width", 3)) // 2)
             x0, y0 = int(n0["x"]), int(n0["y"])
             x1, y1 = int(n1["x"]), int(n1["y"])
@@ -396,16 +401,23 @@ class BiomeGenerator:
             kind = node["kind"]
             rad = float(node.get("radius", 0))
             if kind in ("source", "local_sink") and rad > 0:
-                wch = v.ch("deep_water") if kind == "source" else v.ch("shallow_water")
+                default_w = "deep_water" if kind == "source" else "shallow_water"
+                wch = v.ch(node.get("initial_tile", default_w))
                 r_i = int(math.ceil(rad)) + 2
                 for dy in range(-r_i, r_i + 1):
                     for dx in range(-r_i, r_i + 1):
                         wob = 1.1 * fbm2((nx + dx) * 0.18, (ny + dy) * 0.18, self.seed + 63)
                         if math.hypot(dx, dy) <= rad + wob and (nx + dx, ny + dy) not in self._ridge_mask:
                             self.bmap.set_world(nx + dx, ny + dy, wch, protect=True)
+                if kind == "local_sink" and node.get("sunken_plinth"):
+                    self.bmap.set_world(nx, ny + 1, v.ch("plaza"), protect=True)
             elif kind == "veil":
                 for dx in range(-1, 2):
                     self.bmap.set_world(nx + dx, ny, v.ch("waterfall"), protect=True)
+            elif kind == "y_sluice":
+                self.bmap.set_world(nx, ny, v.ch("sluice_valve"), protect=True)
+            elif kind == "raft_dock":
+                self._fill_world_rect(nx - 1, ny - 1, nx + 1, ny + 1, v.ch("raft_dock"), protect=True)
 
         for culv in self.spec.get("culvert_bridges", []):
             cx0, cy0, cx1, cy1 = culv["rect"]
@@ -443,6 +455,8 @@ class BiomeGenerator:
         v = self.vocab
         water_chars = {
             v.ch("shallow_water"),
+            v.ch("dry_channel"),
+            v.ch("sluice_valve"),
             v.ch("deep_water"),
             v.ch("current_n"),
             v.ch("current_s"),
@@ -519,9 +533,8 @@ class BiomeGenerator:
                 if cur in (v.ch("cobble_road"), v.ch("bridge"), v.ch("lookout")):
                     continue
                 if cur in water_chars:
-                    # Seal water conduits passing between distinct glades with iron culvert grates (`g`)
-                    if abs(d2 - d1) <= 2.4:
-                        self.bmap.set(lx, ly, ch_grate, protect=True)
+                    # Seal any water/dry-aqueduct tile crossing a massif between distinct glades with iron culvert grates (`g`)
+                    self.bmap.set(lx, ly, ch_grate, protect=True)
                     continue
                 if self.bmap.protected[ly][lx]:
                     continue
@@ -630,7 +643,10 @@ class BiomeGenerator:
                     self.bmap.set_world(gx - half_w - 1, gy + d_lo - 1, v.ch("boulder"), protect=True)
                     self.bmap.set_world(gx + half_w + 1, gy + d_lo - 1, v.ch("boulder"), protect=True)
 
-        # 4. Stamp Nooks from `estate_skeleton.json` (organic rounded clearing + small 3x3 stone doorstep)
+        # 3b. Stamp Multi-Prop Toybox Entry Contraptions on Pocket Entrances (`0` bare B/% doors!)
+        self._stamp_toybox_entries()
+
+        # 4. Stamp Nooks from `estate_skeleton.json` (organic rounded clearing + small 3x3 stone doorstep + Doorway Bomb Crest)
         biome_nooks = [n for n in self.skeleton["nooks"] if n["biome"] == self.biome_id and n["layer"] == "surface"]
         twin_ids = {n["twin_with"] for n in biome_nooks if n.get("twin_with")}
         partner_nooks = [n for n in self.skeleton["nooks"] if n["id"] in twin_ids and n["layer"] == "surface"]
@@ -657,6 +673,7 @@ class BiomeGenerator:
                 nook_name=nook["name"],
                 nook_biome=nook["biome"],
                 twin_with=nook.get("twin_with"),
+                allowed_bombs=nook.get("allowed_bombs"),
             )
 
         # 5. Stamp Multi-Viewport Contraptions & Clear Optical Corridors
@@ -709,12 +726,33 @@ class BiomeGenerator:
                     mount_ch = v.ch("pillar_l") if mir.get("mount") == "pillar_l" else v.ch("plaza")
                     self._clear_clearing_world(mx, my, 2.0, v.ch("grass"))
                     self.bmap.set_world(mx, my, mount_ch, protect=True)
+                    if "wire_from" in mir:
+                        wx_q, wy_q = int(mir["wire_from"][0]), int(mir["wire_from"][1])
+                        self.bmap.set_world(wx_q, wy_q, v.ch("heavy_switch"), protect=True)
+                    if "crate_start" in mir:
+                        wx_w, wy_w = int(mir["crate_start"][0]), int(mir["crate_start"][1])
+                        self.bmap.set_world(wx_w, wy_w, v.ch("wood_crate"), protect=True)
                     self.bmap.add_marker_world(
-                        mir["id"], "mirror", mx, my, f"{mir['id']} ({mir['slash']})", slash=mir["slash"]
+                        mir["id"],
+                        "mirror",
+                        mx,
+                        my,
+                        f"{mir['id']} ({mir['slash']})",
+                        slash=mir["slash"],
+                        initial_slash=mir.get("initial_slash", mir["slash"]),
                     )
 
                 for bgate in con.get("beam_gates", []):
                     self.bmap.set_world(int(bgate["x"]), int(bgate["y"]), v.ch(bgate["tile"]), protect=True)
+
+                for lgate in con.get("locked_gates", []):
+                    gx_l, gy_l = int(lgate["x"]), int(lgate["y"])
+                    w_tile = v.ch(lgate.get("wall_tile", "low_fence"))
+                    for wcx, wcy in lgate.get("wall_cells", []):
+                        self.bmap.set_world(int(wcx), int(wcy), w_tile, protect=True)
+                    self.bmap.set_world(gx_l, gy_l, v.ch("gate"), protect=True)
+                    gloc = self.bmap.to_local(gx_l, gy_l)
+                    self.bmap.solved_gate_unlocks[gloc] = [set(k) for k in lgate.get("unlock_kits", [["fire"]])]
 
                 smoke = con.get("smoke_lane")
                 if smoke:
@@ -758,7 +796,37 @@ class BiomeGenerator:
 
         for uw in self.spec.get("underworld_portals", []):
             ux, uy = int(uw["x"]), int(uw["y"])
-            self._clear_clearing_world(ux, uy, 2.2, v.ch("grass"))
+            collar = uw.get("collar_gate")
+            if collar:
+                wall_ch = v.ch(collar.get("wall_tile", "rock_wall"))
+                gate_ch = v.ch(collar.get("gate_tile", "cracked"))
+                gdx, gdy = DIR_DELTAS[collar.get("gate_dir", "S")]
+                for dy in range(-2, 3):
+                    for dx in range(-2, 3):
+                        wx_c, wy_c = ux + dx, uy + dy
+                        if (wx_c, wy_c) in self._ridge_mask:
+                            continue
+                        if max(abs(dx), abs(dy)) == 2:
+                            self.bmap.set_world(wx_c, wy_c, wall_ch, protect=True)
+                            self._massif_mask.add((wx_c, wy_c))
+                        else:
+                            self._massif_mask.discard((wx_c, wy_c))
+                            self.bmap.set_world(wx_c, wy_c, v.ch("dirt_path"), protect=True)
+                for gs in (2, 3):
+                    gx_c, gy_c = ux + gdx * gs, uy + gdy * gs
+                    self._massif_mask.discard((gx_c, gy_c))
+                    self._gate_mask.add((gx_c, gy_c))
+                    self.bmap.set_world(gx_c, gy_c, gate_ch, protect=True)
+                    if collar.get("unlock_kits"):
+                        self.bmap.solved_gate_unlocks[self.bmap.to_local(gx_c, gy_c)] = [
+                            set(k) for k in collar["unlock_kits"]
+                        ]
+                for prop in collar.get("props", []):
+                    self.bmap.set_world(int(prop["x"]), int(prop["y"]), v.ch(prop["tile"]), protect=True)
+                self._massif_mask.discard((ux + gdx * 4, uy + gdy * 4))
+                self.bmap.set_world(ux + gdx * 4, uy + gdy * 4, v.ch("dirt_path"), protect=True)
+            else:
+                self._clear_clearing_world(ux, uy, 2.2, v.ch("grass"))
             self.bmap.set_world(ux, uy, v.ch("underworld_portal"), protect=True)
             self.bmap.add_marker_world(uw["id"], "cave", ux, uy, uw["label"])
 
@@ -777,6 +845,434 @@ class BiomeGenerator:
             gx, gy = int(gag["x"]), int(gag["y"])
             self._clear_clearing_world(gx, gy, 1.8, v.ch("dirt_path"))
             self.bmap.add_marker_world(gag["id"], "gag", gx, gy, gag["label"])
+
+        # 7. Stamp Reusable Toybox Puzzle Vignettes, Glade Toybox Prop Clusters & Canopy Labyrinths
+        self._stamp_vignettes()
+        self._stamp_toybox_clusters()
+
+        # 8. Stamp World-Knitting One-Way Outbound Return Shortcuts (`1` per Deep Excursion!)
+        self._stamp_shortcuts()
+
+    def _stamp_toybox_entries(self) -> None:
+        """Stamp physical multi-prop Toybox Entry Contraptions on pocket entrances (0 bare B/% doors!)."""
+        v = self.vocab
+        ch_rock = v.ch("rock_wall")
+        ch_canopy = v.ch("canopy_solid")
+        ch_dirt = v.ch("dirt_path")
+        ch_plaza = v.ch("plaza")
+        ch_pit = v.ch("pit")
+        ch_draw = v.ch("drawbridge_up")
+
+        for pocket in self.spec.get("gated_pockets", []):
+            pid = pocket["id"]
+            bstyle = pocket.get("barrier_style", "ancient_thicket")
+            shoulder_ch = ch_rock if bstyle in ("bluff_escarpment", "crag_and_thicket") else ch_canopy
+
+            for entry in pocket.get("toybox_entries", []):
+                kind = entry["kind"]
+                gx, gy = int(entry["at"][0]), int(entry["at"][1])
+                fx, fy = int(entry["from"][0]), int(entry["from"][1])
+                tx, ty = int(entry["to"][0]), int(entry["to"][1])
+                axis = entry.get("axis", "ew")
+                unlock_kits = [set(k) for k in entry.get("unlock_kits", [[self.bmap.dominant_bomb]])]
+
+                if kind == "tortoise_ferry_crossing" and entry.get("variant") == "tarn_slip":
+                    # Cozy Shell Tortoise ferry dock on the bank of an organic `moat_pond` tarn!
+                    self._paint_polyline([[fx, fy], [gx, gy + 2]], ch_dirt, radius=1.25, protect=True, allow_through_massif=True)
+                    self._fill_world_rect(gx - 2, gy + 1, gx + 2, gy + 3, ch_plaza, protect=True)
+                    for sy in range(gy + 1, gy + 4):
+                        for sx in range(gx - 2, gx + 3):
+                            self._massif_mask.discard((sx, sy))
+                    self.bmap.set_world(gx, gy, v.ch("shallow_water"), protect=True)
+                    self.bmap.set_world(gx, gy + 1, v.ch("shallow_water"), protect=True)
+                    self.bmap.set_world(gx - 1, gy + 1, v.ch("mag_rail"), protect=True)
+                    self.bmap.set_world(gx - 1, gy + 2, v.ch("mag_rail"), protect=True)
+                    self.bmap.set_world(gx + 1, gy + 1, v.ch("raft_dock"), protect=True)
+                    self.bmap.set_world(gx + 1, gy + 2, v.ch("berry_bush"), protect=True)
+                    self.bmap.set_world(gx + 2, gy + 2, v.ch("brass_bell"), protect=True)
+                    self.bmap.set_world(gx - 2, gy + 2, v.ch("reset_post"), protect=True)
+                    near_loc = self.bmap.to_local(gx, gy + 2)
+                    far_loc = self.bmap.to_local(tx, ty)
+                    self.bmap.set_world(tx, ty, ch_plaza, protect=True)
+                    self.bmap.toybox_entries.append({**entry, "pocket_id": pid})
+                    continue
+
+                if axis == "ew":
+                    dx_in, dy_in = (1 if tx > fx else -1), 0
+                    px_p, py_p = 0, 1
+                else:
+                    dx_in, dy_in = 0, (1 if ty > fy else -1)
+                    px_p, py_p = 1, 0
+
+                def cell(along: int, perp: int) -> tuple[int, int]:
+                    return gx + dx_in * along + px_p * perp, gy + dy_in * along + py_p * perp
+
+                def put(along: int, perp: int, ch: str, is_barrier: bool = False) -> None:
+                    wx_c, wy_c = cell(along, perp)
+                    if (wx_c, wy_c) in self._ridge_mask:
+                        return
+                    self.bmap.set_world(wx_c, wy_c, ch, protect=True)
+                    if is_barrier:
+                        self._gate_mask.add((wx_c, wy_c))
+                        self._massif_mask.discard((wx_c, wy_c))
+                    elif ch in (ch_rock, ch_canopy):
+                        self._massif_mask.add((wx_c, wy_c))
+                    else:
+                        self._massif_mask.discard((wx_c, wy_c))
+
+                # Connect outer & inner footpaths strictly up to `along = -4` and `along = +4`
+                out_stub = cell(-4, 0)
+                in_stub = cell(+4, 0)
+                self._paint_polyline([[fx, fy], [out_stub[0], out_stub[1]]], ch_dirt, radius=1.3, protect=True, allow_through_massif=True)
+                self._paint_polyline([[in_stub[0], in_stub[1]], [tx, ty]], ch_dirt, radius=1.3, protect=True, allow_through_massif=True)
+                self._clear_clearing_world(out_stub[0], out_stub[1], 1.6, ch_dirt)
+                self._clear_clearing_world(in_stub[0], in_stub[1], 1.6, ch_dirt)
+
+                # Seal a solid 7-deep x 13-wide shoulder collar before carving the toybox mechanism
+                for al in range(-3, 4):
+                    for pp in range(-6, 7):
+                        put(al, pp, shoulder_ch)
+
+                # Common entry/exit approaches
+                for al in (-3, -2):
+                    put(al, 0, ch_dirt)
+                put(+3, 0, ch_dirt)
+                if kind != "tortoise_ferry_crossing":
+                    put(+2, 0, ch_dirt)
+
+                if kind == "rope_drawbridge":
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    put(-3, +2, ch_plaza)
+                    put(-3, +3, ch_plaza)
+                    put(-3, -2, v.ch("reset_post"))
+                    put(-2, -2, v.ch("brazier"))
+                    for al in (-1, 0, 1):
+                        for pp in (-1, 1):
+                            put(al, pp, ch_pit, is_barrier=True)
+                        put(al, 0, ch_draw, is_barrier=True)
+                    # Solid `#` curb along `pp = +2` prevents Wind-jumping off `^` into the fuse box!
+                    for al in (-2, -1, 0, 1, 2):
+                        put(al, +2, ch_rock)
+                    put(-2, +3, v.ch("low_fence"), is_barrier=True)
+                    for al_f, pp_f in ((-1, +3), (0, +3), (+1, +3), (+1, +4), (+2, +4)):
+                        put(al_f, pp_f, v.ch("dry_grass"))
+                    put(+2, +3, v.ch("hoist_rope"), is_barrier=True)
+
+                elif kind == "felled_log_ravine":
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    put(-3, -2, v.ch("reset_post"))
+                    put(-2, -2, v.ch("wood_crate"), is_barrier=True)
+                    for al in (-1, 0, 1):
+                        for pp in (-1, 1):
+                            put(al, pp, ch_pit, is_barrier=True)
+                        put(al, 0, ch_draw, is_barrier=True)
+                    # Solid `#` curb along `pp = +2` isolates the `'g'` grate frost chute from `^`!
+                    for al in (-2, -1, 0, 1, 2):
+                        put(al, +2, ch_rock)
+                    put(-3, +1, v.ch("shallow_water"))
+                    put(-3, +2, v.ch("shallow_water"))
+                    put(-3, +3, v.ch("shallow_water"))
+                    put(-2, +3, v.ch("grate"), is_barrier=True)
+                    put(-1, +3, ch_dirt)
+                    put(0, +3, v.ch("log_chock"), is_barrier=True)
+                    put(+1, +3, v.ch("fallen_log"), is_barrier=True)
+                    put(+2, +3, v.ch("fallen_log"), is_barrier=True)
+
+                elif kind == "tidy_gatekeeper_yard":
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    for pp in (-2, -1, 1, 2):
+                        put(-1, pp, v.ch("low_fence"), is_barrier=True)
+                    put(-1, 0, v.ch("gate"), is_barrier=True)
+                    for al in (0, 1, 2):
+                        put(al, -2, ch_rock)
+                        put(al, +2, ch_rock)
+                    put(+2, -1, ch_rock)
+                    put(+2, +1, ch_rock)
+                    for al in (0, 1):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    put(+2, 0, ch_plaza)
+                    put(0, -1, v.ch("brazier"), is_barrier=True)
+                    put(+1, +1, v.ch("wood_crate"), is_barrier=True)
+                    put(0, +1, v.ch("heavy_switch"))
+                    put(-2, +2, v.ch("brass_bell"), is_barrier=True)
+                    put(-3, -2, v.ch("berry_bush"), is_barrier=True)
+                    put(-3, +2, v.ch("reset_post"), is_barrier=True)
+
+                elif kind == "charger_ram_barricade":
+                    for al in (-3, -2, -1):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_dirt)
+                    put(-2, -1, v.ch("shallow_water"))
+                    put(-3, -1, v.ch("shallow_water"))
+                    for pp in (-1, 0, 1):
+                        put(0, pp, v.ch("ram_barricade"), is_barrier=True)
+                    put(+1, 0, ch_dirt)
+                    put(-1, +2, v.ch("brass_bell"), is_barrier=True)
+                    put(-3, +2, v.ch("berry_bush"), is_barrier=True)
+                    put(-2, -2, v.ch("log_chock"), is_barrier=True)
+                    put(-3, -2, v.ch("reset_post"), is_barrier=True)
+
+                elif kind == "tortoise_ferry_crossing":
+                    # 4-tile wide dry `!` thorn-spike bed bridged by luring/pulling a `shell_tortoise` ferry!
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    for al in (-1, 0, 1, 2):
+                        for pp in (-2, -1, 0, 1, 2):
+                            put(al, pp, v.ch("spikes"), is_barrier=True)
+                    for pp in (-1, 0, 1):
+                        put(+3, pp, ch_plaza)
+                    put(+3, +1, v.ch("raft_dock"))
+                    put(-2, -1, v.ch("mag_rail"))
+                    put(-3, -1, v.ch("mag_rail"))
+                    put(-2, +2, v.ch("brass_bell"), is_barrier=True)
+                    put(-3, +2, v.ch("berry_bush"), is_barrier=True)
+                    put(-3, -2, v.ch("reset_post"), is_barrier=True)
+
+                elif kind == "creek_sluice_ford":
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    for al in (-1, 0, 1):
+                        for pp in (-1, 1):
+                            put(al, pp, v.ch("waterfall"), is_barrier=True)
+                        put(al, 0, ch_draw, is_barrier=True)
+                    put(-2, -1, ch_rock)
+                    put(-2, +1, ch_rock)
+                    put(+2, -1, ch_rock)
+                    put(+2, +1, ch_rock)
+                    # Solid `#` curb along `pp = +2` isolates the `'g'` grate chute from `|` waterfall!
+                    for al in (-2, -1, 0, 1, 2):
+                        put(al, +2, ch_rock)
+                    put(-3, +1, v.ch("shallow_water"))
+                    put(-3, +2, v.ch("shallow_water"))
+                    put(-3, +3, v.ch("shallow_water"))
+                    put(-2, +3, v.ch("grate"), is_barrier=True)
+                    put(-1, +3, v.ch("dry_grass"))
+                    put(-1, +4, v.ch("dry_grass"))
+                    put(0, +4, v.ch("dry_grass"))
+                    put(+1, +4, v.ch("dry_grass"))
+                    put(0, +3, v.ch("log_chock"), is_barrier=True)
+                    put(+1, +3, v.ch("hoist_rope"), is_barrier=True)
+                    put(+2, +3, v.ch("fallen_log"), is_barrier=True)
+                    put(-3, -2, v.ch("water_tap"), is_barrier=True)
+                    put(-2, -2, v.ch("reset_post"), is_barrier=True)
+                    put(-2, -3, v.ch("wood_crate"), is_barrier=True)
+
+                elif kind == "wind_vane_lift_bridge":
+                    for al in (-3, -2):
+                        for pp in (-1, 0, 1):
+                            put(al, pp, ch_plaza)
+                    for al in (-1, 0, 1):
+                        for pp in (-1, 1):
+                            put(al, pp, ch_pit, is_barrier=True)
+                        put(al, 0, ch_draw, is_barrier=True)
+                    put(+2, -1, v.ch("wind_vane"), is_barrier=True)
+                    put(+2, +1, v.ch("hoist_rope"), is_barrier=True)
+                    put(-2, -2, v.ch("low_fence"), is_barrier=True)
+                    put(-2, +1, v.ch("dry_grass"))
+                    put(-3, -2, v.ch("reset_post"), is_barrier=True)
+                    put(-3, +2, v.ch("wood_crate"), is_barrier=True)
+
+                else:
+                    raise ValueError(f"Unknown toybox_entry kind: {kind!r}")
+
+                self.bmap.toybox_entries.append({**entry, "pocket_id": pid})
+
+    def _stamp_toybox_clusters(self) -> None:
+        """Stamp tactile outdoor Toybox Prop Clusters across glades (berry ponds, water-tap beds, chocked logs, mag-rails)."""
+        v = self.vocab
+        for cl in self.spec.get("toybox_clusters", []):
+            cx, cy = int(cl["x"]), int(cl["y"])
+            kind = cl["kind"]
+            self._clear_clearing_world(cx, cy, 2.4, v.ch("grass"))
+            if kind == "berry_splash_pond":
+                self._fill_world_rect(cx - 1, cy - 1, cx + 1, cy + 1, v.ch("shallow_water"), protect=True)
+                self.bmap.set_world(cx, cy, v.ch("deep_water"), protect=True)
+                self.bmap.set_world(cx - 2, cy, v.ch("berry_bush"), protect=True)
+                self.bmap.set_world(cx + 2, cy - 1, v.ch("wood_crate"), protect=True)
+            elif kind == "weir_tap_garden":
+                self._fill_world_rect(cx - 1, cy, cx + 1, cy + 1, v.ch("dry_grass"), protect=True)
+                self.bmap.set_world(cx - 2, cy, v.ch("water_tap"), protect=True)
+                self.bmap.set_world(cx + 2, cy, v.ch("brazier"), protect=True)
+                self.bmap.set_world(cx, cy - 1, v.ch("low_fence"), protect=True)
+            elif kind == "rolling_log_run":
+                self.bmap.set_world(cx - 1, cy, v.ch("log_chock"), protect=True)
+                self.bmap.set_world(cx, cy, v.ch("fallen_log"), protect=True)
+                self.bmap.set_world(cx + 1, cy, v.ch("fallen_log"), protect=True)
+                self.bmap.set_world(cx + 2, cy, v.ch("heavy_switch"), protect=True)
+                self.bmap.set_world(cx - 2, cy - 1, v.ch("reset_post"), protect=True)
+            elif kind == "mag_rail_crate_pull":
+                for dx in (-1, 0, 1):
+                    self.bmap.set_world(cx + dx, cy, v.ch("mag_rail"), protect=True)
+                self.bmap.set_world(cx, cy - 1, v.ch("grate"), protect=True)
+                self.bmap.set_world(cx + 2, cy, v.ch("wood_crate"), protect=True)
+                self.bmap.set_world(cx - 2, cy, v.ch("floor_switch"), protect=True)
+            elif kind == "bell_lantern_post":
+                self.bmap.set_world(cx - 1, cy, v.ch("brass_bell"), protect=True)
+                self.bmap.set_world(cx + 1, cy, v.ch("brazier"), protect=True)
+                self.bmap.set_world(cx, cy + 1, v.ch("berry_bush"), protect=True)
+                self.bmap.set_world(cx, cy - 1, v.ch("plaza"), protect=True)
+            elif kind == "wind_vane_mill":
+                self.bmap.set_world(cx, cy, v.ch("wind_vane"), protect=True)
+                self.bmap.set_world(cx + 1, cy, v.ch("hoist_rope"), protect=True)
+                self.bmap.set_world(cx - 1, cy, v.ch("wood_crate"), protect=True)
+                self.bmap.set_world(cx, cy + 1, v.ch("dry_grass"), protect=True)
+
+    def _stamp_vignettes(self) -> None:
+        v = self.vocab
+        for vig in self.spec.get("vignettes", []):
+            kind = vig["kind"]
+            if kind == "smoke_perch_choke":
+                # Narrow canyon/canopy throat watched by a Perched Watcher with 3 toybox counters:
+                #   (1) Upwind `,` dry-grass smoke patch, (2) `@` Brass Bell lure, (3) `"` stealth grass + 1-tile Rock gap!
+                cx, cy = int(vig["choke_center"][0]), int(vig["choke_center"][1])
+                axis = vig.get("axis", "ns")
+                wall_ch = v.ch(vig.get("wall_tile", "rock_wall"))
+                if axis == "ns":
+                    for dy in (-2, -1, 0, 1, 2):
+                        for dx in (-6, -5, -4, -3, 3, 4, 5, 6):
+                            if (cx + dx, cy + dy) not in self._ridge_mask:
+                                self.bmap.set_world(cx + dx, cy + dy, wall_ch, protect=True)
+                                self._massif_mask.add((cx + dx, cy + dy))
+                        for dx in (-2, -1, 0, 1, 2):
+                            self._massif_mask.discard((cx + dx, cy + dy))
+                            self.bmap.set_world(cx + dx, cy + dy, v.ch("grass"), protect=True)
+                    # Upwind dry-grass smoke strip + stealth tall-grass stepping stones + Brass Bell
+                    self._fill_world_rect(cx - 2, cy - 3, cx + 1, cy - 2, v.ch("dry_grass"), protect=True)
+                    self.bmap.set_world(cx - 2, cy - 1, v.ch("tall_grass"), protect=True)
+                    self.bmap.set_world(cx - 2, cy + 1, v.ch("tall_grass"), protect=True)
+                    self.bmap.set_world(cx + 3, cy - 3, v.ch("brass_bell"), protect=True)
+                else:
+                    for dx in (-2, -1, 0, 1, 2):
+                        for dy in (-6, -5, -4, -3, 3, 4, 5, 6):
+                            if (cx + dx, cy + dy) not in self._ridge_mask:
+                                self.bmap.set_world(cx + dx, cy + dy, wall_ch, protect=True)
+                                self._massif_mask.add((cx + dx, cy + dy))
+                        for dy in (-2, -1, 0, 1, 2):
+                            self._massif_mask.discard((cx + dx, cy + dy))
+                            self.bmap.set_world(cx + dx, cy + dy, v.ch("grass"), protect=True)
+                    self._fill_world_rect(cx - 3, cy + 1, cx - 1, cy + 2, v.ch("dry_grass"), protect=True)
+                    self.bmap.set_world(cx - 1, cy - 2, v.ch("tall_grass"), protect=True)
+                    self.bmap.set_world(cx + 1, cy - 2, v.ch("tall_grass"), protect=True)
+                    self.bmap.set_world(cx - 3, cy - 3, v.ch("brass_bell"), protect=True)
+
+            elif kind == "ravine_log_bowl":
+                # Narrow ravine choke guarded by a Charger Boar with a `c` chocked rolling log + `@` Bell + `"` grass!
+                cx, cy = int(vig["choke_center"][0]), int(vig["choke_center"][1])
+                for dx in (-2, -1, 0, 1, 2):
+                    for dy in (-5, -4, -3, 3, 4, 5):
+                        if (cx + dx, cy + dy) not in self._ridge_mask:
+                            self.bmap.set_world(cx + dx, cy + dy, v.ch("rock_wall"), protect=True)
+                            self._massif_mask.add((cx + dx, cy + dy))
+                    for dy in (-2, -1, 0, 1, 2):
+                        self._massif_mask.discard((cx + dx, cy + dy))
+                        self.bmap.set_world(cx + dx, cy + dy, v.ch("dirt_path") if dy == 0 else v.ch("grass"), protect=True)
+                self.bmap.set_world(cx + 2, cy - 2, v.ch("log_chock"), protect=True)
+                self.bmap.set_world(cx + 3, cy + 2, v.ch("brass_bell"), protect=True)
+                self.bmap.set_world(cx - 1, cy + 2, v.ch("tall_grass"), protect=True)
+                self.bmap.set_world(cx + 1, cy + 2, v.ch("tall_grass"), protect=True)
+
+            elif kind == "courtyard_ring_lock":
+                # Walled puzzle courtyard around a Nook (`nx, ny`) with `G` gate (or open Warden-choked mouth) + local props!
+                nx, ny = int(vig["nook_pos"][0]), int(vig["nook_pos"][1])
+                gx, gy = int(vig["gate_pos"][0]), int(vig["gate_pos"][1])
+                rx, ry = int(vig.get("half_w", 3)), int(vig.get("half_h", 3))
+                wall_ch = v.ch(vig.get("wall_tile", "low_fence"))
+                for dy in range(-ry, ry + 1):
+                    for dx in range(-rx, rx + 1):
+                        wx, wy = nx + dx, ny + dy
+                        if (wx, wy) == (nx, ny):
+                            continue
+                        if abs(dx) == rx or abs(dy) == ry:
+                            self.bmap.set_world(wx, wy, wall_ch, protect=True)
+                        elif self.bmap.get_world(wx, wy) != v.ch("nook_door"):
+                            self.bmap.set_world(wx, wy, v.ch("plaza"), protect=True)
+                if vig.get("open_mouth", False):
+                    self.bmap.set_world(gx, gy, v.ch("dirt_path"), protect=True)
+                else:
+                    self.bmap.set_world(gx, gy, v.ch("gate"), protect=True)
+                    gloc = self.bmap.to_local(gx, gy)
+                    self.bmap.solved_gate_unlocks[gloc] = [set(k) for k in vig["unlock_kits"]]
+                for prop in vig.get("props", []):
+                    self.bmap.set_world(int(prop["x"]), int(prop["y"]), v.ch(prop["tile"]), protect=True)
+
+            elif kind == "canopy_labyrinth":
+                # Genuine 1x-zoom Canopy Hedge Maze (`k` walls + 2-tile winding lanes + 2 dead ends + wildflower breadcrumbs!)
+                x0, y0, x1, y1 = vig["box"]
+                for wy in range(y0, y1 + 1):
+                    for wx in range(x0, x1 + 1):
+                        if (wx, wy) not in self._ridge_mask:
+                            self.bmap.set_world(wx, wy, v.ch("canopy_solid"), protect=True)
+                for corridor in vig["corridors"]:
+                    self._paint_polyline(corridor, v.ch("grass"), radius=1.05, protect=True, allow_through_massif=True)
+                for bcx, bcy in vig.get("breadcrumbs", []):
+                    self.bmap.set_world(int(bcx), int(bcy), v.ch("wildflower"), protect=True)
+                nx, ny = int(vig["nook_pos"][0]), int(vig["nook_pos"][1])
+                self._fill_world_rect(nx - 1, ny - 1, nx + 1, ny + 1, v.ch("plaza"), protect=True)
+                self.bmap.set_world(nx, ny, v.ch("nook_door"), protect=True)
+
+    def _carve_1tile_manhattan(self, x0: int, y0: int, x1: int, y1: int, ch: str) -> None:
+        cx, cy = x0, y0
+        max_s = abs(x1 - x0) + abs(y1 - y0) + 2
+        for _ in range(max_s):
+            if (cx, cy) not in self._ridge_mask and (cx, cy) not in self._gate_mask and (cx, cy) not in self._shortcut_mask:
+                self._massif_mask.discard((cx, cy))
+                if self.bmap.get_world(cx, cy) not in self.vocab.zero_item_road_chars:
+                    self.bmap.set_world(cx, cy, ch, protect=True)
+            if (cx, cy) == (x1, y1):
+                break
+            if cx != x1:
+                cx += 1 if x1 > cx else -1
+            elif cy != y1:
+                cy += 1 if y1 > cy else -1
+
+    def _stamp_shortcuts(self) -> None:
+        v = self.vocab
+        for sc in self.spec.get("shortcuts", []):
+            kind = sc["kind"]
+            fx, fy = int(sc["from"][0]), int(sc["from"][1])
+            tx, ty = int(sc["to"][0]), int(sc["to"][1])
+
+            if kind == "oneway_latch":
+                ax, ay = int(sc["at"][0]), int(sc["at"][1])
+                dx_out, dy_out = DIR_DELTAS[sc["out_dir"]]
+                # Seal a 3-deep x 13-wide stone gatehouse collar around `(ax, ay)` so FBM-warped glades cannot wrap around!
+                px_perp, py_perp = -dy_out, dx_out
+                for s_along in (-1, 0, 1):
+                    for s_perp in range(-6, 7):
+                        wx_c = ax + dx_out * s_along + px_perp * s_perp
+                        wy_c = ay + dy_out * s_along + py_perp * s_perp
+                        if (wx_c, wy_c) not in self._ridge_mask:
+                            self.bmap.set_world(wx_c, wy_c, v.ch("rock_wall"), protect=True)
+                            self._massif_mask.add((wx_c, wy_c))
+                in_x, in_y = ax - dx_out, ay - dy_out
+                out_x, out_y = ax + dx_out, ay + dy_out
+                self.bmap.set_world(ax, ay, v.ch("oneway_latch"), protect=True)
+                self._shortcut_mask.add((ax, ay))
+                self.bmap.oneway_latches[self.bmap.to_local(ax, ay)] = (dx_out, dy_out)
+                self.bmap.set_world(in_x, in_y, v.ch("dirt_path"), protect=True)
+                self._massif_mask.discard((in_x, in_y))
+                self.bmap.set_world(out_x, out_y, v.ch("dirt_path"), protect=True)
+                self._massif_mask.discard((out_x, out_y))
+                self._carve_1tile_manhattan(fx, fy, in_x, in_y, v.ch("dirt_path"))
+                self._carve_1tile_manhattan(out_x, out_y, tx, ty, v.ch("dirt_path"))
+
+            elif kind == "zipline":
+                self._clear_clearing_world(fx, fy, 1.4, v.ch("plaza"))
+                self.bmap.set_world(fx, fy, v.ch("zipline_anchor"), protect=True)
+                self.bmap.set_world(tx, ty, v.ch("plaza"), protect=True)
+                lx0, ly0 = self.bmap.to_local(fx, fy)
+                lx1, ly1 = self.bmap.to_local(tx, ty)
+                self.bmap.zipline_edges[(lx0, ly0)] = (lx1, ly1)
+                self.bmap.rays.append(RayOverlay("zipline", lx0, ly0, lx1, ly1, sc["id"]))
 
     # ------------------------------------------------------------------
     # PASS 3 (L1): 2D Escher Cliffs, Cohesive Grove Massifs, 16 Lost Beads & Wardens
@@ -919,7 +1415,9 @@ class BiomeGenerator:
     def _place_lost_beads(self, count: int) -> None:
         v = self.vocab
         ch_grass = v.ch("grass")
-        ch_flw = v.ch("wildflower")
+        ch_rock = v.ch("rock_wall")
+        ch_plaza = v.ch("plaza")
+        ch_dirt = v.ch("dirt_path")
         ch_braz = v.ch("brazier")
 
         existing_pois: list[tuple[int, int]] = [
@@ -927,9 +1425,17 @@ class BiomeGenerator:
             for m in self.bmap.markers
             if m.kind in ("lookout", "dam", "nook", "twin_nook", "hidden_nook", "cave", "curio", "dormouse", "gag")
         ]
+        for pocket in self.spec.get("gated_pockets", []):
+            pw = pocket.get("probe_world")
+            if pw:
+                existing_pois.append((int(pw[0]), int(pw[1])))
+        for sc in self.spec.get("shortcuts", []):
+            existing_pois.append((int(sc["from"][0]), int(sc["from"][1])))
+            existing_pois.append((int(sc["to"][0]), int(sc["to"][1])))
+
         valid_spots: list[tuple[int, int]] = []
-        for gy in range(self.bmap.wy0 + 16, self.bmap.wy0 + self.bmap.h - 14, 18):
-            for gx in range(self.bmap.wx0 + 14, self.bmap.wx0 + self.bmap.w - 14, 18):
+        for gy in range(self.bmap.wy0 + 16, self.bmap.wy0 + self.bmap.h - 14, 15):
+            for gx in range(self.bmap.wx0 + 14, self.bmap.wx0 + self.bmap.w - 14, 15):
                 found_pt: tuple[int, int] | None = None
                 for rad in range(0, 8):
                     for dy in range(-rad, rad + 1):
@@ -938,15 +1444,15 @@ class BiomeGenerator:
                                 continue
                             wx, wy = gx + dx, gy + dy
                             lx, ly = self.bmap.to_local(wx, wy)
-                            if not (3 <= lx < self.bmap.w - 3 and 3 <= ly < self.bmap.h - 3):
+                            if not (4 <= lx < self.bmap.w - 4 and 4 <= ly < self.bmap.h - 4):
                                 continue
                             if self.bmap.biome_owner[ly][lx] != self.bmap.default_owner:
                                 continue
                             if all(
                                 not self.bmap.protected[ly + sy][lx + sx]
                                 and self.bmap.grid[ly + sy][lx + sx] == ch_grass
-                                for sy in range(-2, 3)
-                                for sx in range(-2, 3)
+                                for sy in range(-3, 4)
+                                for sx in range(-3, 4)
                             ):
                                 found_pt = (wx, wy)
                                 break
@@ -963,7 +1469,7 @@ class BiomeGenerator:
             best_score = -1.0
             for wx, wy in valid_spots:
                 min_d2 = min((wx - ux) ** 2 + (wy - uy) ** 2 for ux, uy in used_pts) if used_pts else 1e9
-                if min_d2 < 19 ** 2:
+                if min_d2 < 18 ** 2:
                     continue
                 # Farthest-point blue-noise selection fills quiet glades evenly without leaving >48-tile gaps
                 jitter = 0.25 * self.rng.random()
@@ -975,20 +1481,70 @@ class BiomeGenerator:
                 break
             bx, by = best_pt
             used_pts.append((bx, by))
-            pattern = placed % 3
-            if pattern == 0:
-                for rdy in (-1, 0, 1):
-                    for rdx in (-1, 0, 1):
-                        self.bmap.set_world(bx + rdx, by + rdy, ch_grass if (rdx == 0 and rdy == 0) else ch_flw, protect=True)
-            elif pattern == 1:
-                self._fill_world_rect(bx - 1, by - 1, bx + 1, by + 1, ch_grass, protect=True)
-                self.bmap.set_world(bx, by - 1, ch_braz, protect=True)
-            else:
-                self._fill_world_rect(bx - 1, by - 1, bx + 1, by + 1, ch_grass, protect=True)
-                for rdx, rdy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    self.bmap.set_world(bx + rdx, by + rdy, v.ch("dirt_path"), protect=True)
 
-            self.bmap.add_marker_world(f"BEAD-{placed:02d}", "bead", bx, by, f"Lost Bead #{placed}")
+            # Protect a clean 7x7 walkable grass moat around `(bx, by)` so every 5-second micro-puzzle
+            # has an unobstructed outer ring while its center plinth `(bx, by)` is physically gated!
+            self._fill_world_rect(bx - 3, by - 3, bx + 3, by + 3, ch_grass, protect=True)
+
+            pattern = placed % 5
+            if pattern == 0:
+                # 1. Dry 2-tile spike stepping niche -> requires `Rock Bomb` (1 stone block + 1-tile Roll; no `;` frost)!
+                anomaly_kind, req_bomb = "spike_stepping_niche", "rock"
+                for wy_s in range(by - 1, by + 3):
+                    self.bmap.set_world(bx - 1, wy_s, ch_rock, protect=True)
+                    self.bmap.set_world(bx + 1, wy_s, ch_rock, protect=True)
+                self.bmap.set_world(bx, by - 1, ch_rock, protect=True)
+                self.bmap.set_world(bx, by, ch_plaza, protect=True)
+                self.bmap.set_world(bx, by + 1, v.ch("spikes"), protect=True)
+                self.bmap.set_world(bx, by + 2, v.ch("spikes"), protect=True)
+                self.bmap.set_world(bx, by + 3, ch_dirt, protect=True)
+            elif pattern == 1:
+                # 2. Briar-wrapped brazier shrine -> requires `Fire Bomb` to burn `B`!
+                anomaly_kind, req_bomb = "briar_brazier_shrine", "fire"
+                for wy_s in range(by - 1, by + 2):
+                    self.bmap.set_world(bx - 1, wy_s, ch_rock, protect=True)
+                    self.bmap.set_world(bx + 1, wy_s, ch_rock, protect=True)
+                self.bmap.set_world(bx, by - 1, ch_braz, protect=True)
+                self.bmap.set_world(bx, by, ch_plaza, protect=True)
+                self.bmap.set_world(bx, by + 1, v.ch("bramble"), protect=True)
+                self.bmap.set_world(bx, by + 2, ch_dirt, protect=True)
+            elif pattern == 2:
+                # 3. Deep-water lily moat -> requires `Ice Bomb` to freeze `~`!
+                anomaly_kind, req_bomb = "lily_ring_gap", "ice"
+                self._fill_world_rect(bx - 1, by - 1, bx + 1, by + 1, v.ch("deep_water"), protect=True)
+                self.bmap.set_world(bx, by, ch_plaza, protect=True)
+                self.bmap.set_world(bx, by + 2, v.ch("shallow_water"), protect=True)
+            elif pattern == 3:
+                # 4. 2-tile chasm weathervane plinth -> requires `Wind Bomb` horizontal 2-tile `^` jump!
+                anomaly_kind, req_bomb = "chasm_weathervane_plinth", "wind"
+                for wy_s in range(by - 1, by + 3):
+                    self.bmap.set_world(bx - 1, wy_s, ch_rock, protect=True)
+                    self.bmap.set_world(bx + 1, wy_s, ch_rock, protect=True)
+                self.bmap.set_world(bx, by - 1, v.ch("wind_vane"), protect=True)
+                self.bmap.set_world(bx, by, ch_plaza, protect=True)
+                self.bmap.set_world(bx, by + 1, v.ch("pit"), protect=True)
+                self.bmap.set_world(bx, by + 2, v.ch("pit"), protect=True)
+                self.bmap.set_world(bx, by + 3, ch_dirt, protect=True)
+            else:
+                # 5. Cracked hollow boulder cairn -> requires `Bomb` to shatter `%`!
+                anomaly_kind, req_bomb = "cracked_boulder_cairn", "bomb"
+                for wy_s in range(by - 1, by + 2):
+                    self.bmap.set_world(bx - 1, wy_s, ch_rock, protect=True)
+                    self.bmap.set_world(bx + 1, wy_s, ch_rock, protect=True)
+                self.bmap.set_world(bx, by - 1, ch_rock, protect=True)
+                self.bmap.set_world(bx, by, ch_plaza, protect=True)
+                self.bmap.set_world(bx, by + 1, v.ch("cracked"), protect=True)
+                self.bmap.set_world(bx, by + 2, ch_dirt, protect=True)
+
+            self.bmap.add_marker_world(
+                f"BEAD-{placed:02d}",
+                "bead",
+                bx,
+                by,
+                f"Lost Bead #{placed} ({req_bomb})",
+                anomaly_kind=anomaly_kind,
+                required_bomb=req_bomb,
+            )
 
     def _populate_massif_crowns_and_interior_grove_islands(self) -> None:
         v = self.vocab
@@ -1168,7 +1724,7 @@ class BiomeGenerator:
 
         full_walkable = v.walkable_chars_for_kit(
             {"bomb", "fire", "decoy", "wind", "magnet", "ice", "rock", "cloak:bramble"}
-        )
+        ) | {v.ch("gate"), v.ch("drawbridge_up"), v.ch("ram_barricade")}
         offroad_turf_set: set[tuple[int, int]] = set()
         for ly in range(self.bmap.h):
             for lx in range(self.bmap.w):
@@ -1181,6 +1737,8 @@ class BiomeGenerator:
                 return 0.0
             covered: set[tuple[int, int]] = set()
             for wd in placed_wardens:
+                if wd["archetype"] == "shell_tortoise":
+                    continue
                 r = wd["radius"]
                 r2 = r * r
                 wlx, wly = wd["lx"], wd["ly"]
@@ -1200,6 +1758,8 @@ class BiomeGenerator:
             delta = 1 if pct < target_mid else -1
             changed = False
             for wd in placed_wardens:
+                if wd["archetype"] == "shell_tortoise":
+                    continue
                 nr = max(3, min(wd["max_safe_r"], wd["radius"] + delta))
                 if nr != wd["radius"]:
                     wd["radius"] = nr
@@ -1231,10 +1791,21 @@ class BiomeGenerator:
     # ------------------------------------------------------------------
     def _discover_flood_fill_pocket_interiors(self) -> None:
         """Define each gated pocket's interior by bounded flood-fill from `probe_world`
-        with all gates, deep water, cliffs, grates, and solid canopy/rock massifs closed.
+        with all perimeter gates, outbound shortcut latches, deep water, cliffs, grates,
+        and solid canopy/rock massifs closed.
         """
         v = self.vocab
-        open_floor_chars = v.walkable_chars_for_kit(set()) | {v.ch("shrub")}
+        open_floor_chars = v.walkable_chars_for_kit(set()) | {
+            v.ch("shrub"),
+            v.ch("gate"),
+            v.ch("wood_crate"),
+            v.ch("push_stone"),
+            v.ch("brazier"),
+            v.ch("crystal_switch"),
+            v.ch("brass_bell"),
+            v.ch("log_chock"),
+            v.ch("wind_vane"),
+        }
         max_steps = self.bmap.w * self.bmap.h + 1
 
         for pocket in self.spec.get("gated_pockets", []):
@@ -1256,7 +1827,7 @@ class BiomeGenerator:
                     if not self.bmap.in_bounds(nx, ny) or (nx, ny) in seen:
                         continue
                     nwx, nwy = self.bmap.to_world(nx, ny)
-                    if (nwx, nwy) in self._gate_mask or (nwx, nwy) in self._ridge_mask:
+                    if (nwx, nwy) in self._gate_mask or (nwx, nwy) in self._shortcut_mask or (nwx, nwy) in self._ridge_mask:
                         continue
                     if self.bmap.grid[ny][nx] in open_floor_chars:
                         seen.add((nx, ny))

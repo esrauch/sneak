@@ -131,6 +131,18 @@ def render_raw_tilemap(bmap: BiomeMap, vocab: TileVocab) -> Image.Image:
                 draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(108, 204, 218))
                 if ((lx + ly * 3) % 5) == 0:
                     draw.ellipse([px + 1, py + 2, px + 6, py + 6], fill=(84, 182, 92))
+            elif tid == "dry_channel":
+                # Dry sunken stone aqueduct bed (payoff-first before ★1 Dam is opened!)
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(172, 162, 146))
+                draw.line([(px, py), (px + T - 1, py)], fill=(124, 114, 98), width=1)
+                if checker == 0:
+                    draw.point([(px + 2, py + 4), (px + 5, py + 3)], fill=(138, 128, 112))
+            elif tid == "sluice_valve":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(84, 178, 212), outline=(48, 52, 62))
+                draw.ellipse([px + 1, py + 1, px + 6, py + 6], fill=(238, 194, 68), outline=(72, 48, 16))
+            elif tid == "raft_dock":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(178, 122, 58), outline=(88, 52, 20))
+                draw.line([(px + 1, py + 3), (px + T - 2, py + 3)], fill=(224, 174, 104), width=1)
             elif tid == "waterfall":
                 draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(196, 242, 255))
                 draw.line([(px + 2, py), (px + 2, py + T - 1)], fill=(78, 168, 238), width=1)
@@ -172,6 +184,59 @@ def render_raw_tilemap(bmap: BiomeMap, vocab: TileVocab) -> Image.Image:
             elif tid == "brazier":
                 draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(88, 68, 52), outline=(32, 22, 16))
                 draw.ellipse([px + 2, py + 2, px + 5, py + 5], fill=(255, 186, 42))
+            elif tid == "gate":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(92, 62, 36), outline=(28, 18, 10))
+                for gx_b in (2, 5):
+                    draw.line([(px + gx_b, py + 1), (px + gx_b, py + T - 2)], fill=(224, 188, 92), width=1)
+            elif tid == "oneway_latch":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(72, 124, 88), outline=(24, 48, 32))
+                draw.polygon([(px + 2, py + 2), (px + 6, py + 4), (px + 2, py + 6)], fill=(248, 236, 142))
+            elif tid == "wood_crate":
+                draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(196, 134, 62), outline=(76, 44, 16))
+                draw.line([(px + 1, py + 1), (px + 6, py + 6)], fill=(138, 86, 32), width=1)
+            elif tid in ("floor_switch", "heavy_switch"):
+                draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(214, 178, 72) if tid == "heavy_switch" else (168, 176, 184), outline=(52, 48, 44))
+            elif tid == "crystal_switch":
+                draw.ellipse([px + 1, py + 1, px + 6, py + 6], fill=(96, 224, 255), outline=(22, 68, 98))
+            elif tid == "brass_bell":
+                draw.polygon([(px + 4, py + 1), (px + 1, py + 6), (px + 6, py + 6)], fill=(255, 214, 64), outline=(92, 62, 12))
+            elif tid == "berry_bush":
+                draw.ellipse([px, py, px + T - 1, py + T - 1], fill=(38, 134, 58), outline=(18, 56, 26))
+                draw.point([(px + 2, py + 2), (px + 5, py + 2), (px + 3, py + 5), (px + 5, py + 5)], fill=(248, 54, 92))
+            elif tid == "water_tap":
+                draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(92, 186, 228), outline=(36, 58, 84))
+                draw.ellipse([px + 2, py + 2, px + 5, py + 5], fill=(238, 198, 72))
+            elif tid == "hoist_rope":
+                draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(122, 82, 42), outline=(48, 28, 12))
+                draw.line([(px + 3, py), (px + 4, py + 7)], fill=(246, 218, 132), width=2)
+            elif tid == "drawbridge_up":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(32, 24, 34))
+                draw.rectangle([px + 1, py + 1, px + 6, py + 6], fill=(176, 114, 52), outline=(74, 42, 16))
+                draw.line([(px + 2, py + 3), (px + 5, py + 3)], fill=(232, 184, 108), width=1)
+            elif tid == "ram_barricade":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(118, 64, 32), outline=(36, 18, 8))
+                draw.line([(px, py + 2), (px + T - 1, py + 2)], fill=(192, 204, 218), width=1)
+                draw.line([(px, py + 5), (px + T - 1, py + 5)], fill=(192, 204, 218), width=1)
+            elif tid == "reset_post":
+                draw.rectangle([px + 2, py + 1, px + 5, py + 6], fill=(232, 198, 88), outline=(78, 52, 16))
+                draw.point([(px + 3, py + 2), (px + 4, py + 2)], fill=(255, 255, 255))
+            elif tid == "spikes":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(92, 78, 74))
+                draw.point([(px + 2, py + 2), (px + 5, py + 2), (px + 2, py + 5), (px + 5, py + 5)], fill=(238, 244, 252))
+            elif tid == "mag_rail":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=(176, 172, 164))
+                draw.rectangle([px + 2, py + 1, px + 5, py + 6], fill=(74, 118, 196), outline=(28, 44, 82))
+            elif tid == "log_chock":
+                draw.rectangle([px, py + 1, px + T - 1, py + 6], fill=(154, 92, 42), outline=(58, 28, 10))
+                draw.point([(px + 2, py + 3), (px + 5, py + 4)], fill=(255, 196, 84))
+            elif tid == "wind_vane":
+                draw.line([(px + 1, py + 4), (px + 6, py + 4)], fill=(238, 246, 255), width=1)
+                draw.line([(px + 4, py + 1), (px + 4, py + 6)], fill=(238, 246, 255), width=1)
+            elif tid == "buried_tin":
+                draw.ellipse([px + 2, py + 2, px + 5, py + 5], fill=(196, 212, 228), outline=(72, 84, 96))
+            elif tid == "mousehole":
+                draw.rectangle([px, py, px + T - 1, py + T - 1], fill=FACE_BROWN)
+                draw.rounded_rectangle([px + 1, py + 2, px + 6, py + 7], radius=2, fill=(20, 12, 10), outline=(248, 222, 168))
             elif tid in ("ledge_s", "ledge_n"):
                 draw.rectangle([px, py + 2, px + T - 1, py + 5], fill=LIP_FILL)
                 draw.line([(px, py + 2), (px + T - 1, py + 2)], fill=LIP_OUTLINE, width=1)
@@ -277,6 +342,8 @@ def render_raw_tilemap(bmap: BiomeMap, vocab: TileVocab) -> Image.Image:
 
     for m in bmap.markers:
         if m.kind == "warden":
+            if m.meta.get("archetype") == "shell_tortoise":
+                continue
             rad = int(m.meta.get("radius", 10)) * T
             cx, cy = m.x * T + T // 2, m.y * T + T // 2
             odraw.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], fill=(235, 68, 48, 38), outline=(220, 48, 32, 150), width=2)
@@ -307,7 +374,11 @@ def render_raw_tilemap(bmap: BiomeMap, vocab: TileVocab) -> Image.Image:
         elif m.kind == "mirror":
             odraw.rectangle([cx - 6, cy - 6, cx + 6, cy + 6], fill=(168, 238, 255, 255), outline=(28, 64, 96, 255), width=2)
         elif m.kind == "warden":
-            odraw.regular_polygon((cx, cy, 8), n_sides=3, rotation=0, fill=(228, 52, 38, 255), outline=(255, 242, 196, 255))
+            if m.meta.get("archetype") == "shell_tortoise":
+                odraw.ellipse([cx - 8, cy - 7, cx + 8, cy + 7], fill=(42, 188, 168, 255), outline=(255, 232, 128, 255), width=2)
+                odraw.ellipse([cx - 4, cy - 3, cx + 4, cy + 3], fill=(24, 118, 104, 255))
+            else:
+                odraw.regular_polygon((cx, cy, 8), n_sides=3, rotation=0, fill=(228, 52, 38, 255), outline=(255, 242, 196, 255))
 
     return Image.alpha_composite(canvas, overlay)
 
@@ -361,23 +432,23 @@ def save_overview_and_closeups(
         draw.text((14, py - 7), f"y={wy}", fill=(82, 66, 48), font=f_sml)
 
     m = lint_report["metrics"]
-    status_str = "LINTER: ALL 9 CHECKS PASS" if lint_report["ok"] else f"LINTER ERRORS: {len(lint_report['errors'])}"
+    status_str = "LINTER: ALL 10 CHECKS PASS" if lint_report["ok"] else f"LINTER ERRORS: {len(lint_report['errors'])}"
     dom = bmap.dominant_bomb.upper()
     draw.text(
         (pad_l, 16),
-        f"{bmap.title.upper()} — DATA-DRIVEN MAP + ABLATION GATING + RAISED RIDGE BORDERS",
+        f"{bmap.title.upper()} — TOYBOX ENTRY CONTRAPTIONS + DOORWAY BOMB CRESTS",
         fill=(34, 24, 16),
         font=f_hdr,
     )
     draw.text(
         (pad_l, 52),
-        f"{status_str}  |  0-Items: {m['reach_0_items_pct']}%  |  Without {dom}: {m['reach_without_dominant_pct']}% ({dom} Gates {m['dominant_bomb_gated_pct']}% & {len(m['dominant_gated_nooks'])} Nooks + Dam)  |  Full Kit: {m['reach_full_kit_pct']}%",
+        f"{status_str}  |  0-Items: {m['reach_0_items_pct']}%  |  Bare B/% Pocket Doors: {m.get('bare_door_pockets', 0)}  |  Toybox Entry Archetypes: {len(m.get('toybox_entry_kinds', []))}  |  Toybox Props: {m.get('toybox_prop_tile_count', 0)} ({m.get('toybox_prop_type_count', 0)} Types)",
         fill=(28, 92, 42) if lint_report["ok"] else (178, 32, 32),
         font=f_sub,
     )
     draw.text(
         (pad_l, 78),
-        f"Raised Ridge Leaks: {m['cross_border_surface_leaks']}  |  OVERWORLD.md Drift: {m['doc_parity_mismatches']}  |  Warden Off-Road: {m['warden_offroad_coverage_pct']}% (0 Road)  |  Beads: {m['bead_count']}  |  Curios: {m['curio_count']}  |  Avg Walk: {m['avg_poi_walk_seconds']}s",
+        f"Raised Ridge Leaks: {m['cross_border_surface_leaks']}  |  OVERWORLD.md Drift: {m['doc_parity_mismatches']}  |  Warden Off-Road: {m['warden_offroad_coverage_pct']}% (0 Road)  |  Beads: {m['bead_count']} ({len(m.get('bead_bomb_types', []))} Bombs)  |  Avg Walk: {m['avg_poi_walk_seconds']}s",
         fill=(88, 68, 46),
         font=f_sml,
     )
@@ -392,7 +463,9 @@ def save_overview_and_closeups(
         elif mk.kind in ("nook", "twin_nook", "hidden_nook"):
             bg = (214, 92, 18) if mk.kind == "twin_nook" else ((112, 28, 88) if mk.kind == "hidden_nook" else (24, 74, 138))
             dy_off = -18 if mk.meta.get("nook_biome") == bmap.biome_id else 20
-            draw_pill(draw, px, py + dy_off, mk.label, f_sml, bg, (255, 255, 255), (255, 238, 152))
+            ab = mk.meta.get("allowed_bombs")
+            crest = (" [" + "+".join(b.capitalize() for b in ab) + "]") if ab else ""
+            draw_pill(draw, px, py + dy_off, f"{mk.label}{crest}", f_sml, bg, (255, 255, 255), (255, 238, 152))
         elif mk.kind == "curio":
             draw_pill(draw, px, py - 16, mk.label, f_sml, (92, 22, 78), (255, 228, 248), (255, 156, 232))
         elif mk.kind == "cave":
@@ -402,10 +475,10 @@ def save_overview_and_closeups(
     draw.rounded_rectangle([pad_l, fy, ow_w - pad_r, ow_h - 18], radius=10, fill=(255, 251, 240), outline=(112, 92, 68), width=2)
     total_pockets = len(bmap.gated_pockets)
     leg_lines = [
-        f"FLOOD-FILL ABLATION GATING ({m['gated_pockets_verified']}/{total_pockets} Organic Glades Sealed):  0-Items = {m['reach_0_items_pct']}% ({m['nooks_reachable_0_items']})  |  No {dom} = {m['reach_without_dominant_pct']}%  |  7 Bombs = {m['reach_all_7_bombs_pct']}%  |  +Cloak = {m['reach_full_kit_pct']}%",
-        "ORGANIC MASSIFS & MEANDERING RIDGES:  FBM-Warped Metaball Clearings + Multi-Width Grove/Crag/Bluff Massifs + Sunlit Grove Islands (0 Rectangular Hedge Boxes)",
-        "REAL RAYTRACER & HYDROLOGY DAG:  Sunbeam -> MIR-1 (\\) -> PER-L (\\) -> ★1 Dam + Y-Sluice (Local Toad Sink vs. Trunk Aqueduct w/ Iron Culvert Grates 'g')",
-        f"SINGLE SOURCE OF TRUTH:  `tiles.json` ({m['unique_tile_count']} Bijective Chars) + `estate_skeleton.json` (0 OVERWORLD.md Drift) -> Saved to `data/generated/{bmap.biome_id}.map.json`",
+        f"TOYBOX OVERWORLD VERIFIED (10/10 Checks):  Bare B/% Pocket Doors = {m.get('bare_door_pockets', 0)}  |  Toybox Entries = {m.get('toybox_entry_kinds', [])}  |  Creature-Role Wardens = {m.get('creature_role_warden_count', 0)}",
+        f"TOYBOX DENSITY & SHORTCUTS ({m['gated_pockets_verified']}/{total_pockets} Pockets Sealed on 0-Items):  Props = {m.get('toybox_prop_tile_count', 0)} Tiles ({m.get('toybox_prop_type_count', 0)} Types)  |  Return Shortcuts = {m.get('outbound_shortcuts_verified', 0)}  |  Full Kit = {m['reach_full_kit_pct']}%",
+        "PURE NOOK CRESTS + PAYOFF-FIRST CONTRAPTIONS:  T01..T09 Doorway Bomb Crests  |  Dry Aqueduct ('a') + 'q' Dock + 'S' Sluice  |  Unsolved MIR-1 + W->Q Smoke Periscope  |  Twin Yards (T08<->T15)",
+        f"SINGLE SOURCE OF TRUTH:  `tiles.json` ({m['unique_tile_count']} Chars) + `estate_skeleton.json` (0 Nook/UW Drift) -> Saved to `data/generated/{bmap.biome_id}.map.json`",
     ]
     for i, line in enumerate(leg_lines):
         draw.text((pad_l + 18, fy + 14 + i * 28), line, fill=(44, 34, 24), font=f_lbl if i == 0 else f_sml)
@@ -423,10 +496,10 @@ def save_overview_and_closeups(
     sdraw.text((40, 22), f"{bmap.title.upper()} — 16×16 PIXEL-TILE CLOSE-UP INSPECTIONS", fill=(34, 24, 16), font=f_hdr)
 
     crops = [
-        (88, 540, "A. ▲1 Old Oak -> Organic 'B' Briar Funnel -> T02 & Mabe Well"),
-        (146, 574, "B. Raytraced Sunbeam -> ★1 Dam + Y-Sluice + 'g' Grated Aqueduct"),
-        (132, 462, "C. Organic Woodland Tarn & Islet (Ice) + Meandering North Ridge"),
-        (24, 628, "D. Curved 2-Row Bluff Escarpment & '^' Pit Ravine -> T06"),
+        (96, 544, "A. Corner-Fuse '&' Drawbridge ('N') + Owl Smoke Periscope"),
+        (150, 574, "B. ★1 Dam -> 'S' Sluice -> Dry 'a' Trunk & Weir-Tap Creek Ford"),
+        (196, 642, "C. Thorn-Marsh Shell Tortoise Ferry & Twin Yards (T08<->T15)"),
+        (190, 548, "D. Tidy Gatekeeper Yard ('='+'T'+'@') -> T05 [Bomb+Ice+Rock]"),
     ]
     for idx, (wx_c, wy_c, ctitle) in enumerate(crops):
         col, row = idx % 2, idx // 2

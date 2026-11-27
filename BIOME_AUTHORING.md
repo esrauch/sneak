@@ -120,8 +120,29 @@ Authored last at `1×` (`22 × 26`) resolution across individual patches:
    - **World-Knitting Shortcuts (`Only 8 Fast-Travel Spools` Globally):** Since
      Map Fast-Travel exists strictly at **Mouse House + `▲0–▲6` Lookouts**,
      every Nook exit and `2–4`-viewport off-road excursion kicks open a
-     permanent physical shortcut (one-way **Spool Zip-Line**, unbarred gate, or
-     `m` mousehole) back to the **Ring Road** or **`6.5 tiles/s` Aqueduct**.
+     permanent physical shortcut (one-way **Spool Zip-Line `z`**, inside-barred
+     **One-Way Latch Gatehouse `i`**, or `m` mousehole) back to the **Ring
+     Road** or **`6.5 tiles/s` Aqueduct** (`q` Raft Dock).
+   - **Toybox Area-Entry Contraptions (Zero Bare `B`/`%` Pocket Doors; `1` Clear
+     Solve Is Enough):** Because Sneak enters Act 2 with all `7` Bombs, major
+     off-road pockets are **never** gated by bare `1`-step `B` bramble or `%`
+     cracked doors on the road. Each pocket entrance stamps **`1` clear multi-prop
+     Toybox Entry Contraption** (`rope_drawbridge` with `&`/`N`/`,`/`=`,
+     `felled_log_ravine` with `c`/`l`/`g`/`^`, `tidy_gatekeeper_yard` with
+     `G`/`=`/`T`/`@`, `tortoise_ferry_crossing` with `shell_tortoise`/`M`/`E`,
+     `charger_ram_barricade` with `I`/`charger_boar`/`@`, `creek_sluice_ford`
+     with `$`/`c`/`W`, or `wind_vane_lift_bridge` with `Y`/`&`), supplemented by
+     glade-wide **Toybox Prop Clusters** (`E` berry bushes, `@` bells, `?` reset
+     posts, `$` water taps, `c` chocked logs, `W` crates, `M` mag-rails).
+   - **Reusable Approach Vignettes:** Off-road Nook yards and canyon
+     throats compose data-driven templates (`courtyard_ring_lock`,
+     `smoke_perch_choke`, `ravine_log_bowl`, and `1×`-zoom `canopy_labyrinth`
+     hedge mazes), while each Nook doorway declares its `allowed_bombs` crest in
+     `estate_skeleton.json`.
+   - **Payoff-First Dry Aqueducts:** Downstream of each biome's `'S'` Y-sluice,
+     the main aqueduct trunk starts as dry stonework (`'a'` `dry_channel` + dry
+     `'q'` `raft_dock`) while initial headwater flow pools into a local obstacle
+     sink until the `★` Headwater Dam is solved.
 3. **Patch Seam Contracts (`EdgePort` Continuity):**
    - Wherever modular terrain patches meet during authoring, declared seam ports
      (`road`, `stream`, `cliff`, `rail`, `pipe`, `laser`, `fuse`) must align to
@@ -216,23 +237,35 @@ Mountain**) will be authored and certified in five repeatable steps:
    patches, open Escher cliff ribbons (`ledgeCap` + `1–3`-row `ledgeFace`
    stacks), Immortal Warden patrol loops, Overworld Lure Props, and off-road
    Nook approach yards.
-4. **Automated Continuous-World Linter (`tests/`):**
-   - **Ring Road Continuity:** verifies **The Estate Ring Road** (+ `5` Central
-     Island Feeder Bridges) forms a `100%` unblocked `0`-Bomb loop touching all
-     `6` Lookouts (`▲1–▲6`) and Clocktower Gate Plaza `(242, 168)`.
-   - **Sealed Inter-Biome Surface Borders (Flood-Fill Isolation Check):**
-     temporarily blocks the narrow Ring Road border passes and Central Island
-     Feeder Bridges on `zone: 'estate'` and asserts—even with all `7` Bombs
-     available—that **zero surface traversal exists between any two biomes**
-     (confirming 100% untraversable perimeter barriers everywhere else on the
-     surface, while allowing `zone: 'underworld'` `UW-0..UW-6` tunnels below).
-   - **Cliff Adjacency Grammar:** verifies every cliff tile terminates in an
-     explicit `ledgeCapW/E/N/S` on flat ground or T-junctions into a solid
-     wall/tree/water border, with **no** open `ledgeCap` inside a closed 4-mirror
-     Laser loop.
-   - **Infrastructure & `1:1` Layer Parity:** verifies continuous connectivity
-     of all `6` `HydrologyGraph` streams, `'t'` cart rails, brass steam pipes,
-     and `1:1` `(x, y)` `surface ↔ underworld` portals.
+4. **Automated 10-Check Continuous-World Linter (`tools/biome-gen/linter.py`):**
+   - **Check 1–2 (Vocabulary & `1:1` Doc Parity):** asserts `78`-tile bijective
+     schema parity and bidirectional `OVERWORLD.md ↔ estate_skeleton.json ↔
+     BiomeMap` parity across all `60` Nooks, `6` Lookouts, `6` Dams, and `21`
+     §2.5 `UW-*` Underworld surface entrances, requiring every `cave` mouth on
+     the map to be modeled in `underworld_tunnels`.
+   - **Check 3–4 (Ring Road Continuity & Raised Ridge Border Isolation):**
+     verifies **The Estate Ring Road** (+ `5` Central Island Feeder Bridges)
+     forms a `100%` unblocked `0`-Bomb loop and that blocking road passes yields
+     `0` cross-biome surface leaks even with all `7` Bombs + `4` Tunics.
+   - **Check 5–6 (Zero Bare Doors, Tile-Simulated Toybox Entry Chains & Escher
+     Cliffs):** bans bare `B`/`%` perimeter pocket doors, verifies `0`-item
+     pocket enclosure across surface + `UW-*` tunnels, physically simulates each
+     `toybox_entry` causal chain directly on `bmap.grid` + `bmap.markers`
+     (ignoring metadata `unlock_kits` so a severed `,` fuse, misplaced `&` rope
+     or `c` chock, missing `=`/`'g'` filter, blocked Boar lane, or missing
+     Tortoise/Gatekeeper fails immediately), and checks `0` orphan cliff-lip
+     fragments.
+   - **Check 7–8 (Initial-vs-Solved Contraption Raytracer & Payoff-First
+     Hydrology):** raytraces Laser + `90°` Mirror relays (requiring initial
+     unsolved mirror/periscope state and locked Twin Courtyard `G` gates) and
+     verifies the `'S'` Y-sluice DAG starts with a dry `'a'` trunk + `'q'` Raft
+     Dock before `★` Dam clearance.
+   - **Check 9–10 (Lost Beads, Toybox Prop Density, Creature Roles & Shortcuts):**
+     proves via local tile ablation that all `16` Lost Beads sit behind single-
+     bomb micro-puzzles (`>= 4` bomb types), enforces `>= 85` interactive toybox
+     prop tiles (`>= 10` prop types) + `>= 3` creature-hardware Wardens
+     (`shell_tortoise`, `gatekeeper_beetle`, `charger_boar`), and certifies
+     `>= 8` zero-leak outbound shortcuts (`'i'`/`'z'`) back to the Ring Road.
 5. **Headless `60 Hz` Contraption & No-Softlock Certification (`tools/puzzle-lab/`):**
    - Replays each multi-viewport contraption and `★` Dam duel on the headless
      `60 Hz` world simulator, asserting solvability, `1`-active-Rock compliance,

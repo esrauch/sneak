@@ -33,14 +33,17 @@ replayable:
     Automatons** unlatch their own gates from the inside whenever a courtyard
     brazier is snuffed (`Ice`), a `W` crate sits out of place, or an outer
     **Brass Bell** rings (`OVERWORLD.md` §2.2).
-- **Open-Ended Vignettes with `2–3` Physical Solutions (`to-do-list.wiki`
-  lines 123–128):** *"Get into the garden"* has three distinct physical
-  solutions (turn on the hose tap, carry the loud radio, or slip through the
-  hedge hole behind the topsoil bag).
-  - **How it lands here:** While indoor **Nooks** enforce a tight single-aha
-    causal chain, outdoor **Estate Vignettes** welcome `2–3` valid approaches
-    (starter-kit sneaking + mousehole `m`, environmental log/sluice contraption,
-    or returned-kit dominance with `Ice` / `Wind` / `Magnet`).
+- **Tactile Toybox Unlocks Over Bare Doors (`to-do-list.wiki` lines 123–128):**
+  *"Get into the garden"* works because the gate is barred from the inside—you
+  open the space by manipulating props and the Groundskeeper's compulsions
+  (hose tap, radio, hedge gap) rather than tapping a generic key on a door.
+  - **How it lands here:** While indoor **Nooks** enforce a tight pure-logic
+    causal chain (using **Doorway Bomb Crests** to restrict your satchel to the
+    room's intended bomb subset so the 7-Bomb kit never trivializes a deduction),
+    outdoor **Estate Toybox Locks** open areas via physical props and creatures
+    (rope drawbridges, felled logs, Tidy Gatekeeper yards, Shell Tortoise
+    ferries, Charger ram lanes). **One crisp toybox solve is plenty**—alternate
+    approaches are welcome when they emerge naturally, never forced as a quota.
 - **Flipping Territory Ownership ("Locking Out / Locking In", `to-do-list.wiki`
   lines 80–93):** Locking the Groundskeeper *out* of his own garden or trapping
   the Shopkeeper in the garage turns a tense stealth space into your own

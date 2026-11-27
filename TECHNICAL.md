@@ -262,19 +262,27 @@ than twitchy (`INSPIRATION.md` Part I):
      / entering an indoor Nook), and spawning a new `Rock` block anywhere
      replaces the previous one (`1` active max).
 4. **World Topology, Cliff-Ribbon & Puzzle Lab Certification (`tools/puzzle-lab/`, `tests/`):**
-   - **Continuous World, Gating & Contraption Linter (`tools/biome-gen/linter.py`):**
-     reads the shared `data/schemas/tiles.json` and `data/world/estate_skeleton.json`
-     specs (asserting `1:1` coordinate & name parity with `OVERWORLD.md`),
-     verifies **The Estate Ring Road** forms a `100%` unblocked `0`-Bomb loop
-     and is the **only** surface crossing across the **raised `2+`-row
-     inter-biome elevation ridge walls** (never relying on `Ice`-freezable `~`
-     water as a border), enforces **ablation necessity gating** (failing if a
-     gated pocket is reachable without its required item or if a biome's
-     dominant bomb gates `< 25%` of off-road turf / `< 3` Nooks, with full tree
-     canopies blocking movement), raytraces **Laser + Mirror relays**, validates
-     the **`HydrologyGraph` Y-sluice DAG**, and asserts doc targets (`25–30%`
-     Warden off-road coverage, `16` Beads, curiosity spacing, and `0.5×`/`0.25×`
-     contraption zoom framing).
+   - **10-Check Continuous World, Toybox Entry & Contraption Linter (`tools/biome-gen/linter.py`):**
+     reads the shared `data/schemas/tiles.json` (`84` bijective tiles, including
+     toybox & hydrology props `'&'` `hoist_rope`, `'N'` `drawbridge_up`, `'E'`
+     `berry_bush`, `'$'` `water_tap`, `'?'` `reset_post`, `'I'` `ram_barricade`,
+     `'@'` `brass_bell`, `'c'` `log_chock`, `'a'` `dry_channel`, `'S'`
+     `sluice_valve`, `'q'` `raft_dock`, `'i'` `oneway_latch`, `'z'`
+     `zipline_anchor`) and `data/world/estate_skeleton.json` specs (asserting
+     `1:1` coordinate/name parity with `OVERWORLD.md` across `60` Nooks +
+     per-Nook `allowed_bombs` crests, `6` Lookouts, `6` Dams, and `21` §2.5
+     `UW-*` entrances), verifies **The Estate Ring Road** forms a `100%`
+     unblocked `0`-Bomb loop and is the **only** surface crossing across the
+     **raised `2+`-row inter-biome elevation ridge walls**, **bans bare `B`/`%`
+     pocket doors** while physically verifying each `toybox_entry` contraption's
+     causal chain directly on the tile grid (`evaluate_toybox_entry_on_tiles` —
+     zero metadata `unlock_kits` shortcut), raytraces
+     **initial-unsolved → solved Laser + Mirror relays** and locked Twin
+     Courtyard `G` gates, validates the **Payoff-First `HydrologyGraph` DAG**,
+     proves all `16` Lost Beads via bounded `7×7` local tile ablation, and
+     enforces **Check 10** (`>= 85` toybox prop tiles across `>= 10` types,
+     creature-hardware Wardens including `shell_tortoise` ferries, and `>= 8`
+     zero-leak outbound `'i'`/`'z'` return shortcuts).
    - **Staged Macro Solver & No-Softlock Verifier:** certifies every `22 × 26`
      Nook (`2–3` stages), outdoor toybox set-piece, Lookout climb, and
      Clocktower floor (`3–4` stages) in `< 5 s`.

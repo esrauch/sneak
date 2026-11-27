@@ -176,34 +176,46 @@ Squeak*** splits cleanly into two complementary halves (`INSPIRATION.md`):
      curiosity beat before reacting. Getting spotted never kills Sneak—the
      Warden simply startles/shoos Sneak back (`0.35 s` hop) to the nearest bush,
      mousehole, or threshold.
-   - **Open Toybox Vignettes (`2–3` Ways Through):** Every outdoor Warden
-     encounter can be solved by:
-     - **Sneaking & Misdirecting:** Slip through tall grass, beneath overhead
-       bridges, or into mouse-only `m` holes; raise a `5 s` **Fire** dry-grass
-       smoke curtain or **Rock** sightline shadow; toss a **Decoy Bomb** or
-       actuate **overworld lure props** (ringing a **Hanging Brass Bell**,
-       knocking a berry/acorn into water, opening a water tap, or snuffing a
-       courtyard torch with **Ice**) so a Gatekeeper Warden unlatches its own
-       gate from the inside. *(Plain **Bomb** blasts never lure creatures—they
-       strictly break `%` and shove!)*
-     - **Displacing *Out* of the Way:** Blast the `%` chock off a **rolling log
-       or quarry boulder** to bowl a Warden off a bridge, crack a **dam /
-       culvert sluice** to wash a Dozing Toad downstream, or drop a
-       counterweight gate between you and its patrol.
-     - **Pushing / Guiding *Into* a Socket or Rideable Route:** Repurpose
-       immortal Wardens as living infrastructure—**shove, lure, or frost-slide a
-       Shell Tortoise into a stream, lava runnel, or spike marsh and ride its
-       flat shell across as a moving ferry platform**; wedge a heavy Iron Hulk
-       into a trench as a permanent stepping-stone bridge; pen a Sound Stalker
-       onto a giant `O`/`Q` counterweight plate; or bait a Lane Charger into
-       smashing a `%` seam or log wedge for you. Once tamed or socketed, world-
-       route Wardens stay settled in per-chunk save state.
-2. **The `60` Nooks (`zone: 'nook'`) = Pure Rube Goldberg Puzzle Boxes:**
+   - **Toybox Contraptions & Area Unlocks (`1` Clear Chain Is Enough; Emergent Alternates Welcome):**
+     Because Sneak already carries all `7` Bombs after **The Central Island**,
+     off-road glades and landmarks are **never** locked behind bare `1`-tile
+     `B`/`%` doors on the road. Instead, areas open through physical **Toybox
+     Entry Contraptions** (`1` clear physical/creature chain per lock is plenty;
+     multiple ways are welcome when natural, never required):
+     - **Sneaking & Compulsion Unlocks:** Slip through tall grass, beneath
+       overhead bridges, or into mouse-only `m` holes; raise a `5 s` **Fire**
+       dry-grass smoke curtain or **Rock** sightline shadow; toss a **Decoy
+       Bomb** or actuate **overworld lure props** (ringing a **Hanging Brass
+       Bell `@`**, shaking a **Berry Bush `E`** into water, turning a **Water
+       Tap `$`**, or snuffing a courtyard torch `T` over a `=` fence with
+       **Ice**) so a **Tidy Gatekeeper** unlatches its own `G` gate from the
+       inside. *(Plain **Bomb** blasts never lure creatures—they strictly break
+       `%` and shove!)*
+     - **Mechanical & Hydrological Area Openers:** Burn a corner `,` fuse or
+       downwind ember to sever a **Hoist Rope `&`** and drop a **Drawbridge `N`**
+       across a `3`-tile ravine; slide a **Bomb** through a `'g'` grate into a
+       **Log Chock `c`** to fell a timber bridge or dam an upstream creek
+       (`~ → ;`, grounding drift-rafts into a ford); or spin a **Wind-Vane
+       Winch `Y`**.
+     - **Creature-Hardware Unlocks (*Wario Land* / *Goose Game*):** Repurpose
+       immortal Wardens as living world hardware—**lure, shove, `Magnet`-pull,
+       or frost-slide a Shell Tortoise into a tarn or `4`-tile `!` spike bed and
+       ride its flat shell across as a moving ferry**; bait a **Lane Charger
+       Boar** headfirst into a heavy **Ram Barricade `I`**; or wash a **Dozing
+       Toad** onto a steam cap. Once triggered or socketed, world drawbridges
+       and tamed Wardens stay settled in per-chunk save state.
+2. **The `60` Nooks (`zone: 'nook'`) = Pure Rube Goldberg Puzzle Boxes with Doorway Bomb Crests:**
    - Stepping inside any `22 × 26` Nook leaves stealth vision cones and guard
      patrols at the door. Every Nook is a quiet, self-contained mechanical/
      elemental deduction box (`2–3` crisp stages, `PUZZLE_MECHANICS.md`) where
      any creature present (Brass Beetle, Mimic Statue, Rail Tortoise) is
      strictly a deterministic switch/beam puzzle piece.
+   - **Per-Nook Doorway Bomb Crests (`allowedBombs`):** Because Sneak earns all
+     `7` Bombs upfront in Act 1, each Trial Nook archway (`T01–T54`) displays a
+     carved **Bomb Crest** declaring the exact subset of bombs (`1–4` bombs, or
+     banning specific bombs like `Fire` in `T05`) active inside that room—
+     temporarily sealing unused satchel slots on entry (restoring all `7` on
+     exit) so pure tight logic puzzles can never be cheesed by off-theme bombs!
 
 ---
 

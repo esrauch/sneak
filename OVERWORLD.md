@@ -75,11 +75,16 @@ Gate**.
      Outdoor props stay right where you put them while exploring, while burned
      `,` grass and smashed `W` crates regrow/respawn naturally when far
      off-camera (or via a local **Reset Post** / Nook transition).
-   - Because `Rock Bomb` maintains at most **`1` active Rock block** at once,
-     permanent open-world shortcuts never rely on leaving a Rock block behind.
-     Instead, outdoor puzzles permanently break `%` walls, burn `B` brambles,
-     tame/socket an Immortal Warden, or release counterweighted **world
-     drawbridges and iron latches** saved as per-chunk diffs.
+   - Because `Rock Bomb` maintains at most **`1` active Rock block** at once—and
+     because Sneak already carries **all `7` Bombs** in Act 2—off-road pockets
+     are **never** gated by bare `1`-tile `B`/`%` doors on the Ring Road, nor do
+     permanent shortcuts rely on leaving a Rock block behind. Instead, each
+     pocket opens through **`1` clear Toybox Entry Contraption** (severing a
+     corner/downwind **Hoist Rope `&`** to drop a **Drawbridge `N`**, rolling a
+     `Bomb` through a `'g'` grate into a **Log Chock `c`**, compelling a **Tidy
+     Gatekeeper** to unlatch its own `G` gate, guiding a **Shell Tortoise** into
+     a ferry channel, baiting a **Lane Charger** into a **Ram Barricade `I`**,
+     or damming a creek ford via `$`/`c`), saved as permanent per-chunk diffs.
 6. **Spatial-Only Weather, Subtle Toybox Scale & `4` Hard-Gate Tunics:**
    - **Subtle Toybox Blend:** Classic handheld-Zelda stone, wood, hedge, and
      water architecture punctuated by iconic oversized sewing/household props

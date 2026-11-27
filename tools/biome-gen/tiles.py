@@ -65,8 +65,10 @@ class TileVocab:
           - `1-3` row `S/E/W` cliff ledge hops (`TECHNICAL.md` §3.2)
           - `wind`: horizontal `1-2` tile `^` pit jumps ONLY (never climbs cliffs; `GAME.md` §4.4)
           - `updraft_vent` (`V`) & `spring_pad` (`J`): environmental upward cliff-climb launchers
-          - `rock` / `B=Roll`: `1-2` tile `!` spike crossings (only `ice` `Self-Cryo`
-            crosses arbitrarily wide `!` spike marshes; `GAME.md` §4.6-4.7)
+          - `spikes` (`!`): `Self-Cryo` (`ice`) slides up to `6` `!` tiles only when launched from
+            `;` shallow-water frost or an environmental `V` updraft/gust vent; otherwise `rock`
+            crosses `1-2` `!` tiles (single active Rock block + step/roll) and empty-handed
+            `B=Roll` crosses `1` `!` tile (`GAME.md` §4.6-4.7)
           - `mousehole` (`m`): always passable empty-handed (`0` items; `TECHNICAL.md` §3.2)
         """
         out: set[str] = set()
@@ -97,6 +99,8 @@ class TileVocab:
     def water_conduit_chars(self) -> set[str]:
         return {
             self.ch("shallow_water"),
+            self.ch("dry_channel"),
+            self.ch("sluice_valve"),
             self.ch("deep_water"),
             self.ch("current_n"),
             self.ch("current_s"),
@@ -106,6 +110,7 @@ class TileVocab:
             self.ch("bridge"),
             self.ch("grate"),
             self.ch("dam_gate"),
+            self.ch("raft_dock"),
         }
 
     @property
@@ -216,6 +221,15 @@ class BiomeMap:
     contraptions: list[dict[str, Any]] = field(default_factory=list)
     hydrology_graph: dict[str, Any] = field(default_factory=dict)
     gated_pockets: list[dict[str, Any]] = field(default_factory=list)
+    vignettes: list[dict[str, Any]] = field(default_factory=list)
+    toybox_entries: list[dict[str, Any]] = field(default_factory=list)
+    toybox_clusters: list[dict[str, Any]] = field(default_factory=list)
+    shortcuts: list[dict[str, Any]] = field(default_factory=list)
+    underworld_tunnels: list[dict[str, Any]] = field(default_factory=list)
+    oneway_latches: dict[tuple[int, int], tuple[int, int]] = field(default_factory=dict)  # local (lx,ly) -> allowed travel (dx,dy)
+    zipline_edges: dict[tuple[int, int], tuple[int, int]] = field(default_factory=dict)   # local start -> local landing
+    tortoise_ferry_edges: dict[tuple[int, int], tuple[tuple[int, int], list[set[str]]]] = field(default_factory=dict)  # local near bank -> (far bank, unlock_kits)
+    solved_gate_unlocks: dict[tuple[int, int], list[set[str]]] = field(default_factory=dict)  # local `G`/`N`/`I` barrier -> candidate item sets that unlock its contraption
 
     @classmethod
     def create(
@@ -322,6 +336,11 @@ class BiomeMap:
             "contraptions": self.contraptions,
             "hydrology_graph": self.hydrology_graph,
             "gated_pockets": enriched_pockets,
+            "toybox_entries": self.toybox_entries,
+            "toybox_clusters": self.toybox_clusters,
+            "vignettes": self.vignettes,
+            "shortcuts": self.shortcuts,
+            "underworld_tunnels": self.underworld_tunnels,
             "cliffs": [
                 {
                     "id": rb.id,

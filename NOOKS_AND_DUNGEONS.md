@@ -70,8 +70,11 @@ The Cellar (B1F — 4-Room Loop)
 
 Every Nook (`zone: 'nook'`) is **strictly `1` fixed `22 × 26` screen (`14 × 18`
 interior, `2–3` stages, zero scrolling, zero stealth guard patrols)** with no
-Small Keys, a **Trial Name that hints at its Rube Goldberg chain**, and an
-exterior **Spool** fast-travel point unlocked on solve.
+Small Keys, a **Trial Name that hints at its Rube Goldberg chain**, and a carved
+**Doorway Bomb Crest (`allowedBombs`)** that restricts your satchel inside that
+room to the Nook's intended bomb subset (temporarily sealing any off-theme bombs
+that would trivialize the pure deduction, and restoring all `7` Bombs the
+moment you step back outside!).
 
 ### A. The 6 Bomb Nooks (`R1–R6` — All Located on The Central Island Surface!)
 
