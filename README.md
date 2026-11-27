@@ -62,6 +62,11 @@ combat damage)**:
 - [`PUZZLE_MECHANICS.md`](PUZZLE_MECHANICS.md) — Composable Rube Goldberg
   primitives, movers, scale/material filters, Clockwork Creatures, kit tiers
   (`[P]` / `[S]` / `[O]`), and interaction matrix.
+- [`TOYBOX_VIGNETTES.md`](TOYBOX_VIGNETTES.md) — Catalog of `60` candidate
+  overworld toybox vignettes, `3`-screen kinetic spectacles, classic Zelda
+  perceptual tells, compulsion heists, creature-hardware setups, and wordless
+  cross-biome mini-quests (`V01–V60`), with closed generator tags and pruning
+  groups.
 - [`INSPIRATION.md`](INSPIRATION.md) — Concrete design lessons distilled from
   `inspiration/` across both toybox stealth (*Untitled Goose Game*, *Hitman*,
   *Ghost Trick*, *Shadow Tactics*, *Mark of the Ninja*, *Ghost Babel*) and pure
