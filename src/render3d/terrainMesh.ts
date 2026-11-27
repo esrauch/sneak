@@ -22,11 +22,14 @@ import {
 export interface TerrainMeshHandle {
   group: THREE.Group;
   setCelShading(enabled: boolean): void;
+  setZoomSpan(spanTiles: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
 
 const CHUNK_SIZE = 32;
+const WATER_SECTOR_SIZE = 64;
+const OVERVIEW_CREASE_HIDE_SPAN = 140;
 const OUT_OF_BOUNDS_LOW_Y = -1.5;
 const SKIRT_EPS = 0.005;
 const WATER_FPS = 3.2;
@@ -183,6 +186,44 @@ varying vec3 vWaterWorldNormal;`,
     );
 }
 
+export function applyTerrainRepeatUvShaderPatch(shader: CelShaderPatchTarget): void {
+  const uvParsVert = '#include <uv_pars_vertex>';
+  const uvVert = '#include <uv_vertex>';
+  const commonFrag = '#include <common>';
+  const mapFrag = '#include <map_fragment>';
+
+  if (
+    !shader.vertexShader.includes(uvParsVert) ||
+    !shader.vertexShader.includes(uvVert) ||
+    !shader.fragmentShader.includes(commonFrag) ||
+    !shader.fragmentShader.includes(mapFrag)
+  ) {
+    throw new Error(
+      'Terrain MeshStandardMaterial shader missing expected Three.js r174 UV/map #include anchors',
+    );
+  }
+
+  shader.vertexShader = shader.vertexShader
+    .replace(uvParsVert, `${uvParsVert}\nattribute vec4 aAtlasRect;\nvarying vec4 vAtlasRect;`)
+    .replace(uvVert, `${uvVert}\n\tvAtlasRect = aAtlasRect;`);
+
+  shader.fragmentShader = shader.fragmentShader
+    .replace(commonFrag, `${commonFrag}\nvarying vec4 vAtlasRect;`)
+    .replace(
+      mapFrag,
+      `#ifdef USE_MAP
+\tvec2 terrainSampleUv = vAtlasRect.z > 0.0
+\t\t? ( vAtlasRect.xy + fract( max( vMapUv, vec2( 0.0 ) ) ) * vAtlasRect.zw )
+\t\t: vMapUv;
+\tvec4 sampledDiffuseColor = texture2D( map, terrainSampleUv );
+\t#ifdef DECODE_VIDEO_TEXTURE
+\t\tsampledDiffuseColor = sRGBTransferEOTF( sampledDiffuseColor );
+\t#endif
+\tdiffuseColor *= sampledDiffuseColor;
+#endif`,
+    );
+}
+
 interface CornerHeights {
   nw: number;
   ne: number;
@@ -194,6 +235,8 @@ interface ChunkBuffers {
   positions: number[];
   normals: number[];
   uvs: number[];
+  atlasRects: number[];
+  creasePositions: number[];
 }
 
 interface WaterBuffers {
@@ -252,6 +295,24 @@ function cellGroundCorners(cell: CellColumnSpec | null): CornerHeights {
   }
 }
 
+function pushCreaseQuadPositions(
+  creasePositions: number[],
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  x2: number,
+  y2: number,
+  z2: number,
+  x3: number,
+  y3: number,
+  z3: number,
+): void {
+  creasePositions.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, x0, y0, z0, x2, y2, z2, x3, y3, z3);
+}
+
 function pushTri(
   buf: ChunkBuffers,
   ax: number,
@@ -274,8 +335,44 @@ function pushTri(
   nz: number,
 ): void {
   buf.positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+  buf.creasePositions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
   buf.normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
   buf.uvs.push(au, av, bu, bv, cu, cv);
+  buf.atlasRects.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+}
+
+function pushTiledQuad(
+  buf: ChunkBuffers,
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  x2: number,
+  y2: number,
+  z2: number,
+  x3: number,
+  y3: number,
+  z3: number,
+  repeatU: number,
+  repeatV: number,
+  rectU0: number,
+  rectV0: number,
+  rectUSpan: number,
+  rectVSpan: number,
+  nx: number,
+  ny: number,
+  nz: number,
+): void {
+  const uMax = Math.max(1e-5, repeatU - 1e-5);
+  const vMax = Math.max(1e-5, repeatV - 1e-5);
+  buf.positions.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, x0, y0, z0, x2, y2, z2, x3, y3, z3);
+  buf.normals.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
+  buf.uvs.push(0, 0, 0, vMax, uMax, vMax, 0, 0, uMax, vMax, uMax, 0);
+  for (let i = 0; i < 6; i++) {
+    buf.atlasRects.push(rectU0, rectV0, rectUSpan, rectVSpan);
+  }
 }
 
 /**
@@ -518,20 +615,41 @@ function emitNonCrossingSkirt(
   const isHorizontalTop = Math.abs(topL - topR) <= 1e-4;
   const isHorizontalBot = Math.abs(botL - botR) <= 1e-4;
 
-  // Fast exact path for rectangular vertical cliff strips (subdivided in <= 1.0u bands)
+  // Fast exact path for rectangular vertical cliff strips: single tiled quad via aAtlasRect
   if (isHorizontalTop && isHorizontalBot) {
+    pushTiledQuad(
+      buf,
+      xL,
+      topL,
+      zL,
+      xL,
+      botL,
+      zL,
+      xR,
+      botL,
+      zR,
+      xR,
+      topL,
+      zR,
+      1.0,
+      maxDrop,
+      u0,
+      uv.v0,
+      u1 - u0,
+      vSpanFull,
+      nx,
+      0,
+      nz,
+    );
     const bands = Math.max(1, Math.ceil(maxDrop - 1e-5));
     for (let b = 0; b < bands; b++) {
       const yBandTop = topL - b * 1.0;
       const yBandBot = Math.max(botL, yBandTop - 1.0);
-      const bandH = yBandTop - yBandBot;
-      if (bandH <= 1e-4) {
+      if (yBandTop - yBandBot <= 1e-4) {
         continue;
       }
-      const v0 = uv.v0;
-      const v1 = uv.v0 + vSpanFull * Math.min(1, bandH);
-      pushQuad(
-        buf,
+      pushCreaseQuadPositions(
+        buf.creasePositions,
         xL,
         yBandTop,
         zL,
@@ -544,13 +662,6 @@ function emitNonCrossingSkirt(
         xR,
         yBandTop,
         zR,
-        u0,
-        v0,
-        u1,
-        v1,
-        nx,
-        0,
-        nz,
       );
     }
     return;
@@ -796,6 +907,14 @@ export function buildBramblesTerrainGroup(
     roughness: 0.92,
     metalness: 0.02,
   });
+  const terrainCelUniforms = (terrainMat.userData as { celUniforms?: CelUniforms }).celUniforms;
+  terrainMat.customProgramCacheKey = () => 'brambles-terrain-tiled-cel-v1';
+  terrainMat.onBeforeCompile = (shader) => {
+    if (terrainCelUniforms) {
+      applyCelShaderPatch(shader, terrainCelUniforms);
+    }
+    applyTerrainRepeatUvShaderPatch(shader);
+  };
 
   const waterMat = new THREE.MeshStandardMaterial({
     map: terrainTex,
@@ -894,17 +1013,22 @@ export function buildBramblesTerrainGroup(
 
   const chunksX = Math.ceil(gridW / CHUNK_SIZE);
   const chunksY = Math.ceil(gridH / CHUNK_SIZE);
+  const waterSectorsX = Math.ceil(gridW / WATER_SECTOR_SIZE);
+  const waterSectorsY = Math.ceil(gridH / WATER_SECTOR_SIZE);
   const chunkGeometries: THREE.BufferGeometry[] = [];
   const creaseGeometries: THREE.BufferGeometry[] = [];
   const creaseLinesList: THREE.LineSegments[] = [];
-  const waterBuf: WaterBuffers = {
-    positions: [],
-    normals: [],
-    isShallow: [],
-    uvFrames: [[], [], []],
-    foamPositions: [],
-    foamNormals: [],
-  };
+  const waterSectorBufs: WaterBuffers[] = [];
+  for (let s = 0; s < waterSectorsX * waterSectorsY; s++) {
+    waterSectorBufs.push({
+      positions: [],
+      normals: [],
+      isShallow: [],
+      uvFrames: [[], [], []],
+      foamPositions: [],
+      foamNormals: [],
+    });
+  }
 
   for (let cy = 0; cy < chunksY; cy++) {
     const lyStart = cy * CHUNK_SIZE;
@@ -913,12 +1037,19 @@ export function buildBramblesTerrainGroup(
     for (let cx = 0; cx < chunksX; cx++) {
       const lxStart = cx * CHUNK_SIZE;
       const lxEnd = Math.min(gridW, lxStart + CHUNK_SIZE);
+      const chunkW = lxEnd - lxStart;
+      const chunkH = lyEnd - lyStart;
 
       const buf: ChunkBuffers = {
         positions: [],
         normals: [],
         uvs: [],
+        atlasRects: [],
+        creasePositions: [],
       };
+      const flatKeys = new Array<string>(chunkW * chunkH).fill('');
+      const flatY = new Float64Array(chunkW * chunkH);
+      const flatUvs = new Array<UvRect | null>(chunkW * chunkH).fill(null);
 
       for (let ly = lyStart; ly < lyEnd; ly++) {
         for (let lx = lxStart; lx < lxEnd; lx++) {
@@ -1075,7 +1206,30 @@ export function buildBramblesTerrainGroup(
               waterMask,
               solidMask,
             );
-            emitTopSurface(buf, lx, ly, corners, topUv);
+            if (cell.rampDir === 'none') {
+              const localIdx = (ly - lyStart) * chunkW + (lx - lxStart);
+              flatKeys[localIdx] =
+                `${cell.yTop.toFixed(4)}:${topUv.u0.toFixed(6)},${topUv.v0.toFixed(6)}`;
+              flatY[localIdx] = cell.yTop;
+              flatUvs[localIdx] = topUv;
+              pushCreaseQuadPositions(
+                buf.creasePositions,
+                lx,
+                cell.yTop,
+                ly,
+                lx,
+                cell.yTop,
+                ly + 1,
+                lx + 1,
+                cell.yTop,
+                ly + 1,
+                lx + 1,
+                cell.yTop,
+                ly,
+              );
+            } else {
+              emitTopSurface(buf, lx, ly, corners, topUv);
+            }
 
             // Cardinal skirts (South +Z, North -Z, East +X, West -X)
             emitEdgeProfileSkirt(
@@ -1174,28 +1328,114 @@ export function buildBramblesTerrainGroup(
             }
           }
 
-          // Animated water & waterfall quads + 1px shoreline foam rim
+          // Animated water & waterfall quads + 1px shoreline foam rim (partitioned into 64x64 sectors)
           if (cell.waterKind !== 'none') {
+            const wsx = Math.min(waterSectorsX - 1, Math.floor(lx / WATER_SECTOR_SIZE));
+            const wsy = Math.min(waterSectorsY - 1, Math.floor(ly / WATER_SECTOR_SIZE));
+            const sectorWaterBuf = waterSectorBufs[wsy * waterSectorsX + wsx];
             const cellNW = safeCellAt(lx - 1, ly - 1);
             const cellNE = safeCellAt(lx + 1, ly - 1);
             const cellSW = safeCellAt(lx - 1, ly + 1);
             const cellSE = safeCellAt(lx + 1, ly + 1);
-            emitCellWater(
-              waterBuf,
-              atlas,
-              cell,
-              lx,
-              ly,
-              cellN,
-              cellS,
-              cellW,
-              cellE,
-              cellNW,
-              cellNE,
-              cellSW,
-              cellSE,
-            );
+            if (sectorWaterBuf) {
+              emitCellWater(
+                sectorWaterBuf,
+                atlas,
+                cell,
+                lx,
+                ly,
+                cellN,
+                cellS,
+                cellW,
+                cellE,
+                cellNW,
+                cellNE,
+                cellSW,
+                cellSE,
+              );
+            }
           }
+        }
+      }
+
+      // 2D greedy merge coplanar same-UV flat cells within this 32x32 chunk (100% lossless)
+      const mergedUsed = new Uint8Array(chunkW * chunkH);
+      for (let j = 0; j < chunkH; j++) {
+        for (let i = 0; i < chunkW; i++) {
+          const baseIdx = j * chunkW + i;
+          if (mergedUsed[baseIdx]) {
+            continue;
+          }
+          const key = flatKeys[baseIdx] ?? '';
+          const uv = flatUvs[baseIdx];
+          if (!key || !uv) {
+            mergedUsed[baseIdx] = 1;
+            continue;
+          }
+
+          let rw = 1;
+          for (let ii = i + 1; ii < chunkW; ii++) {
+            const idx2 = j * chunkW + ii;
+            if (!mergedUsed[idx2] && flatKeys[idx2] === key) {
+              rw++;
+            } else {
+              break;
+            }
+          }
+
+          let rh = 1;
+          for (let jj = j + 1; jj < chunkH; jj++) {
+            let rowMatches = true;
+            for (let ii = i; ii < i + rw; ii++) {
+              const idx2 = jj * chunkW + ii;
+              if (mergedUsed[idx2] || flatKeys[idx2] !== key) {
+                rowMatches = false;
+                break;
+              }
+            }
+            if (rowMatches) {
+              rh++;
+            } else {
+              break;
+            }
+          }
+
+          for (let jj = j; jj < j + rh; jj++) {
+            for (let ii = i; ii < i + rw; ii++) {
+              mergedUsed[jj * chunkW + ii] = 1;
+            }
+          }
+
+          const x0 = lxStart + i;
+          const x1 = x0 + rw;
+          const z0 = lyStart + j;
+          const z1 = z0 + rh;
+          const yTop = flatY[baseIdx] ?? 0;
+
+          pushTiledQuad(
+            buf,
+            x0,
+            yTop,
+            z0,
+            x0,
+            yTop,
+            z1,
+            x1,
+            yTop,
+            z1,
+            x1,
+            yTop,
+            z0,
+            rw,
+            rh,
+            uv.u0,
+            uv.v0,
+            uv.u1 - uv.u0,
+            uv.v1 - uv.v0,
+            0,
+            1,
+            0,
+          );
         }
       }
 
@@ -1203,6 +1443,7 @@ export function buildBramblesTerrainGroup(
       geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.normals, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uvs, 2));
+      geo.setAttribute('aAtlasRect', new THREE.Float32BufferAttribute(buf.atlasRects, 4));
       geo.computeBoundingBox();
       geo.computeBoundingSphere();
       chunkGeometries.push(geo);
@@ -1213,11 +1454,17 @@ export function buildBramblesTerrainGroup(
       chunkMesh.receiveShadow = true;
       chunkMesh.frustumCulled = true;
 
-      const creaseLines = buildCelCreaseLines(geo, 32, {
+      const creaseSrcGeo = new THREE.BufferGeometry();
+      creaseSrcGeo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(buf.creasePositions, 3),
+      );
+      const creaseLines = buildCelCreaseLines(creaseSrcGeo, 32, {
         material: terrainCreaseMat,
         yOffset: 0.0015,
         includeGroundedWallBases: true,
       });
+      creaseSrcGeo.dispose();
       creaseLines.name = `TerrainCreases_${cx}_${cy}`;
       creaseGeometries.push(creaseLines.geometry);
       const creasePos = creaseLines.geometry.getAttribute('position');
@@ -1231,58 +1478,101 @@ export function buildBramblesTerrainGroup(
     }
   }
 
-  // Build animated water mesh with 3 precomputed UV BufferAttributes (zero per-frame allocations)
-  const waterGeo = new THREE.BufferGeometry();
-  waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterBuf.positions, 3));
-  waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(waterBuf.normals, 3));
-  waterGeo.setAttribute('aIsShallow', new THREE.Float32BufferAttribute(waterBuf.isShallow, 1));
+  // Build frustum-culled 64x64 sector water & shore-foam meshes (skipping empty sectors)
+  const waterSectors: Array<{
+    geo: THREE.BufferGeometry;
+    uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute];
+  }> = [];
+  const shoreFoamGeometries: THREE.BufferGeometry[] = [];
+  let namedPrimaryWater = false;
+  let namedPrimaryFoam = false;
 
-  const uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] = [
-    new THREE.Float32BufferAttribute(waterBuf.uvFrames[0], 2),
-    new THREE.Float32BufferAttribute(waterBuf.uvFrames[1], 2),
-    new THREE.Float32BufferAttribute(waterBuf.uvFrames[2], 2),
-  ];
-  waterGeo.setAttribute('uv', uvFrames[0]);
-  waterGeo.computeBoundingBox();
-  waterGeo.computeBoundingSphere();
+  for (let wsy = 0; wsy < waterSectorsY; wsy++) {
+    for (let wsx = 0; wsx < waterSectorsX; wsx++) {
+      const wbuf = waterSectorBufs[wsy * waterSectorsX + wsx];
+      if (!wbuf) {
+        continue;
+      }
 
-  const waterMesh = new THREE.Mesh(waterGeo, waterMat);
-  waterMesh.name = 'BramblesWaterMesh';
-  waterMesh.castShadow = false;
-  waterMesh.receiveShadow = true;
-  waterMesh.frustumCulled = true;
-  group.add(waterMesh);
+      if (wbuf.positions.length > 0) {
+        const waterGeo = new THREE.BufferGeometry();
+        waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(wbuf.positions, 3));
+        waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wbuf.normals, 3));
+        waterGeo.setAttribute('aIsShallow', new THREE.Float32BufferAttribute(wbuf.isShallow, 1));
 
-  // Build 1px shoreline foam rim mesh along recessed riverbanks
-  const shoreFoamGeo = new THREE.BufferGeometry();
-  shoreFoamGeo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(waterBuf.foamPositions, 3),
-  );
-  shoreFoamGeo.setAttribute('normal', new THREE.Float32BufferAttribute(waterBuf.foamNormals, 3));
-  shoreFoamGeo.computeBoundingBox();
-  shoreFoamGeo.computeBoundingSphere();
+        const uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] = [
+          new THREE.Float32BufferAttribute(wbuf.uvFrames[0], 2),
+          new THREE.Float32BufferAttribute(wbuf.uvFrames[1], 2),
+          new THREE.Float32BufferAttribute(wbuf.uvFrames[2], 2),
+        ];
+        waterGeo.setAttribute('uv', uvFrames[0]);
+        waterGeo.computeBoundingBox();
+        waterGeo.computeBoundingSphere();
 
-  const shoreFoamMesh = new THREE.Mesh(shoreFoamGeo, shoreFoamMat);
-  shoreFoamMesh.name = 'BramblesShoreFoamMesh';
-  shoreFoamMesh.castShadow = false;
-  shoreFoamMesh.receiveShadow = false;
-  shoreFoamMesh.frustumCulled = true;
-  shoreFoamMesh.renderOrder = 1;
-  group.add(shoreFoamMesh);
+        const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+        waterMesh.name = namedPrimaryWater
+          ? `BramblesWaterMesh_${wsx}_${wsy}`
+          : 'BramblesWaterMesh';
+        namedPrimaryWater = true;
+        waterMesh.castShadow = false;
+        waterMesh.receiveShadow = true;
+        waterMesh.frustumCulled = true;
+        group.add(waterMesh);
+        waterSectors.push({ geo: waterGeo, uvFrames });
+      }
+
+      if (wbuf.foamPositions.length > 0) {
+        const shoreFoamGeo = new THREE.BufferGeometry();
+        shoreFoamGeo.setAttribute(
+          'position',
+          new THREE.Float32BufferAttribute(wbuf.foamPositions, 3),
+        );
+        shoreFoamGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wbuf.foamNormals, 3));
+        shoreFoamGeo.computeBoundingBox();
+        shoreFoamGeo.computeBoundingSphere();
+
+        const shoreFoamMesh = new THREE.Mesh(shoreFoamGeo, shoreFoamMat);
+        shoreFoamMesh.name = namedPrimaryFoam
+          ? `BramblesShoreFoamMesh_${wsx}_${wsy}`
+          : 'BramblesShoreFoamMesh';
+        namedPrimaryFoam = true;
+        shoreFoamMesh.castShadow = false;
+        shoreFoamMesh.receiveShadow = false;
+        shoreFoamMesh.frustumCulled = true;
+        shoreFoamMesh.renderOrder = 1;
+        group.add(shoreFoamMesh);
+        shoreFoamGeometries.push(shoreFoamGeo);
+      }
+    }
+  }
 
   let currentWaterFrame = 0;
+  let celEnabled = true;
+  let zoomCreasesVisible = true;
+
+  const syncCreaseVisibility = (): void => {
+    const visible = celEnabled && zoomCreasesVisible;
+    for (let i = 0; i < creaseLinesList.length; i++) {
+      const lines = creaseLinesList[i];
+      if (lines) {
+        lines.visible = visible;
+      }
+    }
+  };
 
   return {
     group,
     setCelShading(enabled: boolean): void {
+      celEnabled = enabled;
       setMaterialCelEnabled(terrainMat, enabled);
       setMaterialCelEnabled(waterMat, enabled);
-      for (let i = 0; i < creaseLinesList.length; i++) {
-        const lines = creaseLinesList[i];
-        if (lines) {
-          lines.visible = enabled;
-        }
+      syncCreaseVisibility();
+    },
+    setZoomSpan(spanTiles: number): void {
+      const showCreases = spanTiles <= OVERVIEW_CREASE_HIDE_SPAN;
+      if (showCreases !== zoomCreasesVisible) {
+        zoomCreasesVisible = showCreases;
+        syncCreaseVisibility();
       }
     },
     update(elapsedSec: number): void {
@@ -1291,9 +1581,12 @@ export function buildBramblesTerrainGroup(
       const nextFrame = Math.floor(clampedSec * WATER_FPS) % 3;
       if (nextFrame !== currentWaterFrame) {
         currentWaterFrame = nextFrame;
-        const nextUv = uvFrames[nextFrame];
-        if (nextUv) {
-          waterGeo.setAttribute('uv', nextUv);
+        for (let i = 0; i < waterSectors.length; i++) {
+          const sec = waterSectors[i];
+          const nextUv = sec?.uvFrames[nextFrame];
+          if (sec && nextUv) {
+            sec.geo.setAttribute('uv', nextUv);
+          }
         }
       }
       shoreFoamMat.opacity = 0.92 + 0.05 * Math.sin(clampedSec * WATER_FPS * Math.PI);
@@ -1305,8 +1598,12 @@ export function buildBramblesTerrainGroup(
       for (let i = 0; i < creaseGeometries.length; i++) {
         creaseGeometries[i]?.dispose();
       }
-      waterGeo.dispose();
-      shoreFoamGeo.dispose();
+      for (let i = 0; i < waterSectors.length; i++) {
+        waterSectors[i]?.geo.dispose();
+      }
+      for (let i = 0; i < shoreFoamGeometries.length; i++) {
+        shoreFoamGeometries[i]?.dispose();
+      }
       terrainMat.dispose();
       waterMat.dispose();
       terrainCreaseMat.dispose();

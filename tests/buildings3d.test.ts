@@ -91,7 +91,8 @@ describe('buildBramblesBuildings (3D blocky architectural structures)', () => {
       }
     });
 
-    expect(meshCount).toBe(2);
+    expect(meshCount).toBeGreaterThanOrEqual(2);
+    expect(meshCount).toBeLessThanOrEqual(27);
     expect(totalTriangles).toBeGreaterThan(4000);
 
     // Clean animation tick & disposal

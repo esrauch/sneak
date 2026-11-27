@@ -65,6 +65,7 @@ interface EmissiveGeomBuilder {
 }
 
 const LENS_ANIM_FPS = 2.6;
+const BUILDING_SECTOR_SIZE = 64;
 
 function uniformFaces(key: BuildingFaceKey, mode: UvMappingMode = 'world'): BoxFaces {
   const s: FaceStyle = { key, mode };
@@ -2758,11 +2759,19 @@ export function buildBramblesBuildings(
     viewDepthBias: 0.008,
   });
 
-  const staticBuf: StaticGeomBuilder = {
-    positions: [],
-    normals: [],
-    uvs: [],
-  };
+  const gridW = heightfield.width;
+  const gridH = heightfield.height;
+  const sectorsX = Math.ceil(gridW / BUILDING_SECTOR_SIZE);
+  const sectorsY = Math.ceil(gridH / BUILDING_SECTOR_SIZE);
+
+  const sectorStaticBufs: StaticGeomBuilder[] = [];
+  for (let s = 0; s < sectorsX * sectorsY; s++) {
+    sectorStaticBufs.push({
+      positions: [],
+      normals: [],
+      uvs: [],
+    });
+  }
   const emissiveBuf: EmissiveGeomBuilder = {
     positions: [],
     normals: [],
@@ -2771,8 +2780,17 @@ export function buildBramblesBuildings(
   };
   const nookLintels: NookLintelAnchor[] = [];
 
-  const gridW = heightfield.width;
-  const gridH = heightfield.height;
+  const fallbackStaticBuf: StaticGeomBuilder = {
+    positions: [],
+    normals: [],
+    uvs: [],
+  };
+
+  const sectorBufForTile = (lx: number, ly: number): StaticGeomBuilder => {
+    const sx = Math.min(sectorsX - 1, Math.max(0, Math.floor(lx / BUILDING_SECTOR_SIZE)));
+    const sy = Math.min(sectorsY - 1, Math.max(0, Math.floor(ly / BUILDING_SECTOR_SIZE)));
+    return sectorStaticBufs[sy * sectorsX + sx] ?? fallbackStaticBuf;
+  };
 
   const charAt = (lx: number, ly: number): string => {
     if (lx < 0 || lx >= gridW || ly < 0 || ly >= gridH) {
@@ -2808,6 +2826,7 @@ export function buildBramblesBuildings(
       continue;
     }
 
+    const staticBuf = sectorBufForTile(lx, ly);
     const cx = tileCenterX(lx);
     const cz = tileCenterZ(ly);
     const baseY = surfaceYAt(lx, ly);
@@ -2842,6 +2861,7 @@ export function buildBramblesBuildings(
         continue;
       }
 
+      const staticBuf = sectorBufForTile(lx, ly);
       const cx = tileCenterX(lx);
       const cz = tileCenterZ(ly);
       const baseY = heightfield.groundYAt(lx, ly);
@@ -2866,29 +2886,79 @@ export function buildBramblesBuildings(
     }
   }
 
-  // Assemble merged static 3D architectural mesh
-  const staticGeo = new THREE.BufferGeometry();
-  staticGeo.setAttribute('position', new THREE.Float32BufferAttribute(staticBuf.positions, 3));
-  staticGeo.setAttribute('normal', new THREE.Float32BufferAttribute(staticBuf.normals, 3));
-  staticGeo.setAttribute('uv', new THREE.Float32BufferAttribute(staticBuf.uvs, 2));
-  staticGeo.computeBoundingBox();
-  staticGeo.computeBoundingSphere();
+  // Assemble frustum-culled 64x64 sector static 3D architectural meshes + cel crease lines
+  const staticGeometries: THREE.BufferGeometry[] = [];
+  const creaseGeometries: THREE.BufferGeometry[] = [];
+  const creaseLinesList: THREE.LineSegments[] = [];
+  const sectorMeshes: Array<{ mesh: THREE.Mesh; sx: number; sy: number; vertCount: number }> = [];
+  const sectorCreases: Array<{
+    lines: THREE.LineSegments;
+    sx: number;
+    sy: number;
+    vertCount: number;
+  }> = [];
 
-  const staticMesh = new THREE.Mesh(staticGeo, staticMat);
-  staticMesh.name = 'BramblesBuildingsStaticMesh';
-  staticMesh.castShadow = true;
-  staticMesh.receiveShadow = true;
-  staticMesh.frustumCulled = false;
-  group.add(staticMesh);
+  for (let sy = 0; sy < sectorsY; sy++) {
+    for (let sx = 0; sx < sectorsX; sx++) {
+      const sbuf = sectorStaticBufs[sy * sectorsX + sx];
+      if (!sbuf || sbuf.positions.length === 0) {
+        continue;
+      }
 
-  const buildingCreases = buildCelCreaseLines(staticGeo, 28, {
-    material: buildingCreaseMat,
-    yOffset: 0.0015,
-    includeGroundedWallBases: true,
-  });
-  buildingCreases.name = 'BramblesBuildingsCreaseLines';
-  buildingCreases.frustumCulled = false;
-  group.add(buildingCreases);
+      const staticGeo = new THREE.BufferGeometry();
+      staticGeo.setAttribute('position', new THREE.Float32BufferAttribute(sbuf.positions, 3));
+      staticGeo.setAttribute('normal', new THREE.Float32BufferAttribute(sbuf.normals, 3));
+      staticGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sbuf.uvs, 2));
+      staticGeo.computeBoundingBox();
+      staticGeo.computeBoundingSphere();
+      staticGeometries.push(staticGeo);
+
+      const staticMesh = new THREE.Mesh(staticGeo, staticMat);
+      staticMesh.name = `BramblesBuildingsStaticMesh_${sx}_${sy}`;
+      staticMesh.castShadow = true;
+      staticMesh.receiveShadow = true;
+      staticMesh.frustumCulled = true;
+      group.add(staticMesh);
+      sectorMeshes.push({ mesh: staticMesh, sx, sy, vertCount: sbuf.positions.length / 3 });
+
+      const buildingCreases = buildCelCreaseLines(staticGeo, 28, {
+        material: buildingCreaseMat,
+        yOffset: 0.0015,
+        includeGroundedWallBases: true,
+      });
+      creaseGeometries.push(buildingCreases.geometry);
+      const creasePos = buildingCreases.geometry.getAttribute('position');
+      const creaseVertCount = creasePos ? creasePos.count : 0;
+      if (creaseVertCount > 0) {
+        buildingCreases.name = `BramblesBuildingsCreaseLines_${sx}_${sy}`;
+        buildingCreases.frustumCulled = true;
+        group.add(buildingCreases);
+        creaseLinesList.push(buildingCreases);
+        sectorCreases.push({ lines: buildingCreases, sx, sy, vertCount: creaseVertCount });
+      }
+    }
+  }
+
+  // Name the densest sector mesh & crease lines with the canonical primary names for lookups
+  let bestMeshIdx = 0;
+  for (let i = 1; i < sectorMeshes.length; i++) {
+    if ((sectorMeshes[i]?.vertCount ?? 0) > (sectorMeshes[bestMeshIdx]?.vertCount ?? 0)) {
+      bestMeshIdx = i;
+    }
+  }
+  if (sectorMeshes[bestMeshIdx]) {
+    sectorMeshes[bestMeshIdx].mesh.name = 'BramblesBuildingsStaticMesh';
+  }
+
+  let bestCreaseIdx = 0;
+  for (let i = 1; i < sectorCreases.length; i++) {
+    if ((sectorCreases[i]?.vertCount ?? 0) > (sectorCreases[bestCreaseIdx]?.vertCount ?? 0)) {
+      bestCreaseIdx = i;
+    }
+  }
+  if (sectorCreases[bestCreaseIdx]) {
+    sectorCreases[bestCreaseIdx].lines.name = 'BramblesBuildingsCreaseLines';
+  }
 
   // Assemble animated/emissive lens & lantern mesh
   const emissiveGeo = new THREE.BufferGeometry();
@@ -2906,7 +2976,7 @@ export function buildBramblesBuildings(
   emissiveMesh.name = 'BramblesBuildingsGlowMesh';
   emissiveMesh.castShadow = false;
   emissiveMesh.receiveShadow = false;
-  emissiveMesh.frustumCulled = false;
+  emissiveMesh.frustumCulled = true;
   group.add(emissiveMesh);
 
   let lastAnimParity = 0;
@@ -2917,7 +2987,12 @@ export function buildBramblesBuildings(
     setCelShading(enabled: boolean): void {
       setMaterialCelEnabled(staticMat, enabled);
       setMaterialCelEnabled(emissiveMat, enabled);
-      buildingCreases.visible = enabled;
+      for (let i = 0; i < creaseLinesList.length; i++) {
+        const lines = creaseLinesList[i];
+        if (lines) {
+          lines.visible = enabled;
+        }
+      }
     },
     update(elapsedSec: number): void {
       const t = Math.max(0, elapsedSec);
@@ -2929,8 +3004,12 @@ export function buildBramblesBuildings(
       emissiveMat.emissiveIntensity = 0.42 + 0.08 * Math.sin(t * 3.4);
     },
     dispose(): void {
-      staticGeo.dispose();
-      buildingCreases.geometry.dispose();
+      for (let i = 0; i < staticGeometries.length; i++) {
+        staticGeometries[i]?.dispose();
+      }
+      for (let i = 0; i < creaseGeometries.length; i++) {
+        creaseGeometries[i]?.dispose();
+      }
       emissiveGeo.dispose();
       staticMat.dispose();
       buildingCreaseMat.dispose();

@@ -63,8 +63,9 @@ export interface BramblesRenderStats {
   hudVisible: boolean;
 }
 
-const SHADOW_MAP_SIZE = 4096;
-const POINT_LIGHT_POOL_SIZE = 12;
+const SHADOW_MAP_SIZE = 2048;
+const POINT_LIGHT_POOL_SIZE = 4;
+const BILLBOARD_BUCKET_SIZE = 32;
 const DEFAULT_SUN_ELEVATION_DEG = 36;
 const DEFAULT_SUN_AZIMUTH_DEG = -58;
 
@@ -115,6 +116,16 @@ export class BramblesSceneOrchestrator {
   private lastDrawCalls = 0;
   private lastTriangles = 0;
   private elapsedSec = 0;
+  private viewportWidth = 1280;
+  private viewportHeight = 800;
+
+  private shadowForceDirty = true;
+  private lastShadowSnapX = Number.NaN;
+  private lastShadowSnapY = Number.NaN;
+  private lastShadowSnapZ = Number.NaN;
+  private lastShadowExtent = Number.NaN;
+  private lastSunAzimuth = Number.NaN;
+  private lastShadowBillboardWindowKey = '';
 
   private onToggleHudCallback: (() => void) | null = null;
   private onStateUpdateCallback: ((stats: BramblesRenderStats) => void) | null = null;
@@ -163,12 +174,16 @@ export class BramblesSceneOrchestrator {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(this.computeTargetPixelRatio());
     const initW = container.clientWidth || window.innerWidth;
     const initH = container.clientHeight || window.innerHeight;
+    this.viewportWidth = Math.max(1, initW);
+    this.viewportHeight = Math.max(1, initH);
     this.renderer.setSize(initW, initH);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -217,7 +232,7 @@ export class BramblesSceneOrchestrator {
     this.scene.add(this.billboards.group);
     this.scene.add(this.overlays.group);
 
-    // Pool of 12 PointLights dynamically assigned near camera target
+    // Pool of 4 PointLights dynamically assigned near camera target
     for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
       const pl = new THREE.PointLight(0xffdca0, 0, 10, 1.6);
       pl.castShadow = false;
@@ -229,6 +244,7 @@ export class BramblesSceneOrchestrator {
     this.cameraCtrl = new Camera60Controller(map, this.heightfield, this.renderer.domElement, {
       onAnglesChange: (pitchDeg, yawRad) => {
         this.billboards.setCameraAngles(pitchDeg, yawRad);
+        this.shadowForceDirty = true;
       },
       onStateChange: (_state: Camera60State) => {
         this.emitStats();
@@ -313,6 +329,7 @@ export class BramblesSceneOrchestrator {
     this.sneakWx = sneakPos.wx;
     this.sneakWy = sneakPos.wy;
     this.billboards.setSneakWorldPos(this.sneakWx, this.sneakWy);
+    this.shadowForceDirty = true;
 
     const currentSpan = this.cameraCtrl.getState().span;
     const targetPreset: ZoomPreset | undefined = currentSpan > 80 ? '1x' : undefined;
@@ -387,6 +404,9 @@ export class BramblesSceneOrchestrator {
     this.shadowsEnabled = enabled;
     this.renderer.shadowMap.enabled = enabled;
     this.sunLight.castShadow = enabled;
+    if (enabled) {
+      this.shadowForceDirty = true;
+    }
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         if (Array.isArray(obj.material)) {
@@ -489,6 +509,15 @@ export class BramblesSceneOrchestrator {
     this.renderer.dispose();
   }
 
+  private computeTargetPixelRatio(): number {
+    const rawDpr = window.devicePixelRatio || 1;
+    const maxViewportDim = Math.max(window.innerWidth || 0, window.innerHeight || 0);
+    if (maxViewportDim > 0 && maxViewportDim <= 1024 && rawDpr > 1.75) {
+      return 1.75;
+    }
+    return Math.min(rawDpr, 2);
+  }
+
   private updateSunVectors(): void {
     const elRad = THREE.MathUtils.degToRad(this.sunElevationDeg);
     const azRad = THREE.MathUtils.degToRad(this.sunAzimuthDeg);
@@ -498,6 +527,7 @@ export class BramblesSceneOrchestrator {
     this.lightRight.crossVectors(this.worldUpVec, this.sunDir).normalize();
     this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
     this.billboards.setSunDirection(this.sunDir);
+    this.shadowForceDirty = true;
   }
 
   private emitStats(): void {
@@ -507,9 +537,12 @@ export class BramblesSceneOrchestrator {
   private handleResize(): void {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.viewportWidth = Math.max(1, w);
+    this.viewportHeight = Math.max(1, h);
+    this.renderer.setPixelRatio(this.computeTargetPixelRatio());
     this.renderer.setSize(w, h);
     this.cameraCtrl.setViewportSize(w, h);
+    this.shadowForceDirty = true;
     this.renderOnce();
   }
 
@@ -614,17 +647,47 @@ export class BramblesSceneOrchestrator {
   private updateLightingForTarget(): void {
     const state = this.cameraCtrl.getState();
 
-    // 1. Tight 4096x4096 orthographic shadow frustum snapped to light-space texel grid
+    // 1. Cull instanced billboards & contact shadows + terrain crease LOD to visible camera ground rect
+    const aspect = Math.max(0.4, this.viewportWidth / Math.max(1, this.viewportHeight));
+    const pitchScale =
+      Math.sin(THREE.MathUtils.degToRad(60)) /
+      Math.max(0.55, Math.sin(THREE.MathUtils.degToRad(state.pitchDeg)));
+    const rawHalfH = state.span * 0.68 * pitchScale + 12;
+    const rawHalfW = state.span * aspect * 0.62 + 12;
+    const absCosY = Math.abs(Math.cos(state.yawRad));
+    const absSinY = Math.abs(Math.sin(state.yawRad));
+    const halfW = rawHalfW * absCosY + rawHalfH * absSinY;
+    const halfH = rawHalfW * absSinY + rawHalfH * absCosY;
+
+    const centerLx = state.targetWx - this.map.window.wx0;
+    const centerLy = state.targetWy - this.map.window.wy0;
+    const minLx = centerLx - halfW;
+    const maxLx = centerLx + halfW;
+    const minLy = centerLy - halfH;
+    const maxLy = centerLy + halfH;
+
+    this.billboards.updateVisibleWindow(minLx, maxLx, minLy, maxLy, state.span);
+    this.terrain.setZoomSpan(state.span);
+
+    const bucketsX = Math.ceil(this.heightfield.width / BILLBOARD_BUCKET_SIZE);
+    const bucketsY = Math.ceil(this.heightfield.height / BILLBOARD_BUCKET_SIZE);
+    const bx0 = Math.max(0, Math.min(bucketsX - 1, Math.floor(minLx / BILLBOARD_BUCKET_SIZE)));
+    const bx1 = Math.max(0, Math.min(bucketsX - 1, Math.floor(maxLx / BILLBOARD_BUCKET_SIZE)));
+    const by0 = Math.max(0, Math.min(bucketsY - 1, Math.floor(minLy / BILLBOARD_BUCKET_SIZE)));
+    const by1 = Math.max(0, Math.min(bucketsY - 1, Math.floor(maxLy / BILLBOARD_BUCKET_SIZE)));
+    const lodTier = state.span > 150 ? 2 : state.span > 80 ? 1 : 0;
+    const billboardWindowKey = `${bx0},${bx1},${by0},${by1},${lodTier}`;
+
+    // 2. Tight 2048x2048 on-demand orthographic shadow frustum snapped to light-space texel grid
     if (this.shadowsEnabled) {
-      const quantizedSpan = Math.ceil(state.span / 16) * 16;
-      const halfExtent = THREE.MathUtils.clamp(quantizedSpan * 0.9, 30, 110);
-      const texelWorldSize = (halfExtent * 2) / SHADOW_MAP_SIZE;
+      const shadowHalfExtent = Math.round(THREE.MathUtils.clamp(state.span * 0.85 + 10, 28, 155));
+      const texelWorldSize = (shadowHalfExtent * 2) / SHADOW_MAP_SIZE;
 
       this.rawTargetVec.set(state.targetLx, state.targetY, state.targetLz);
       const u =
         Math.round(this.rawTargetVec.dot(this.lightRight) / texelWorldSize) * texelWorldSize;
       const v = Math.round(this.rawTargetVec.dot(this.lightUp) / texelWorldSize) * texelWorldSize;
-      const w = this.rawTargetVec.dot(this.sunDir);
+      const w = Math.round(this.rawTargetVec.dot(this.sunDir) * 2) * 0.5;
 
       this.snappedShadowTarget
         .set(0, 0, 0)
@@ -632,29 +695,53 @@ export class BramblesSceneOrchestrator {
         .addScaledVector(this.lightUp, v)
         .addScaledVector(this.sunDir, w);
 
-      this.sunLight.target.position.copy(this.snappedShadowTarget);
-      this.sunLight.target.updateMatrixWorld();
+      const snapX = this.snappedShadowTarget.x;
+      const snapY = this.snappedShadowTarget.y;
+      const snapZ = this.snappedShadowTarget.z;
+      const shadowDirty =
+        this.shadowForceDirty ||
+        Math.abs(snapX - this.lastShadowSnapX) > 1e-4 ||
+        Math.abs(snapY - this.lastShadowSnapY) > 1e-4 ||
+        Math.abs(snapZ - this.lastShadowSnapZ) > 1e-4 ||
+        shadowHalfExtent !== this.lastShadowExtent ||
+        this.sunAzimuthDeg !== this.lastSunAzimuth ||
+        billboardWindowKey !== this.lastShadowBillboardWindowKey;
 
-      this.sunLight.position.copy(this.snappedShadowTarget).addScaledVector(this.sunDir, 110);
+      if (shadowDirty) {
+        this.shadowForceDirty = false;
+        this.lastShadowSnapX = snapX;
+        this.lastShadowSnapY = snapY;
+        this.lastShadowSnapZ = snapZ;
+        this.lastShadowExtent = shadowHalfExtent;
+        this.lastSunAzimuth = this.sunAzimuthDeg;
+        this.lastShadowBillboardWindowKey = billboardWindowKey;
 
-      const shadowCam = this.sunLight.shadow.camera;
-      if (
-        shadowCam.left !== -halfExtent ||
-        shadowCam.right !== halfExtent ||
-        shadowCam.top !== halfExtent ||
-        shadowCam.bottom !== -halfExtent
-      ) {
-        shadowCam.left = -halfExtent;
-        shadowCam.right = halfExtent;
-        shadowCam.top = halfExtent;
-        shadowCam.bottom = -halfExtent;
-        shadowCam.near = 10;
-        shadowCam.far = 230;
-        shadowCam.updateProjectionMatrix();
+        this.sunLight.target.position.copy(this.snappedShadowTarget);
+        this.sunLight.target.updateMatrixWorld();
+
+        this.sunLight.position.copy(this.snappedShadowTarget).addScaledVector(this.sunDir, 130);
+
+        const shadowCam = this.sunLight.shadow.camera;
+        if (
+          shadowCam.left !== -shadowHalfExtent ||
+          shadowCam.right !== shadowHalfExtent ||
+          shadowCam.top !== shadowHalfExtent ||
+          shadowCam.bottom !== -shadowHalfExtent
+        ) {
+          shadowCam.left = -shadowHalfExtent;
+          shadowCam.right = shadowHalfExtent;
+          shadowCam.top = shadowHalfExtent;
+          shadowCam.bottom = -shadowHalfExtent;
+          shadowCam.near = 5;
+          shadowCam.far = 300;
+          shadowCam.updateProjectionMatrix();
+        }
+
+        this.renderer.shadowMap.needsUpdate = true;
       }
     }
 
-    // 2. Assign pool of 12 PointLights to the closest pointLightPositions near camera target
+    // 3. Assign pool of 4 PointLights to the closest pointLightPositions near camera target
     const candidates = this.billboards.pointLightPositions;
     this.topLightIndices.fill(-1);
     this.topLightDistSq.fill(Number.POSITIVE_INFINITY);
