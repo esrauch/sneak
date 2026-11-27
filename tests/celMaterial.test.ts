@@ -11,9 +11,12 @@ import {
   buildCelCreaseLines,
   createCelCreaseMaterial,
   createCelStandardMaterial,
+  createDefaultCelUniforms,
   isMaterialCelEnabled,
   setMaterialCelEnabled,
+  updateMaterialCelDayNight,
 } from '../src/render3d/celMaterial';
+import { evaluateDayNightCycle } from '../src/render3d/dayNight';
 import { buildBramblesOverlays } from '../src/render3d/overlays';
 import { solveBramblesHeightfield } from '../src/render3d/terrainHeight';
 import { applyWaterCelShaderPatch, buildBramblesTerrainGroup } from '../src/render3d/terrainMesh';
@@ -149,15 +152,45 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
     mat.onBeforeCompile(mockShader, {} as THREE.WebGLRenderer);
 
     expect(mockShader.uniforms.uCelEnabled?.value).toBe(1.0);
+    expect(mockShader.uniforms.uPointGlowScale?.value).toBe(1.0);
+    expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).x).toBeCloseTo(1.07, 2);
+    expect((mockShader.uniforms.uCelShadowTint?.value as THREE.Vector3).z).toBeCloseTo(0.72, 2);
+    expect((mockShader.uniforms.uCelRimTint?.value as THREE.Vector3).z).toBeCloseTo(0.34, 2);
     expect(mockShader.fragmentShader).toContain('uniform float uCelEnabled;');
+    expect(mockShader.fragmentShader).toContain('uniform vec3 uCelSunTint;');
+    expect(mockShader.fragmentShader).toContain('uniform vec3 uCelShadowTint;');
+    expect(mockShader.fragmentShader).toContain('uniform vec3 uCelRimTint;');
+    expect(mockShader.fragmentShader).toContain('uniform float uPointGlowScale;');
     expect(mockShader.fragmentShader).toContain('RE_Direct_BramblesCel');
     expect(mockShader.fragmentShader).toContain('celDirUnshadowedColor = directionalLight.color;');
     expect(mockShader.fragmentShader).not.toContain('bandMid');
-    expect(mockShader.fragmentShader).toContain('bandShadow');
-    expect(mockShader.fragmentShader).toContain('bandSun');
+    expect(mockShader.fragmentShader).not.toContain('const vec3 bandShadow');
+    expect(mockShader.fragmentShader).not.toContain('const vec3 bandSun');
+    expect(mockShader.fragmentShader).toContain('vec3 bandShadow = uCelShadowTint;');
+    expect(mockShader.fragmentShader).toContain('vec3 bandSun = uCelSunTint;');
     expect(mockShader.fragmentShader).toContain('rimBand');
     expect(mockShader.fragmentShader).toContain('smoothstep( 0.46, 0.54, shadowLevel )');
     expect(mockShader.fragmentShader).not.toContain('#include <lights_fragment_begin>');
+
+    // Live Day -> Sunset -> Night uniform updates without shader recompilation
+    const sunsetSample = evaluateDayNightCycle(17.2);
+    updateMaterialCelDayNight(mat, sunsetSample);
+    expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).x).toBeGreaterThan(1.1);
+    expect(mockShader.uniforms.uPointGlowScale?.value).toBeCloseTo(sunsetSample.pointGlowScale, 4);
+
+    const nightSample = evaluateDayNightCycle(0.0);
+    updateMaterialCelDayNight(mat, nightSample);
+    expect((mockShader.uniforms.uCelShadowTint?.value as THREE.Vector3).x).toBeCloseTo(0.13, 2);
+    expect((mockShader.uniforms.uCelShadowTint?.value as THREE.Vector3).y).toBeCloseTo(0.21, 2);
+    expect((mockShader.uniforms.uCelShadowTint?.value as THREE.Vector3).z).toBeCloseTo(0.43, 2);
+    expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).x).toBeCloseTo(0.27, 2);
+    expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).y).toBeCloseTo(0.39, 2);
+    expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).z).toBeCloseTo(0.66, 2);
+    expect(mockShader.uniforms.uPointGlowScale?.value).toBeCloseTo(2.25, 3);
+
+    const defaultUniforms = createDefaultCelUniforms({ celEnabled: false, pointGlowScale: 1.5 });
+    expect(defaultUniforms.uCelEnabled.value).toBe(0.0);
+    expect(defaultUniforms.uPointGlowScale.value).toBe(1.5);
 
     const resolvedFrag = resolveAllShaderChunks(mockShader.fragmentShader);
     expect(resolvedFrag).not.toContain('#include');

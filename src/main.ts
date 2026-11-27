@@ -13,6 +13,12 @@ export interface BramblesWindowApi {
   setZoom(z: ZoomPreset | 'overview' | number): void;
   setProjection(mode: ProjectionMode): void;
   setPitch(deg: number): void;
+  setTimeOfDay(hours: number): void;
+  getTimeOfDay(): number;
+  setDayNightPlaying(playing: boolean): void;
+  isDayNightPlaying(): boolean;
+  setSunAzimuth(deg: number): void;
+  getSunAzimuth(): number;
   setHudVisible(visible: boolean): void;
   setCelShading(enabled: boolean): void;
   setShadowsEnabled(enabled: boolean): void;
@@ -51,6 +57,12 @@ async function boot(): Promise<void> {
       setZoom: (z: ZoomPreset | 'overview' | number) => orchestrator.setZoom(z, true),
       setProjection: (mode: ProjectionMode) => orchestrator.setProjection(mode, true),
       setPitch: (deg: number) => orchestrator.setPitch(deg, false, true),
+      setTimeOfDay: (hours: number) => orchestrator.setTimeOfDay(hours),
+      getTimeOfDay: () => orchestrator.getTimeOfDay(),
+      setDayNightPlaying: (playing: boolean) => orchestrator.setDayNightPlaying(playing),
+      isDayNightPlaying: () => orchestrator.isDayNightPlaying(),
+      setSunAzimuth: (deg: number) => orchestrator.setSunAzimuth(deg),
+      getSunAzimuth: () => orchestrator.getSunAzimuth(),
       setHudVisible: (visible: boolean) => {
         hud.setVisible(visible);
         orchestrator.renderOnce();

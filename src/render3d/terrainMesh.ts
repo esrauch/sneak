@@ -4,10 +4,14 @@ import {
   buildCelCreaseLines,
   type CelShaderPatchTarget,
   type CelUniforms,
+  type CelUniformsInput,
   createCelCreaseMaterial,
   createCelStandardMaterial,
+  createDefaultCelUniforms,
   setMaterialCelEnabled,
+  updateMaterialCelDayNight,
 } from './celMaterial';
+import type { DayNightSample } from './dayNight';
 import {
   type BiomeOwner,
   type BramblesHeightfield,
@@ -23,6 +27,7 @@ import {
 export interface TerrainMeshHandle {
   group: THREE.Group;
   setCelShading(enabled: boolean): void;
+  setDayNightSample(sample: DayNightSample): void;
   setZoomSpan(spanTiles: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
@@ -40,7 +45,13 @@ const SHORE_CHAMFER_PASSES = 8;
 
 export interface WaterCelUniforms extends CelUniforms {
   uWaterTime: { value: number };
+  uWaterDayNightTint: { value: THREE.Vector3 };
 }
+
+export type WaterCelUniformsInput = CelUniformsInput & {
+  uWaterTime: { value: number };
+  uWaterDayNightTint?: { value: THREE.Vector3 };
+};
 
 export interface HydrologyNodeSpec {
   id: string;
@@ -81,6 +92,7 @@ export interface BramblesWaterFields {
 
 const WATER_CEL_PARS_FRAGMENT = /* glsl */ `
 uniform float uWaterTime;
+uniform vec3 uWaterDayNightTint;
 varying float vIsShallow;
 varying vec2 vWaterFlow;
 varying float vShoreDist;
@@ -296,10 +308,13 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 
 export function applyWaterCelShaderPatch(
   shader: CelShaderPatchTarget,
-  waterUniforms: WaterCelUniforms,
+  waterUniforms: WaterCelUniformsInput,
 ): void {
   applyCelShaderPatch(shader, waterUniforms);
   shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
+  shader.uniforms.uWaterDayNightTint = waterUniforms.uWaterDayNightTint ?? {
+    value: new THREE.Vector3(1, 1, 1),
+  };
 
   const vertCommonAnchor = '#include <common>';
   const vertBeginAnchor = '#include <begin_vertex>';
@@ -307,7 +322,7 @@ export function applyWaterCelShaderPatch(
   const fragMapAnchor = '#include <map_fragment>';
   const celDirectShadeAnchor = 'vec3 celShade = mix( bandShadow, bandSun, sunBand );';
   const celIndirectShadeAnchor =
-    'reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 0.43, 0.54, 0.72 );';
+    'reflectedLight.indirectDiffuse += material.diffuseColor * uCelShadowTint;';
 
   if (
     !shader.vertexShader.includes(vertCommonAnchor) ||
@@ -356,19 +371,19 @@ varying vec3 vWaterWorldNormal;`,
     .replace(
       celDirectShadeAnchor,
       `vec3 celShade = vWaterMode > 1.5
-			? mix( vec3( 0.88, 0.93, 0.99 ), vec3( 1.04, 1.03, 0.98 ), sunBand )
+			? mix( mix( bandShadow, vec3( 0.88, 0.93, 0.99 ), 0.65 ), mix( bandSun, vec3( 1.04, 1.03, 0.98 ), 0.55 ), sunBand )
 			: mix( bandShadow, bandSun, sunBand );`,
     )
     .replace(
       celIndirectShadeAnchor,
-      `reflectedLight.indirectDiffuse += material.diffuseColor * ( vWaterMode > 1.5 ? vec3( 0.88, 0.93, 0.99 ) : vec3( 0.43, 0.54, 0.72 ) );`,
+      `reflectedLight.indirectDiffuse += material.diffuseColor * ( vWaterMode > 1.5 ? mix( uCelShadowTint, vec3( 0.88, 0.93, 0.99 ), 0.65 ) : uCelShadowTint );`,
     )
     .replace(
       fragMapAnchor,
       `${fragMapAnchor}
 	if ( uCelEnabled > 0.5 ) {
 		float wwWaterAlpha = 1.0;
-		diffuseColor.rgb = evaluateWindWakerWaterLinear( wwWaterAlpha );
+		diffuseColor.rgb = evaluateWindWakerWaterLinear( wwWaterAlpha ) * uWaterDayNightTint;
 		if ( vWaterMode >= 2.5 ) {
 			if ( wwWaterAlpha < 0.02 ) {
 				discard;
@@ -1920,7 +1935,7 @@ export function buildBramblesTerrainGroup(
     metalness: 0.02,
   });
   const terrainCelUniforms = (terrainMat.userData as { celUniforms?: CelUniforms }).celUniforms;
-  terrainMat.customProgramCacheKey = () => 'brambles-terrain-tiled-cel-v1';
+  terrainMat.customProgramCacheKey = () => 'brambles-terrain-tiled-cel-v2';
   terrainMat.onBeforeCompile = (shader) => {
     if (terrainCelUniforms) {
       applyCelShaderPatch(shader, terrainCelUniforms);
@@ -1940,12 +1955,12 @@ export function buildBramblesTerrainGroup(
     polygonOffsetUnits: -1,
   });
   const waterUniforms: WaterCelUniforms = {
-    uCelEnabled: { value: 1.0 },
-    uSunIntensity: { value: 1.62 },
+    ...createDefaultCelUniforms(),
     uWaterTime: { value: 0.0 },
+    uWaterDayNightTint: { value: new THREE.Vector3(1, 1, 1) },
   };
   (waterMat.userData as { celUniforms?: CelUniforms }).celUniforms = waterUniforms;
-  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v4';
+  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v5';
   waterMat.onBeforeCompile = (shader) => {
     applyWaterCelShaderPatch(shader, waterUniforms);
   };
@@ -2541,6 +2556,15 @@ export function buildBramblesTerrainGroup(
       setMaterialCelEnabled(terrainMat, enabled);
       setMaterialCelEnabled(waterMat, enabled);
       syncCreaseVisibility();
+    },
+    setDayNightSample(sample: DayNightSample): void {
+      updateMaterialCelDayNight(terrainMat, sample);
+      updateMaterialCelDayNight(waterMat, sample);
+      waterUniforms.uWaterDayNightTint.value.set(
+        sample.waterTint.r,
+        sample.waterTint.g,
+        sample.waterTint.b,
+      );
     },
     setZoomSpan(spanTiles: number): void {
       const showCreases = spanTiles <= OVERVIEW_CREASE_HIDE_SPAN;

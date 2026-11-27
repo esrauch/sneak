@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { DayNightSample, RgbVec3 } from './dayNight';
 
 export interface CelUniforms {
   uCelEnabled: { value: number };
   uSunIntensity: { value: number };
+  uCelSunTint: { value: THREE.Vector3 };
+  uCelShadowTint: { value: THREE.Vector3 };
+  uCelRimTint: { value: THREE.Vector3 };
+  uPointGlowScale: { value: number };
 }
+
+export type CelUniformsInput = Pick<CelUniforms, 'uCelEnabled' | 'uSunIntensity'> &
+  Partial<Omit<CelUniforms, 'uCelEnabled' | 'uSunIntensity'>>;
 
 export interface CelShaderPatchTarget {
   uniforms: Record<string, THREE.IUniform>;
@@ -15,6 +23,10 @@ export interface CelShaderPatchTarget {
 export interface CelStandardMaterialOptions {
   celEnabled?: boolean;
   sunIntensity?: number;
+  celSunTint?: RgbVec3;
+  celShadowTint?: RgbVec3;
+  celRimTint?: RgbVec3;
+  pointGlowScale?: number;
 }
 
 export interface CelCreaseOptions {
@@ -30,9 +42,17 @@ interface CelMaterialUserData {
   celUniforms?: CelUniforms;
 }
 
+const DEFAULT_CEL_SUN_TINT: RgbVec3 = { r: 1.07, g: 1.04, b: 0.96 };
+const DEFAULT_CEL_SHADOW_TINT: RgbVec3 = { r: 0.43, g: 0.54, b: 0.72 };
+const DEFAULT_CEL_RIM_TINT: RgbVec3 = { r: 0.22, g: 0.28, b: 0.34 };
+
 const CEL_PARS_INJECTION = /* glsl */ `
 uniform float uCelEnabled;
 uniform float uSunIntensity;
+uniform vec3 uCelSunTint;
+uniform vec3 uCelShadowTint;
+uniform vec3 uCelRimTint;
+uniform float uPointGlowScale;
 int celLightKind = 0;
 vec3 celDirUnshadowedColor = vec3( 1.0 );
 float celDirHandled = 0.0;
@@ -68,8 +88,8 @@ void RE_Direct_BramblesCel(
 		float outerRing = smoothstep( 0.065, 0.075, pLit );
 		float innerRing = smoothstep( 0.27, 0.29, pLit );
 		vec3 lightTint = directLight.color / pPeak;
-		vec3 outerGlow = mix( vec3( 1.0, 0.76, 0.38 ), lightTint, 0.50 ) * 0.22;
-		vec3 innerGlow = mix( vec3( 1.0, 0.92, 0.62 ), lightTint, 0.40 ) * 0.28;
+		vec3 outerGlow = mix( vec3( 1.0, 0.76, 0.38 ), lightTint, 0.50 ) * ( 0.22 * uPointGlowScale );
+		vec3 innerGlow = mix( vec3( 1.0, 0.92, 0.62 ), lightTint, 0.40 ) * ( 0.28 * uPointGlowScale );
 		reflectedLight.directDiffuse += material.diffuseColor * ( outerGlow * outerRing + innerGlow * innerRing );
 		return;
 	}
@@ -85,15 +105,15 @@ void RE_Direct_BramblesCel(
 		float shadowCut = smoothstep( 0.46, 0.54, shadowLevel );
 		float sunBand = ndlPass * shadowCut;
 
-		const vec3 bandShadow = vec3( 0.43, 0.54, 0.72 );
-		const vec3 bandSun = vec3( 1.07, 1.04, 0.96 );
+		vec3 bandShadow = uCelShadowTint;
+		vec3 bandSun = uCelSunTint;
 		vec3 celShade = mix( bandShadow, bandSun, sunBand );
 
 		// GameCube TEV shadow-state grazing rim light on non-flat 3D walls, slopes & roofs
 		vec3 worldNormal = normalize( inverseTransformDirection( geometryNormal, viewMatrix ) );
 		float ndv = clamp( dot( geometryNormal, geometryViewDir ), 0.0, 1.0 );
 		float rimBand = smoothstep( 0.72, 0.76, 1.0 - ndv ) * ( 1.0 - sunBand ) * ( 1.0 - smoothstep( 0.88, 0.95, abs( worldNormal.y ) ) );
-		celShade += vec3( 0.22, 0.28, 0.34 ) * rimBand;
+		celShade += uCelRimTint * rimBand;
 
 		reflectedLight.directDiffuse += material.diffuseColor * celShade;
 
@@ -125,7 +145,7 @@ void RE_IndirectDiffuse_BramblesCel(
 		return;
 	}
 	if ( celDirHandled < 0.5 ) {
-		reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 0.43, 0.54, 0.72 );
+		reflectedLight.indirectDiffuse += material.diffuseColor * uCelShadowTint;
 	}
 }
 
@@ -154,6 +174,24 @@ void RE_IndirectSpecular_BramblesCel(
 #define RE_IndirectSpecular RE_IndirectSpecular_BramblesCel
 `;
 
+/**
+ * Creates a fresh set of Wind Waker cel-shading uniforms initialized to crisp midday defaults
+ * (or custom initial overrides).
+ */
+export function createDefaultCelUniforms(options: CelStandardMaterialOptions = {}): CelUniforms {
+  const sunTint = options.celSunTint ?? DEFAULT_CEL_SUN_TINT;
+  const shadowTint = options.celShadowTint ?? DEFAULT_CEL_SHADOW_TINT;
+  const rimTint = options.celRimTint ?? DEFAULT_CEL_RIM_TINT;
+  return {
+    uCelEnabled: { value: options.celEnabled === false ? 0.0 : 1.0 },
+    uSunIntensity: { value: options.sunIntensity ?? 1.62 },
+    uCelSunTint: { value: new THREE.Vector3(sunTint.r, sunTint.g, sunTint.b) },
+    uCelShadowTint: { value: new THREE.Vector3(shadowTint.r, shadowTint.g, shadowTint.b) },
+    uCelRimTint: { value: new THREE.Vector3(rimTint.r, rimTint.g, rimTint.b) },
+    uPointGlowScale: { value: options.pointGlowScale ?? 1.0 },
+  };
+}
+
 export function buildPatchedLightsFragmentBegin(): string {
   const baseChunk = THREE.ShaderChunk.lights_fragment_begin;
   const pointAnchor = 'getPointLightInfo( pointLight, geometryPosition, directLight );';
@@ -180,11 +218,34 @@ export function buildPatchedLightsFragmentBegin(): string {
 /**
  * Patches a Three.js r174 MeshStandardMaterial shader program with live-toggleable
  * binary 2-band Wind Waker directional + cutout cast-shadow cel shading, GameCube TEV rim light,
- * and 2-ring hard-stepped point-light pools.
+ * 2-ring hard-stepped point-light pools, and dynamic Day/Sunset/Night cel tint uniforms.
  */
-export function applyCelShaderPatch(shader: CelShaderPatchTarget, celUniforms: CelUniforms): void {
+export function applyCelShaderPatch(
+  shader: CelShaderPatchTarget,
+  celUniforms: CelUniformsInput,
+): void {
   shader.uniforms.uCelEnabled = celUniforms.uCelEnabled;
   shader.uniforms.uSunIntensity = celUniforms.uSunIntensity;
+  if (
+    celUniforms.uCelSunTint &&
+    celUniforms.uCelShadowTint &&
+    celUniforms.uCelRimTint &&
+    celUniforms.uPointGlowScale
+  ) {
+    shader.uniforms.uCelSunTint = celUniforms.uCelSunTint;
+    shader.uniforms.uCelShadowTint = celUniforms.uCelShadowTint;
+    shader.uniforms.uCelRimTint = celUniforms.uCelRimTint;
+    shader.uniforms.uPointGlowScale = celUniforms.uPointGlowScale;
+  } else {
+    const fallback = createDefaultCelUniforms({
+      celEnabled: celUniforms.uCelEnabled.value > 0.5,
+      sunIntensity: celUniforms.uSunIntensity.value,
+    });
+    shader.uniforms.uCelSunTint = celUniforms.uCelSunTint ?? fallback.uCelSunTint;
+    shader.uniforms.uCelShadowTint = celUniforms.uCelShadowTint ?? fallback.uCelShadowTint;
+    shader.uniforms.uCelRimTint = celUniforms.uCelRimTint ?? fallback.uCelRimTint;
+    shader.uniforms.uPointGlowScale = celUniforms.uPointGlowScale ?? fallback.uPointGlowScale;
+  }
 
   const parsAnchor = '#include <lights_physical_pars_fragment>';
   const beginAnchor = '#include <lights_fragment_begin>';
@@ -202,19 +263,16 @@ export function applyCelShaderPatch(shader: CelShaderPatchTarget, celUniforms: C
 }
 
 /**
- * Creates a MeshStandardMaterial wired with Wind Waker binary 2-tone cel shading + live `uCelEnabled` uniform.
+ * Creates a MeshStandardMaterial wired with Wind Waker binary 2-tone cel shading + live Day/Night uniforms.
  */
 export function createCelStandardMaterial(
   params: THREE.MeshStandardMaterialParameters,
   options: CelStandardMaterialOptions = {},
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial(params);
-  const celUniforms: CelUniforms = {
-    uCelEnabled: { value: options.celEnabled === false ? 0.0 : 1.0 },
-    uSunIntensity: { value: options.sunIntensity ?? 1.62 },
-  };
+  const celUniforms = createDefaultCelUniforms(options);
   (mat.userData as CelMaterialUserData).celUniforms = celUniforms;
-  mat.customProgramCacheKey = () => 'brambles-cel-standard-v2';
+  mat.customProgramCacheKey = () => 'brambles-cel-standard-v3';
   mat.onBeforeCompile = (shader) => {
     applyCelShaderPatch(shader, celUniforms);
   };
@@ -234,6 +292,32 @@ export function setMaterialCelEnabled(mat: THREE.Material, enabled: boolean): vo
 export function isMaterialCelEnabled(mat: THREE.Material): boolean {
   const celUniforms = (mat.userData as CelMaterialUserData).celUniforms;
   return celUniforms ? celUniforms.uCelEnabled.value > 0.5 : false;
+}
+
+/**
+ * Updates Day / Sunset / Moonlit Night cel-shading tint uniforms live on a `CelUniforms` bundle.
+ */
+export function updateCelUniformsDayNight(celUniforms: CelUniforms, sample: DayNightSample): void {
+  celUniforms.uSunIntensity.value = sample.pbrSunIntensity;
+  celUniforms.uCelSunTint.value.set(sample.celSunTint.r, sample.celSunTint.g, sample.celSunTint.b);
+  celUniforms.uCelShadowTint.value.set(
+    sample.celShadowTint.r,
+    sample.celShadowTint.g,
+    sample.celShadowTint.b,
+  );
+  celUniforms.uCelRimTint.value.set(sample.celRimTint.r, sample.celRimTint.g, sample.celRimTint.b);
+  celUniforms.uPointGlowScale.value = sample.pointGlowScale;
+}
+
+/**
+ * Updates Day / Sunset / Moonlit Night cel-shading tint uniforms live on a cel-patched material
+ * without recompiling WebGL shaders.
+ */
+export function updateMaterialCelDayNight(mat: THREE.Material, sample: DayNightSample): void {
+  const celUniforms = (mat.userData as CelMaterialUserData).celUniforms;
+  if (celUniforms) {
+    updateCelUniformsDayNight(celUniforms, sample);
+  }
 }
 
 /**

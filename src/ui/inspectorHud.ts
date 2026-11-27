@@ -5,6 +5,19 @@ import {
 } from '../render3d/bramblesRenderer';
 import { type ZoomPreset } from '../render3d/camera60';
 
+interface TimePresetSpec {
+  label: 'Dawn' | 'Noon' | 'Sunset' | 'Night';
+  hours: number;
+  clockHint: string;
+}
+
+const TIME_PRESETS: readonly TimePresetSpec[] = [
+  { label: 'Dawn', hours: 6 + 50 / 60, clockHint: '06:50' },
+  { label: 'Noon', hours: 12.0, clockHint: '12:00' },
+  { label: 'Sunset', hours: 17.25, clockHint: '17:15' },
+  { label: 'Night', hours: 23.5, clockHint: '23:30' },
+];
+
 const HUD_STYLES = `
 .brambles-hud-root {
   position: absolute;
@@ -97,6 +110,15 @@ const HUD_STYLES = `
   color: #181e16;
   box-shadow: 0 1px 6px rgba(216, 171, 78, 0.35);
 }
+.brambles-pill-compact {
+  padding: 5px 6px;
+  font-size: 10.5px;
+}
+.brambles-daynight-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
 .brambles-slider-wrap {
   display: inline-flex;
   align-items: center;
@@ -114,17 +136,21 @@ const HUD_STYLES = `
   cursor: pointer;
   margin: 0;
 }
+.brambles-slider-wrap input.brambles-time-slider {
+  width: 82px;
+}
 .brambles-pitch-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-width: 28px;
   text-align: right;
   color: #f5dea0;
 }
-.brambles-sun-val {
+.brambles-time-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  min-width: 34px;
+  min-width: 98px;
   text-align: right;
   color: #f5dea0;
+  white-space: nowrap;
 }
 .brambles-hud-bookmarks {
   display: flex;
@@ -148,6 +174,23 @@ const HUD_STYLES = `
 }
 `;
 
+function wrappedHourDistance(a: number, b: number): number {
+  const diff = Math.abs((((a - b) % 24) + 24) % 24);
+  return Math.min(diff, 24 - diff);
+}
+
+function formatDayNightBadge(stats: BramblesRenderStats): string {
+  const icon =
+    stats.phaseLabel === 'Night' || stats.activeBody === 'moon'
+      ? '🌙'
+      : stats.phaseLabel === 'Sunset'
+        ? '🌅'
+        : '☀';
+  const az = Math.round(stats.sunAzimuthDeg);
+  const azText = az > 0 ? `+${az}°` : `${az}°`;
+  return `${icon} ${stats.timeLabel} (${azText})`;
+}
+
 export class InspectorHud {
   private readonly orchestrator: BramblesSceneOrchestrator;
   private readonly root: HTMLDivElement;
@@ -158,8 +201,10 @@ export class InspectorHud {
   private readonly perspOrthoBtn: HTMLButtonElement;
   private readonly pitchSlider: HTMLInputElement;
   private readonly pitchValEl: HTMLSpanElement;
-  private readonly sunSlider: HTMLInputElement;
-  private readonly sunValEl: HTMLSpanElement;
+  private readonly dayNightPlayBtn: HTMLButtonElement;
+  private readonly timeSlider: HTMLInputElement;
+  private readonly timeValEl: HTMLSpanElement;
+  private readonly timePresetBtns: Array<{ preset: TimePresetSpec; btn: HTMLButtonElement }> = [];
   private readonly celBtn: HTMLButtonElement;
   private readonly shadowsBtn: HTMLButtonElement;
   private readonly raysBtn: HTMLButtonElement;
@@ -188,7 +233,7 @@ export class InspectorHud {
     titleEl.textContent = '1. The Brambles — 60° Diorama';
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
-    subEl.textContent = 'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · C Cel';
+    subEl.textContent = 'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · C Cel';
     titleGroup.append(titleEl, subEl);
 
     const controlsRow = document.createElement('div');
@@ -242,28 +287,52 @@ export class InspectorHud {
     });
     sliderWrap.append(sliderLabel, this.pitchSlider, this.pitchValEl);
 
-    // Sun azimuth slider -180° to +180° right beside Pitch
-    const sunWrap = document.createElement('label');
-    sunWrap.className = 'brambles-slider-wrap';
-    sunWrap.title = 'Sweep 36° raking sun azimuth (-180°..+180°)';
-    const sunLabel = document.createElement('span');
-    sunLabel.textContent = 'Sun';
-    this.sunSlider = document.createElement('input');
-    this.sunSlider.type = 'range';
-    this.sunSlider.min = '-180';
-    this.sunSlider.max = '180';
-    this.sunSlider.step = '1';
-    this.sunSlider.value = '-58';
-    this.sunValEl = document.createElement('span');
-    this.sunValEl.className = 'brambles-sun-val';
-    this.sunValEl.textContent = '-58°';
-    this.sunSlider.addEventListener('input', () => {
-      const deg = Number(this.sunSlider.value);
-      this.orchestrator.setSunAzimuth(deg);
-    });
-    sunWrap.append(sunLabel, this.sunSlider, this.sunValEl);
+    // Day/Night Iteration Bar right beside Pitch: [⏸/▶] + Time scrubber + Dawn / Noon / Sunset / Night
+    const dayNightGroup = document.createElement('div');
+    dayNightGroup.className = 'brambles-daynight-group';
 
-    controlsRow.append(sliderWrap, reset60Btn, sunWrap);
+    this.dayNightPlayBtn = this.makePill('⏸', () => {
+      this.orchestrator.setDayNightPlaying(!this.orchestrator.isDayNightPlaying());
+    });
+    this.dayNightPlayBtn.title = 'Play / Pause Day-Night Cycle (T)';
+
+    const timeWrap = document.createElement('label');
+    timeWrap.className = 'brambles-slider-wrap';
+    timeWrap.title = 'Scrub Wind Waker 24h Day / Sunset / Moonlight Cycle (pauses auto-play)';
+    const timeLabel = document.createElement('span');
+    timeLabel.textContent = 'Time';
+    this.timeSlider = document.createElement('input');
+    this.timeSlider.type = 'range';
+    this.timeSlider.className = 'brambles-time-slider';
+    this.timeSlider.min = '0';
+    this.timeSlider.max = '24';
+    this.timeSlider.step = '0.05';
+    this.timeSlider.value = '15.2';
+    this.timeValEl = document.createElement('span');
+    this.timeValEl.className = 'brambles-time-val';
+    this.timeValEl.textContent = '☀ 15:12 (+32°)';
+    this.timeSlider.addEventListener('input', () => {
+      const hours = Number(this.timeSlider.value);
+      this.orchestrator.setDayNightPlaying(false);
+      this.orchestrator.setTimeOfDay(hours);
+    });
+    timeWrap.append(timeLabel, this.timeSlider, this.timeValEl);
+
+    dayNightGroup.append(this.dayNightPlayBtn, timeWrap);
+
+    for (let i = 0; i < TIME_PRESETS.length; i++) {
+      const preset = TIME_PRESETS[i];
+      const btn = this.makePill(preset.label, () => {
+        this.orchestrator.setDayNightPlaying(false);
+        this.orchestrator.setTimeOfDay(preset.hours);
+      });
+      btn.classList.add('brambles-pill-compact');
+      btn.title = `Jump to ${preset.label} (${preset.clockHint})`;
+      this.timePresetBtns.push({ preset, btn });
+      dayNightGroup.appendChild(btn);
+    }
+
+    controlsRow.append(sliderWrap, reset60Btn, dayNightGroup);
 
     controlsRow.appendChild(this.makeSep());
 
@@ -315,7 +384,7 @@ export class InspectorHud {
 
     const hintEl = document.createElement('span');
     hintEl.className = 'brambles-hint';
-    hintEl.textContent = 'Press C for Cel · Sweep Sun slider · H to toggle HUD';
+    hintEl.textContent = 'Press T to Play/Pause Day-Night · C for Cel · H to toggle HUD';
     bottomBar.appendChild(hintEl);
 
     this.root.append(topBar, bottomBar);
@@ -382,9 +451,21 @@ export class InspectorHud {
     this.pitchSlider.value = String(stats.pitchDeg);
     this.pitchValEl.textContent = `${Math.round(stats.pitchDeg)}°`;
 
-    const sunDeg = Math.round(stats.sunAzimuthDeg);
-    this.sunSlider.value = String(sunDeg);
-    this.sunValEl.textContent = `${sunDeg}°`;
+    this.dayNightPlayBtn.textContent = stats.dayNightPlaying ? '⏸' : '▶';
+    this.dayNightPlayBtn.classList.toggle('is-active', stats.dayNightPlaying);
+
+    if (document.activeElement !== this.timeSlider) {
+      this.timeSlider.value = stats.timeOfDayHours.toFixed(2);
+    }
+    this.timeValEl.textContent = formatDayNightBadge(stats);
+
+    for (let i = 0; i < this.timePresetBtns.length; i++) {
+      const item = this.timePresetBtns[i];
+      const isNear =
+        !stats.dayNightPlaying &&
+        wrappedHourDistance(stats.timeOfDayHours, item.preset.hours) < 0.16;
+      item.btn.classList.toggle('is-active', isNear);
+    }
 
     this.celBtn.classList.toggle('is-active', stats.celShadingEnabled);
     this.shadowsBtn.classList.toggle('is-active', stats.shadowsEnabled);

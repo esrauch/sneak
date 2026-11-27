@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createCelStandardMaterial, setMaterialCelEnabled } from './celMaterial';
+import {
+  createCelStandardMaterial,
+  setMaterialCelEnabled,
+  updateMaterialCelDayNight,
+} from './celMaterial';
+import type { DayNightSample } from './dayNight';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
@@ -12,6 +17,7 @@ import {
 export interface OverlaysHandle {
   group: THREE.Group;
   setCelShading(enabled: boolean): void;
+  setDayNightSample(sample: DayNightSample): void;
   setRaysVisible(visible: boolean): void;
   setDebugRingsVisible(visible: boolean): void;
   update(elapsedSec: number): void;
@@ -133,6 +139,8 @@ export function buildBramblesOverlays(
   // Shared materials
   const laserCoreMat = new THREE.MeshBasicMaterial({
     color: 0xfffbe6,
+    transparent: true,
+    opacity: 1.0,
   });
   const laserHaloMat = new THREE.MeshBasicMaterial({
     color: 0xffe082,
@@ -452,12 +460,46 @@ export function buildBramblesOverlays(
     debugRingsGroup.add(ringMesh);
   }
 
+  const sunCoreColor = new THREE.Color(0xfffbe6);
+  const sunsetCoreColor = new THREE.Color(0xfff0c2);
+  const moonCoreColor = new THREE.Color(0xbfd8ff);
+  const sunHaloColor = new THREE.Color(0xffe082);
+  const sunsetHaloColor = new THREE.Color(0xffbe66);
+  const moonHaloColor = new THREE.Color(0x9bc4ff);
+
+  let currentSunbeamIntensity = 1.0;
+  let lastElapsedSec = 0;
+
   return {
     group,
     setCelShading(enabled: boolean): void {
       setMaterialCelEnabled(ziplineRopeMat, enabled);
       setMaterialCelEnabled(timberPostMat, enabled);
       setMaterialCelEnabled(ironHardwareMat, enabled);
+    },
+    setDayNightSample(sample: DayNightSample): void {
+      updateMaterialCelDayNight(ziplineRopeMat, sample);
+      updateMaterialCelDayNight(timberPostMat, sample);
+      updateMaterialCelDayNight(ironHardwareMat, sample);
+      postShadowMat.opacity = sample.contactShadowOpacity;
+
+      currentSunbeamIntensity = THREE.MathUtils.clamp(sample.sunbeamIntensity, 0, 1.25);
+      const moonMix = 1 - THREE.MathUtils.smoothstep(currentSunbeamIntensity, 0.28, 0.68);
+      const warmMix =
+        sample.phaseLabel === 'Sunset' || sample.phaseLabel === 'Dawn' ? 1 - moonMix : 0;
+
+      laserCoreMat.color
+        .copy(sunCoreColor)
+        .lerp(sunsetCoreColor, warmMix * 0.75)
+        .lerp(moonCoreColor, moonMix);
+      laserHaloMat.color
+        .copy(sunHaloColor)
+        .lerp(sunsetHaloColor, warmMix * 0.8)
+        .lerp(moonHaloColor, moonMix);
+
+      laserCoreMat.opacity = THREE.MathUtils.clamp(0.36 + 0.64 * currentSunbeamIntensity, 0.42, 1);
+      const pulse = 0.5 + 0.5 * Math.sin(lastElapsedSec * 3.4);
+      laserHaloMat.opacity = (0.22 + 0.12 * pulse) * Math.max(0.28, currentSunbeamIntensity);
     },
     setRaysVisible(visible: boolean): void {
       raysGroup.visible = visible;
@@ -467,8 +509,9 @@ export function buildBramblesOverlays(
       debugRingsGroup.visible = visible;
     },
     update(elapsedSec: number): void {
+      lastElapsedSec = elapsedSec;
       const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 3.4);
-      laserHaloMat.opacity = 0.22 + 0.12 * pulse;
+      laserHaloMat.opacity = (0.22 + 0.12 * pulse) * Math.max(0.28, currentSunbeamIntensity);
       if (debugRingsGroup.visible) {
         const ringPulse = 0.5 + 0.5 * Math.sin(elapsedSec * 2.2);
         owlRingMat.opacity = 0.34 + 0.14 * ringPulse;

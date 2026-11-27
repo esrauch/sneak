@@ -4,7 +4,9 @@ import {
   createCelCreaseMaterial,
   createCelStandardMaterial,
   setMaterialCelEnabled,
+  updateMaterialCelDayNight,
 } from './celMaterial';
+import type { DayNightSample } from './dayNight';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
@@ -31,6 +33,7 @@ export interface Buildings3DHandle {
   group: THREE.Group;
   nookLintels: NookLintelAnchor[];
   setCelShading(enabled: boolean): void;
+  setDayNightSample(sample: DayNightSample): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
@@ -2980,6 +2983,8 @@ export function buildBramblesBuildings(
   group.add(emissiveMesh);
 
   let lastAnimParity = 0;
+  let lastElapsedSec = 0;
+  let currentPointGlowScale = 1.0;
 
   return {
     group,
@@ -2994,14 +2999,22 @@ export function buildBramblesBuildings(
         }
       }
     },
+    setDayNightSample(sample: DayNightSample): void {
+      updateMaterialCelDayNight(staticMat, sample);
+      updateMaterialCelDayNight(emissiveMat, sample);
+      currentPointGlowScale = sample.pointGlowScale;
+      emissiveMat.emissiveIntensity =
+        (0.42 + 0.08 * Math.sin(lastElapsedSec * 3.4)) * currentPointGlowScale;
+    },
     update(elapsedSec: number): void {
       const t = Math.max(0, elapsedSec);
+      lastElapsedSec = t;
       const parity = Math.floor(t * LENS_ANIM_FPS) & 1;
       if (parity !== lastAnimParity) {
         lastAnimParity = parity;
         emissiveGeo.setAttribute('uv', uvFrames[parity]);
       }
-      emissiveMat.emissiveIntensity = 0.42 + 0.08 * Math.sin(t * 3.4);
+      emissiveMat.emissiveIntensity = (0.42 + 0.08 * Math.sin(t * 3.4)) * currentPointGlowScale;
     },
     dispose(): void {
       for (let i = 0; i < staticGeometries.length; i++) {

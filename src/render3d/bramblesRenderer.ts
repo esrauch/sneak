@@ -9,6 +9,7 @@ import {
   type ProjectionMode,
   type ZoomPreset,
 } from './camera60';
+import { type DayNightSample, evaluateDayNightCycle, formatTimeOfDay } from './dayNight';
 import { loadBramblesData } from './mapLoader';
 import { type OverlaysHandle, buildBramblesOverlays } from './overlays';
 import { solveBramblesHeightfield } from './terrainHeight';
@@ -48,6 +49,11 @@ export interface BramblesRenderStats {
   pitchDeg: number;
   yawDeg: number;
   sunAzimuthDeg: number;
+  timeOfDayHours: number;
+  timeLabel: string;
+  phaseLabel: 'Dawn' | 'Day' | 'Sunset' | 'Night';
+  activeBody: 'sun' | 'moon';
+  dayNightPlaying: boolean;
   projection: ProjectionMode;
   zoomPreset: ZoomPreset | null;
   span: number;
@@ -66,8 +72,8 @@ export interface BramblesRenderStats {
 const SHADOW_MAP_SIZE = 2048;
 const POINT_LIGHT_POOL_SIZE = 4;
 const BILLBOARD_BUCKET_SIZE = 32;
-const DEFAULT_SUN_ELEVATION_DEG = 36;
-const DEFAULT_SUN_AZIMUTH_DEG = -58;
+const INITIAL_TIME_OF_DAY_HOURS = 15.2;
+const DEFAULT_DAY_NIGHT_CYCLE_SECONDS = 64;
 
 export class BramblesSceneOrchestrator {
   public readonly renderer: THREE.WebGLRenderer;
@@ -82,6 +88,9 @@ export class BramblesSceneOrchestrator {
   public readonly overlays: OverlaysHandle;
 
   private readonly container: HTMLElement;
+  private readonly skyBgColor = new THREE.Color(0x3b5447);
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly ambientLight: THREE.AmbientLight;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly sunDir = new THREE.Vector3();
   private readonly lightRight = new THREE.Vector3();
@@ -102,8 +111,12 @@ export class BramblesSceneOrchestrator {
   private sneakWx = 90;
   private sneakWy = 564;
   private currentBookmarkIndex = 0;
-  private sunElevationDeg = DEFAULT_SUN_ELEVATION_DEG;
-  private sunAzimuthDeg = DEFAULT_SUN_AZIMUTH_DEG;
+  private timeOfDayHours = INITIAL_TIME_OF_DAY_HOURS;
+  private dayNightPlaying = true;
+  private readonly dayNightCycleSeconds = DEFAULT_DAY_NIGHT_CYCLE_SECONDS;
+  private currentSample: DayNightSample;
+  private sunElevationDeg = 36;
+  private sunAzimuthDeg = 32;
   private celShadingEnabled = true;
   private shadowsEnabled = true;
   private raysVisible = true;
@@ -125,6 +138,8 @@ export class BramblesSceneOrchestrator {
   private lastShadowSnapZ = Number.NaN;
   private lastShadowExtent = Number.NaN;
   private lastSunAzimuth = Number.NaN;
+  private lastShadowQuantizedAzimuth = Number.NaN;
+  private lastShadowActiveBody: 'sun' | 'moon' = 'sun';
   private lastShadowBillboardWindowKey = '';
 
   private onToggleHudCallback: (() => void) | null = null;
@@ -191,14 +206,14 @@ export class BramblesSceneOrchestrator {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x3b5447);
+    this.scene.background = this.skyBgColor;
 
-    // Wind Waker / OoT 3D daylight (compensated for Three.js r174 1/PI Lambertian BRDF + warm travertine bounce)
-    const hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0xdcd2be, 1.65);
-    this.scene.add(hemiLight);
+    // Wind Waker / OoT 3D daylight & moonlight (compensated for Three.js r174 1/PI Lambertian BRDF)
+    this.hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0xdcd2be, 1.65);
+    this.scene.add(this.hemiLight);
 
-    const ambientLight = new THREE.AmbientLight(0xfffaf0, 0.78);
-    this.scene.add(ambientLight);
+    this.ambientLight = new THREE.AmbientLight(0xfffaf0, 0.78);
+    this.scene.add(this.ambientLight);
 
     this.sunLight = new THREE.DirectionalLight(0xfff8e8, 1.62);
     this.sunLight.castShadow = true;
@@ -219,11 +234,12 @@ export class BramblesSceneOrchestrator {
     );
     this.overlays = buildBramblesOverlays(map, this.heightfield);
 
-    this.updateSunVectors();
+    this.currentSample = evaluateDayNightCycle(this.timeOfDayHours);
     this.terrain.setCelShading(this.celShadingEnabled);
     this.buildings.setCelShading(this.celShadingEnabled);
     this.billboards.setCelShading(this.celShadingEnabled);
     this.overlays.setCelShading(this.celShadingEnabled);
+    this.applyDayNightCycle(true);
     this.overlays.setRaysVisible(this.raysVisible);
     this.overlays.setDebugRingsVisible(this.sightRingsVisible);
 
@@ -277,6 +293,15 @@ export class BramblesSceneOrchestrator {
       if (ev.code === 'KeyC' || ev.key === 'c' || ev.key === 'C') {
         ev.preventDefault();
         this.setCelShading(!this.celShadingEnabled);
+      } else if (ev.code === 'KeyT' || ev.key === 't' || ev.key === 'T') {
+        ev.preventDefault();
+        this.setDayNightPlaying(!this.dayNightPlaying);
+      } else if (
+        (ev.code === 'Space' || ev.key === ' ') &&
+        !(target instanceof HTMLButtonElement)
+      ) {
+        ev.preventDefault();
+        this.setDayNightPlaying(!this.dayNightPlaying);
       }
     };
     window.addEventListener('resize', this.onResizeBound);
@@ -289,12 +314,20 @@ export class BramblesSceneOrchestrator {
             __bramblesApp?: {
               setSunAzimuth?: (deg: number) => void;
               getSunAzimuth?: () => number;
+              setTimeOfDay?: (hours: number) => void;
+              getTimeOfDay?: () => number;
+              setDayNightPlaying?: (playing: boolean) => void;
+              isDayNightPlaying?: () => boolean;
             };
           }
         ).__bramblesApp;
         if (winApp) {
           winApp.setSunAzimuth = (deg: number) => this.setSunAzimuth(deg);
           winApp.getSunAzimuth = () => this.getSunAzimuth();
+          winApp.setTimeOfDay = (hours: number) => this.setTimeOfDay(hours);
+          winApp.getTimeOfDay = () => this.getTimeOfDay();
+          winApp.setDayNightPlaying = (playing: boolean) => this.setDayNightPlaying(playing);
+          winApp.isDayNightPlaying = () => this.isDayNightPlaying();
         }
       });
     }
@@ -376,14 +409,41 @@ export class BramblesSceneOrchestrator {
     }
   }
 
+  public setTimeOfDay(hours: number): void {
+    if (!Number.isFinite(hours)) return;
+    this.timeOfDayHours = ((hours % 24) + 24) % 24;
+    this.applyDayNightCycle(true);
+    this.renderOnce();
+  }
+
+  public getTimeOfDay(): number {
+    return this.timeOfDayHours;
+  }
+
+  public setDayNightPlaying(playing: boolean): void {
+    if (this.dayNightPlaying === playing) return;
+    this.dayNightPlaying = playing;
+    if (!playing) {
+      this.applyDayNightCycle(true);
+    }
+    this.renderOnce();
+  }
+
+  public isDayNightPlaying(): boolean {
+    return this.dayNightPlaying;
+  }
+
   public setSunAzimuth(deg: number): void {
     if (!Number.isFinite(deg)) return;
     let wrapped = ((((deg + 180) % 360) + 360) % 360) - 180;
     if (wrapped === -180 && deg > 0) {
       wrapped = 180;
     }
-    this.sunAzimuthDeg = wrapped;
-    this.updateSunVectors();
+    // Pause auto-play and map [-60..+60] azimuth cleanly into daytime [06:00..18:00)
+    this.dayNightPlaying = false;
+    const clampedDayAz = THREE.MathUtils.clamp(wrapped, -60, 59.99);
+    this.timeOfDayHours = 6 + ((clampedDayAz + 60) / 120) * 12;
+    this.applyDayNightCycle(true);
     this.renderOnce();
   }
 
@@ -440,6 +500,7 @@ export class BramblesSceneOrchestrator {
 
   public getStats(): BramblesRenderStats {
     const camState = this.cameraCtrl.getState();
+    const sample = this.currentSample;
     return {
       fps: Math.round(this.fps),
       drawCalls: this.lastDrawCalls,
@@ -447,6 +508,11 @@ export class BramblesSceneOrchestrator {
       pitchDeg: Number(camState.pitchDeg.toFixed(1)),
       yawDeg: Number(THREE.MathUtils.radToDeg(camState.yawRad).toFixed(1)),
       sunAzimuthDeg: Number(this.sunAzimuthDeg.toFixed(1)),
+      timeOfDayHours: Number(sample.timeHours.toFixed(2)),
+      timeLabel: formatTimeOfDay(sample.timeHours),
+      phaseLabel: sample.phaseLabel,
+      activeBody: sample.activeBody,
+      dayNightPlaying: this.dayNightPlaying,
       projection: camState.projection,
       zoomPreset: camState.zoomPreset,
       span: Number(camState.span.toFixed(1)),
@@ -465,6 +531,11 @@ export class BramblesSceneOrchestrator {
 
   public tickFrame(dtSec: number): void {
     this.elapsedSec += dtSec;
+    if (this.dayNightPlaying && dtSec > 0) {
+      this.timeOfDayHours =
+        (((this.timeOfDayHours + (dtSec * 24) / this.dayNightCycleSeconds) % 24) + 24) % 24;
+      this.applyDayNightCycle(false);
+    }
     this.cameraCtrl.update(dtSec);
     this.terrain.update(this.elapsedSec);
     this.buildings.update(this.elapsedSec);
@@ -478,7 +549,7 @@ export class BramblesSceneOrchestrator {
 
     this.frameCounter++;
     this.fpsAccumSec += dtSec;
-    if (this.fpsAccumSec >= 0.35) {
+    if (this.fpsAccumSec >= 0.25) {
       this.fps = this.frameCounter / this.fpsAccumSec;
       this.frameCounter = 0;
       this.fpsAccumSec = 0;
@@ -518,16 +589,79 @@ export class BramblesSceneOrchestrator {
     return Math.min(rawDpr, 2);
   }
 
-  private updateSunVectors(): void {
-    const elRad = THREE.MathUtils.degToRad(this.sunElevationDeg);
-    const azRad = THREE.MathUtils.degToRad(this.sunAzimuthDeg);
-    const cosEl = Math.cos(elRad);
-    // 0° = from South (+Z), -90° = from West (-X), +90° = from East (+X)
-    this.sunDir.set(cosEl * Math.sin(azRad), Math.sin(elRad), cosEl * Math.cos(azRad)).normalize();
-    this.lightRight.crossVectors(this.worldUpVec, this.sunDir).normalize();
-    this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
-    this.billboards.setSunDirection(this.sunDir);
-    this.shadowForceDirty = true;
+  private applyDayNightCycle(exactShadow: boolean): void {
+    const sample = evaluateDayNightCycle(this.timeOfDayHours);
+    this.currentSample = sample;
+    this.sunAzimuthDeg = sample.azimuthDeg;
+    this.sunElevationDeg = sample.elevationDeg;
+
+    this.skyBgColor.setRGB(
+      sample.skyBgSrgb.r,
+      sample.skyBgSrgb.g,
+      sample.skyBgSrgb.b,
+      THREE.SRGBColorSpace,
+    );
+    this.sunLight.color.setRGB(
+      sample.pbrSunColorSrgb.r,
+      sample.pbrSunColorSrgb.g,
+      sample.pbrSunColorSrgb.b,
+      THREE.SRGBColorSpace,
+    );
+    this.sunLight.intensity = sample.pbrSunIntensity;
+
+    this.hemiLight.color.setRGB(
+      sample.pbrHemiSkySrgb.r,
+      sample.pbrHemiSkySrgb.g,
+      sample.pbrHemiSkySrgb.b,
+      THREE.SRGBColorSpace,
+    );
+    this.hemiLight.groundColor.setRGB(
+      sample.pbrHemiGroundSrgb.r,
+      sample.pbrHemiGroundSrgb.g,
+      sample.pbrHemiGroundSrgb.b,
+      THREE.SRGBColorSpace,
+    );
+    this.hemiLight.intensity = sample.pbrHemiIntensity;
+
+    this.ambientLight.color.setRGB(
+      sample.pbrAmbientSrgb.r,
+      sample.pbrAmbientSrgb.g,
+      sample.pbrAmbientSrgb.b,
+      THREE.SRGBColorSpace,
+    );
+    this.ambientLight.intensity = sample.pbrAmbientIntensity;
+
+    this.terrain.setDayNightSample(sample);
+    this.buildings.setDayNightSample(sample);
+    this.billboards.setDayNightSample(sample);
+    this.overlays.setDayNightSample(sample);
+
+    // Mobile 60 FPS guard: quantize shadow-map directional vector to 0.4° azimuth steps while auto-playing
+    const shadowAzDeg =
+      exactShadow || !this.dayNightPlaying
+        ? sample.azimuthDeg
+        : Math.round(sample.azimuthDeg * 2.5) / 2.5;
+
+    if (
+      exactShadow ||
+      !this.dayNightPlaying ||
+      shadowAzDeg !== this.lastShadowQuantizedAzimuth ||
+      sample.activeBody !== this.lastShadowActiveBody
+    ) {
+      this.lastShadowQuantizedAzimuth = shadowAzDeg;
+      this.lastShadowActiveBody = sample.activeBody;
+
+      const elRad = THREE.MathUtils.degToRad(this.sunElevationDeg);
+      const azRad = THREE.MathUtils.degToRad(shadowAzDeg);
+      const cosEl = Math.cos(elRad);
+      // 0° = from South (+Z), -90° = from West (-X), +90° = from East (+X)
+      this.sunDir
+        .set(cosEl * Math.sin(azRad), Math.sin(elRad), cosEl * Math.cos(azRad))
+        .normalize();
+      this.lightRight.crossVectors(this.worldUpVec, this.sunDir).normalize();
+      this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
+      this.shadowForceDirty = true;
+    }
   }
 
   private emitStats(): void {
@@ -704,7 +838,7 @@ export class BramblesSceneOrchestrator {
         Math.abs(snapY - this.lastShadowSnapY) > 1e-4 ||
         Math.abs(snapZ - this.lastShadowSnapZ) > 1e-4 ||
         shadowHalfExtent !== this.lastShadowExtent ||
-        this.sunAzimuthDeg !== this.lastSunAzimuth ||
+        this.lastShadowQuantizedAzimuth !== this.lastSunAzimuth ||
         billboardWindowKey !== this.lastShadowBillboardWindowKey;
 
       if (shadowDirty) {
@@ -713,7 +847,7 @@ export class BramblesSceneOrchestrator {
         this.lastShadowSnapY = snapY;
         this.lastShadowSnapZ = snapZ;
         this.lastShadowExtent = shadowHalfExtent;
-        this.lastSunAzimuth = this.sunAzimuthDeg;
+        this.lastSunAzimuth = this.lastShadowQuantizedAzimuth;
         this.lastShadowBillboardWindowKey = billboardWindowKey;
 
         this.sunLight.target.position.copy(this.snappedShadowTarget);
@@ -783,7 +917,7 @@ export class BramblesSceneOrchestrator {
       const spec = candidates[idx];
       light.visible = true;
       light.color.setHex(spec.color);
-      light.intensity = spec.intensity;
+      light.intensity = spec.intensity * this.currentSample.pointGlowScale;
       light.distance = spec.distance;
       light.position.set(spec.wx - this.map.window.wx0, spec.y, spec.wy - this.map.window.wy0);
     }

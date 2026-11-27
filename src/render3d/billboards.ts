@@ -5,6 +5,7 @@ import {
   type CelShaderPatchTarget,
   type CelUniforms,
 } from './celMaterial';
+import type { DayNightSample } from './dayNight';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
@@ -39,6 +40,7 @@ export interface BillboardsHandle {
   setSneakWorldPos(wx: number, wy: number): void;
   setCelShading(enabled: boolean): void;
   setSunDirection(sunDir: THREE.Vector3): void;
+  setDayNightSample(sample: DayNightSample): void;
   /** Culls instanced billboards & contact shadows to [minLx..maxLx, minLy..maxLy] + zoom LOD. */
   updateVisibleWindow(
     minLx: number,
@@ -57,6 +59,10 @@ export interface BillboardCelSharedUniforms {
   uSunDirWorld: { value: THREE.Vector3 };
   uCameraYaw: { value: number };
   uSunIntensity: { value: number };
+  uCelSunTint?: { value: THREE.Vector3 };
+  uCelShadowTint?: { value: THREE.Vector3 };
+  uCelRimTint?: { value: THREE.Vector3 };
+  uPointGlowScale?: { value: number };
 }
 
 export interface BillboardCelRoleOptions {
@@ -163,6 +169,10 @@ uniform float uCelEnabled;
 uniform vec3 uSunDirWorld;
 uniform float uCameraYaw;
 uniform float uSunIntensity;
+uniform vec3 uCelSunTint;
+uniform vec3 uCelShadowTint;
+uniform vec3 uCelRimTint;
+uniform float uPointGlowScale;
 uniform float uIsFlora;
 uniform float uYawFollow;
 int celLightKind = 0;
@@ -221,8 +231,8 @@ void RE_Direct_BramblesBillboardCel(
 		float outerRing = smoothstep( 0.065, 0.075, pLit );
 		float innerRing = smoothstep( 0.27, 0.29, pLit );
 		vec3 lightTint = directLight.color / pPeak;
-		vec3 outerGlow = mix( vec3( 1.0, 0.76, 0.38 ), lightTint, 0.50 ) * 0.22;
-		vec3 innerGlow = mix( vec3( 1.0, 0.92, 0.62 ), lightTint, 0.40 ) * 0.28;
+		vec3 outerGlow = mix( vec3( 1.0, 0.76, 0.38 ), lightTint, 0.50 ) * ( 0.22 * uPointGlowScale );
+		vec3 innerGlow = mix( vec3( 1.0, 0.92, 0.62 ), lightTint, 0.40 ) * ( 0.28 * uPointGlowScale );
 		reflectedLight.directDiffuse += material.diffuseColor * ( outerGlow * outerRing + innerGlow * innerRing );
 		return;
 	}
@@ -234,23 +244,25 @@ void RE_Direct_BramblesBillboardCel(
 		float shadowLevel = clamp( celPeak3( directLight.color ) / denom, 0.0, 1.0 );
 		float shadowCut = smoothstep( 0.46, 0.54, shadowLevel );
 
-		// Dark sepia INK outline / eye pupil / bright flame-core pixel (alpha = 0 in normalRgba)
+		// Dark sepia INK outline / eye pupil vs bright flame/spark core (alpha = 0 in normalRgba)
 		if ( nSample.a < 0.5 ) {
-			vec3 inkShade = uIsFlora > 0.5
-				? mix( vec3( 0.72, 0.78, 0.86 ), vec3( 1.0 ), shadowCut )
+			vec3 inkHarmonize = clamp( mix( uCelShadowTint, uCelSunTint, 0.55 ), vec3( 0.45 ), vec3( 1.05 ) );
+			vec3 floraInkCut = uIsFlora > 0.5
+				? mix( vec3( 0.80, 0.84, 0.90 ), vec3( 1.0 ), shadowCut )
 				: vec3( 1.0 );
+			vec3 inkShade = celPeak3( material.diffuseColor ) > 0.55
+				? vec3( 1.0 )
+				: ( inkHarmonize * floraInkCut );
 			reflectedLight.directDiffuse += material.diffuseColor * inkShade;
 			return;
 		}
 
-		const vec3 bandShadow = vec3( 0.43, 0.54, 0.72 );
-		const vec3 bandSun = vec3( 1.07, 1.04, 0.96 );
 		float rawNdotL = clamp( dot( worldN, normalize( uSunDirWorld ) ), 0.0, 1.0 );
 
 		if ( uIsFlora > 0.5 ) {
 			// Ground flora tufts & wildflowers (localN = (0,1,0)) lockstep with ground shadow underneath
 			float sunBand = smoothstep( 0.24, 0.27, rawNdotL ) * shadowCut;
-			vec3 celShade = mix( bandShadow, bandSun, sunBand );
+			vec3 celShade = mix( uCelShadowTint, uCelSunTint, sunBand );
 			reflectedLight.directDiffuse += material.diffuseColor * celShade;
 			return;
 		}
@@ -258,9 +270,9 @@ void RE_Direct_BramblesBillboardCel(
 		// Trees, crowns, Sneak, Wardens, props & 3D shrine lintel crests:
 		// binary 2-band puff/cylinder/dome cel split + GameCube shadow-side silhouette rim
 		float sunBand = smoothstep( 0.26, 0.30, rawNdotL ) * shadowCut;
-		vec3 celShade = mix( bandShadow, bandSun, sunBand );
+		vec3 celShade = mix( uCelShadowTint, uCelSunTint, sunBand );
 		float rimBand = ( 1.0 - sunBand ) * smoothstep( 0.62, 0.68, 1.0 - clamp( localN.z, 0.0, 1.0 ) );
-		celShade += vec3( 0.22, 0.28, 0.34 ) * rimBand;
+		celShade += uCelRimTint * rimBand;
 		reflectedLight.directDiffuse += material.diffuseColor * celShade;
 		return;
 	}
@@ -282,7 +294,7 @@ void RE_IndirectDiffuse_BramblesBillboardCel(
 		return;
 	}
 	if ( celDirHandled < 0.5 ) {
-		reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 0.43, 0.54, 0.72 );
+		reflectedLight.indirectDiffuse += material.diffuseColor * uCelShadowTint;
 	}
 }
 
@@ -400,6 +412,16 @@ export function applyBillboardCelShaderPatch(
   shader.uniforms.uSunDirWorld = sharedUniforms.uSunDirWorld;
   shader.uniforms.uCameraYaw = sharedUniforms.uCameraYaw;
   shader.uniforms.uSunIntensity = sharedUniforms.uSunIntensity;
+  shader.uniforms.uCelSunTint = sharedUniforms.uCelSunTint ?? {
+    value: new THREE.Vector3(1.07, 1.04, 0.96),
+  };
+  shader.uniforms.uCelShadowTint = sharedUniforms.uCelShadowTint ?? {
+    value: new THREE.Vector3(0.43, 0.54, 0.72),
+  };
+  shader.uniforms.uCelRimTint = sharedUniforms.uCelRimTint ?? {
+    value: new THREE.Vector3(0.22, 0.28, 0.34),
+  };
+  shader.uniforms.uPointGlowScale = sharedUniforms.uPointGlowScale ?? { value: 1.0 };
   shader.uniforms.uIsFlora = { value: role.isFlora ? 1.0 : 0.0 };
   shader.uniforms.uYawFollow = { value: role.yawFollow ? 1.0 : 0.0 };
 
@@ -434,7 +456,7 @@ export function applyBillboardCelShaderPatch(
 
 function createBillboardCelStandardMaterial(
   spriteTex: THREE.DataTexture,
-  sharedUniforms: BillboardCelSharedUniforms,
+  sharedUniforms: Required<BillboardCelSharedUniforms>,
   role: BillboardCelRoleOptions,
   cacheKey: string,
 ): THREE.MeshStandardMaterial {
@@ -448,6 +470,10 @@ function createBillboardCelStandardMaterial(
   (mat.userData as BillboardMaterialUserData).celUniforms = {
     uCelEnabled: sharedUniforms.uCelEnabled,
     uSunIntensity: sharedUniforms.uSunIntensity,
+    uCelSunTint: sharedUniforms.uCelSunTint,
+    uCelShadowTint: sharedUniforms.uCelShadowTint,
+    uCelRimTint: sharedUniforms.uCelRimTint,
+    uPointGlowScale: sharedUniforms.uPointGlowScale,
   };
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
@@ -1033,31 +1059,35 @@ export function buildBramblesBillboards(
     Math.cos(defaultElRad) * Math.cos(defaultAzRad),
   ).normalize();
 
-  const sharedCelUniforms: BillboardCelSharedUniforms = {
+  const sharedCelUniforms: Required<BillboardCelSharedUniforms> = {
     uNormalMap: { value: normalTex },
     uCelEnabled: { value: 1.0 },
     uSunDirWorld: { value: defaultSunDir },
     uCameraYaw: { value: 0.0 },
     uSunIntensity: { value: 1.62 },
+    uCelSunTint: { value: new THREE.Vector3(1.07, 1.04, 0.96) },
+    uCelShadowTint: { value: new THREE.Vector3(0.43, 0.54, 0.72) },
+    uCelRimTint: { value: new THREE.Vector3(0.22, 0.28, 0.34) },
+    uPointGlowScale: { value: 1.0 },
   };
 
   const shadowStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: true },
-    'brambles-billboard-cel-shadow-v2',
+    'brambles-billboard-cel-shadow-v3',
   );
   const floraStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: true, yawFollow: true },
-    'brambles-billboard-cel-flora-v2',
+    'brambles-billboard-cel-flora-v3',
   );
   const plaqueStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: false },
-    'brambles-billboard-cel-plaque-v2',
+    'brambles-billboard-cel-plaque-v3',
   );
 
   const depthMat = new THREE.MeshDepthMaterial({
@@ -1678,13 +1708,42 @@ export function buildBramblesBillboards(
     }
   };
 
+  let celEnabled = true;
+  let currentContactShadowOpacity = 0.22;
+
   const setCelShading = (enabled: boolean): void => {
+    celEnabled = enabled;
     sharedCelUniforms.uCelEnabled.value = enabled ? 1.0 : 0.0;
-    discMat.opacity = enabled ? 0.22 : 0.16;
+    discMat.opacity = enabled ? currentContactShadowOpacity : currentContactShadowOpacity * 0.75;
   };
 
   const setSunDirection = (sunDir: THREE.Vector3): void => {
     sharedCelUniforms.uSunDirWorld.value.copy(sunDir).normalize();
+  };
+
+  const setDayNightSample = (sample: DayNightSample): void => {
+    sharedCelUniforms.uSunDirWorld.value
+      .set(sample.lightDir.x, sample.lightDir.y, sample.lightDir.z)
+      .normalize();
+    sharedCelUniforms.uSunIntensity.value = sample.pbrSunIntensity;
+    sharedCelUniforms.uCelSunTint.value.set(
+      sample.celSunTint.r,
+      sample.celSunTint.g,
+      sample.celSunTint.b,
+    );
+    sharedCelUniforms.uCelShadowTint.value.set(
+      sample.celShadowTint.r,
+      sample.celShadowTint.g,
+      sample.celShadowTint.b,
+    );
+    sharedCelUniforms.uCelRimTint.value.set(
+      sample.celRimTint.r,
+      sample.celRimTint.g,
+      sample.celRimTint.b,
+    );
+    sharedCelUniforms.uPointGlowScale.value = sample.pointGlowScale;
+    currentContactShadowOpacity = sample.contactShadowOpacity;
+    discMat.opacity = celEnabled ? sample.contactShadowOpacity : sample.contactShadowOpacity * 0.75;
   };
 
   const update = (elapsedSec: number): void => {
@@ -1717,6 +1776,7 @@ export function buildBramblesBillboards(
     setSneakWorldPos,
     setCelShading,
     setSunDirection,
+    setDayNightSample,
     updateVisibleWindow,
     update,
     dispose,
