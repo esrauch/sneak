@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import {
+  buildCelCreaseLines,
+  createCelCreaseMaterial,
+  createCelStandardMaterial,
+  setMaterialCelEnabled,
+} from './celMaterial';
+import {
   type BramblesHeightfield,
   type BramblesMapData,
   type BuildingFaceKey,
@@ -24,6 +30,7 @@ export interface NookLintelAnchor {
 export interface Buildings3DHandle {
   group: THREE.Group;
   nookLintels: NookLintelAnchor[];
+  setCelShading(enabled: boolean): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
@@ -2730,19 +2737,25 @@ export function buildBramblesBuildings(
   buildingTex.flipY = false;
   buildingTex.needsUpdate = true;
 
-  const staticMat = new THREE.MeshStandardMaterial({
+  const staticMat = createCelStandardMaterial({
     map: buildingTex,
     roughness: 0.88,
     metalness: 0.04,
   });
 
-  const emissiveMat = new THREE.MeshStandardMaterial({
+  const emissiveMat = createCelStandardMaterial({
     map: buildingTex,
     emissive: new THREE.Color(0xffeab3),
     emissiveMap: buildingTex,
     emissiveIntensity: 0.42,
     roughness: 0.42,
     metalness: 0.12,
+  });
+
+  const buildingCreaseMat = createCelCreaseMaterial({
+    color: 0x2d2019,
+    opacity: 0.78,
+    viewDepthBias: 0.008,
   });
 
   const staticBuf: StaticGeomBuilder = {
@@ -2868,6 +2881,15 @@ export function buildBramblesBuildings(
   staticMesh.frustumCulled = false;
   group.add(staticMesh);
 
+  const buildingCreases = buildCelCreaseLines(staticGeo, 28, {
+    material: buildingCreaseMat,
+    yOffset: 0.0015,
+    includeGroundedWallBases: true,
+  });
+  buildingCreases.name = 'BramblesBuildingsCreaseLines';
+  buildingCreases.frustumCulled = false;
+  group.add(buildingCreases);
+
   // Assemble animated/emissive lens & lantern mesh
   const emissiveGeo = new THREE.BufferGeometry();
   emissiveGeo.setAttribute('position', new THREE.Float32BufferAttribute(emissiveBuf.positions, 3));
@@ -2892,6 +2914,11 @@ export function buildBramblesBuildings(
   return {
     group,
     nookLintels,
+    setCelShading(enabled: boolean): void {
+      setMaterialCelEnabled(staticMat, enabled);
+      setMaterialCelEnabled(emissiveMat, enabled);
+      buildingCreases.visible = enabled;
+    },
     update(elapsedSec: number): void {
       const t = Math.max(0, elapsedSec);
       const parity = Math.floor(t * LENS_ANIM_FPS) & 1;
@@ -2903,8 +2930,10 @@ export function buildBramblesBuildings(
     },
     dispose(): void {
       staticGeo.dispose();
+      buildingCreases.geometry.dispose();
       emissiveGeo.dispose();
       staticMat.dispose();
+      buildingCreaseMat.dispose();
       emissiveMat.dispose();
       buildingTex.dispose();
     },

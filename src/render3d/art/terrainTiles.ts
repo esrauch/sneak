@@ -1,10 +1,13 @@
 /**
- * Pure Node+Browser `Uint8Array` RGBA terrain & animated water texture atlas builder
- * for The Brambles 3D renderer (`THREE.Texture.flipY = false`).
+ * Pure Node+Browser `Uint8Array` RGBA flat-gouache `32×32` terrain, water & architectural
+ * block texture atlas builder for The Brambles 3D renderer (`THREE.Texture.flipY = false`).
  *
- * Every `16×16` tile is packed into a `20×20` slot with a `2px` extruded border gutter on
- * all 4 sides (and all 4 corners), while `UvRect` addresses the exact inner `16×16` region
+ * Every `32×32` tile is packed into a `36×36` slot with a `2px` extruded border gutter on
+ * all 4 sides (and all 4 corners), while `UvRect` addresses the exact inner `32×32` region
  * so `THREE.NearestFilter` never bleeds across 3D block edges or chunk seams.
+ *
+ * Art direction: pure flat *Wind Waker* cel gouache — zero GBC pixel stippling, zero 1px
+ * noise flecks, and zero checkerboard dithering.
  */
 import type {
   BiomeOwner,
@@ -18,15 +21,17 @@ import {
   type BgTile,
   type BlobKit,
   CANONICAL_47_BLOB_BITS,
+  type SubTile,
   bitsToNeighbourMask,
   canonicalBlobBits,
   resolveBlobTile,
 } from './chr8';
 import { BG_PALETTES, BIOME_OWNERS, type BgPaletteId, INK, type Rgb, hsl555 } from './palette';
 
-const TILE_PX = 16;
+const TILE_PX = 32;
+const QUAD_PX = 16;
 const GUTTER_PX = 2;
-const SLOT_PX = TILE_PX + GUTTER_PX * 2; // 20x20
+const SLOT_PX = TILE_PX + GUTTER_PX * 2; // 36x36 -> 1152px wide at 32 cols
 const ATLAS_COLS = 32;
 
 function bg(quads: BgTile['quads'], rows: readonly string[]): BgTile {
@@ -44,1665 +49,1361 @@ function cellHash(lx: number, ly: number, salt = 0): number {
 }
 
 // ============================================================================
-// 1. 47-State Seamless 8-Neighbour Blob Kits
+// Flat Gouache 2D Canvas Primitives (32x32 & 16x16, Zero Loops Unbounded)
 // ============================================================================
 
-/**
- * Woodland Dirt Path (`floor` palette: 0=sunlit grass blade, 1=regional grass,
- * 2=warm packed earth, 3=grass/earth rim crease).
- */
-export const PATH_BLOB: BlobKit = {
-  pal: 'floor',
-  full: [
-    '22222222',
-    '22222222',
-    '22222022',
-    '22222222',
-    '23222222',
-    '22222222',
-    '22222232',
-    '22222222',
-  ],
-  edgeH: [
-    '11011101',
-    '13313333',
-    '32232222',
-    '22222222',
-    '22222022',
-    '22222222',
-    '22222222',
-    '22322222',
-  ],
-  edgeV: [
-    '13222222',
-    '03222222',
-    '11322222',
-    '13222222',
-    '13222022',
-    '03222222',
-    '11322222',
-    '13222222',
-  ],
-  outerNW: [
-    '11111011',
-    '11133333',
-    '11322222',
-    '13222222',
-    '03222222',
-    '13222022',
-    '11322222',
-    '13222222',
-  ],
-  innerNW: [
-    '32222222',
-    '22222222',
-    '22222222',
-    '22222022',
-    '22222322',
-    '22222222',
-    '22222222',
-    '22222222',
-  ],
-};
+class CharGrid {
+  readonly w: number;
+  readonly h: number;
+  private readonly cells: string[];
+
+  constructor(w: number, h: number, fillChar: string) {
+    this.w = w;
+    this.h = h;
+    this.cells = new Array<string>(w * h).fill(fillChar);
+  }
+
+  set(x: number, y: number, ch: string): void {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix >= 0 && ix < this.w && iy >= 0 && iy < this.h) {
+      this.cells[iy * this.w + ix] = ch;
+    }
+  }
+
+  setWrap(x: number, y: number, ch: string): void {
+    const ix = ((Math.round(x) % this.w) + this.w) % this.w;
+    const iy = ((Math.round(y) % this.h) + this.h) % this.h;
+    this.cells[iy * this.w + ix] = ch;
+  }
+
+  get(x: number, y: number): string {
+    if (x < 0 || x >= this.w || y < 0 || y >= this.h) return '';
+    return this.cells[y * this.w + x] ?? '';
+  }
+
+  rect(x0: number, y0: number, w: number, h: number, ch: string): void {
+    const sx = Math.max(0, Math.round(x0));
+    const sy = Math.max(0, Math.round(y0));
+    const ex = Math.min(this.w, Math.round(x0 + w));
+    const ey = Math.min(this.h, Math.round(y0 + h));
+    for (let y = sy; y < ey; y++) {
+      for (let x = sx; x < ex; x++) {
+        this.cells[y * this.w + x] = ch;
+      }
+    }
+  }
+
+  roundRect(x0: number, y0: number, w: number, h: number, r: number, ch: string): void {
+    const sx = Math.max(0, Math.floor(x0));
+    const sy = Math.max(0, Math.floor(y0));
+    const ex = Math.min(this.w - 1, Math.ceil(x0 + w - 1));
+    const ey = Math.min(this.h - 1, Math.ceil(y0 + h - 1));
+    const x1 = x0 + w - 1;
+    const y1 = y0 + h - 1;
+    const rad = Math.max(0, r);
+    for (let y = sy; y <= ey; y++) {
+      for (let x = sx; x <= ex; x++) {
+        const cx = Math.max(x0 + rad, Math.min(x1 - rad, x));
+        const cy = Math.max(y0 + rad, Math.min(y1 - rad, y));
+        const dx = x - cx;
+        const dy = y - cy;
+        if (dx * dx + dy * dy <= (rad + 0.35) * (rad + 0.35)) {
+          this.cells[y * this.w + x] = ch;
+        }
+      }
+    }
+  }
+
+  disc(cx: number, cy: number, rx: number, ry: number, ch: string, wrap = false): void {
+    const minX = Math.floor(cx - rx - 1);
+    const maxX = Math.ceil(cx + rx + 1);
+    const minY = Math.floor(cy - ry - 1);
+    const maxY = Math.ceil(cy + ry + 1);
+    const invRx = 1 / Math.max(0.25, rx);
+    const invRy = 1 / Math.max(0.25, ry);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const dx = (x - cx) * invRx;
+        const dy = (y - cy) * invRy;
+        if (dx * dx + dy * dy <= 1.0) {
+          if (wrap) {
+            this.setWrap(x, y, ch);
+          } else {
+            this.set(x, y, ch);
+          }
+        }
+      }
+    }
+  }
+
+  ring(cx: number, cy: number, rOuter: number, rInner: number, ch: string): void {
+    const minX = Math.max(0, Math.floor(cx - rOuter - 1));
+    const maxX = Math.min(this.w - 1, Math.ceil(cx + rOuter + 1));
+    const minY = Math.max(0, Math.floor(cy - rOuter - 1));
+    const maxY = Math.min(this.h - 1, Math.ceil(cy + rOuter + 1));
+    const out2 = rOuter * rOuter;
+    const in2 = rInner * rInner;
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (d2 <= out2 && d2 >= in2) {
+          this.cells[y * this.w + x] = ch;
+        }
+      }
+    }
+  }
+
+  /** Smooth quadratic Bezier brushstroke with variable brush radius (`r0 -> r1`). */
+  quadStroke(
+    x0: number,
+    y0: number,
+    cx: number,
+    cy: number,
+    x1: number,
+    y1: number,
+    r0: number,
+    r1: number,
+    ch: string,
+    wrap = false,
+  ): void {
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      const px = mt * mt * x0 + 2 * mt * t * cx + t * t * x1;
+      const py = mt * mt * y0 + 2 * mt * t * cy + t * t * y1;
+      const r = r0 + (r1 - r0) * t;
+      this.disc(px, py, r, r, ch, wrap);
+    }
+  }
+
+  /** Clean flat 3-petal Wind Waker pastel blossom with curved stem. */
+  blossom3(
+    cx: number,
+    cy: number,
+    petalR: number,
+    petalCh: string,
+    heartCh: string,
+    stemCh: string,
+    phaseDeg = -90,
+  ): void {
+    this.quadStroke(cx, cy + 1, cx + 1.2, cy + 3.2, cx + 0.5, cy + 5.4, 0.85, 0.75, stemCh);
+    for (let p = 0; p < 3; p++) {
+      const ang = ((phaseDeg + p * 120) * Math.PI) / 180;
+      const px = cx + Math.cos(ang) * (petalR * 0.92);
+      const py = cy + Math.sin(ang) * (petalR * 0.92);
+      this.disc(px, py, petalR * 0.82, petalR * 0.82, petalCh);
+    }
+    this.disc(cx, cy, Math.max(1.05, petalR * 0.52), Math.max(1.05, petalR * 0.52), heartCh);
+  }
+
+  /** Iconic Wind Waker flat spiral wood-grain curl. */
+  woodSpiral(
+    cx: number,
+    cy: number,
+    maxR: number,
+    turns: number,
+    ch: string,
+    startAngle = 0,
+  ): void {
+    const steps = 80;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ang = startAngle + t * turns * Math.PI * 2;
+      const r = t * maxR;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r * 0.75;
+      this.disc(px, py, 0.62, 0.62, ch);
+    }
+  }
+
+  toRows(): readonly string[] {
+    const rows: string[] = [];
+    for (let y = 0; y < this.h; y++) {
+      rows.push(this.cells.slice(y * this.w, (y + 1) * this.w).join(''));
+    }
+    return rows;
+  }
+}
+
+function paint32(fillChar: string, fn: (g: CharGrid) => void): readonly string[] {
+  const g = new CharGrid(TILE_PX, TILE_PX, fillChar);
+  fn(g);
+  return g.toRows();
+}
+
+function paint16(fillChar: string, fn: (g: CharGrid) => void): SubTile {
+  const g = new CharGrid(QUAD_PX, QUAD_PX, fillChar);
+  fn(g);
+  return g.toRows();
+}
+
+// ============================================================================
+// 1. 47-State Seamless 8-Neighbour Blob Kits (16x16 Quadrants -> 32x32 Tiles)
+// ============================================================================
+
+/** Smooth cosine-scallop depth (in px) along a 16px quadrant edge, symmetric at t=0 & t=15. */
+function scallopDepth(t: number, base = 3.2, amp = 0.9): number {
+  return base + amp * Math.cos((Math.PI * (t + 0.5)) / 8);
+}
+
+function buildSmoothScallopBlobKit(
+  pal: BgPaletteId,
+  borderCh: string,
+  rimCh: string,
+  interiorCh: string,
+  rimWidth = 2.0,
+  decorateFull?: (g: CharGrid) => void,
+): BlobKit {
+  const dEnd = scallopDepth(15); // == scallopDepth(0) ~ 4.08
+  const rOuter = 15.5 - dEnd;
+
+  const full = paint16(interiorCh, (g) => {
+    if (decorateFull) decorateFull(g);
+  });
+
+  const edgeH = paint16(interiorCh, (g) => {
+    if (decorateFull) decorateFull(g);
+    for (let y = 0; y < QUAD_PX; y++) {
+      for (let x = 0; x < QUAD_PX; x++) {
+        const d = scallopDepth(x);
+        if (y < d) {
+          g.set(x, y, borderCh);
+        } else if (y < d + rimWidth) {
+          g.set(x, y, rimCh);
+        }
+      }
+    }
+  });
+
+  const edgeV = paint16(interiorCh, (g) => {
+    if (decorateFull) decorateFull(g);
+    for (let y = 0; y < QUAD_PX; y++) {
+      const d = scallopDepth(y);
+      for (let x = 0; x < QUAD_PX; x++) {
+        if (x < d) {
+          g.set(x, y, borderCh);
+        } else if (x < d + rimWidth) {
+          g.set(x, y, rimCh);
+        }
+      }
+    }
+  });
+
+  const outerNW = paint16(interiorCh, (g) => {
+    if (decorateFull) decorateFull(g);
+    for (let y = 0; y < QUAD_PX; y++) {
+      for (let x = 0; x < QUAD_PX; x++) {
+        const dist = Math.hypot(15.5 - x, 15.5 - y);
+        if (dist > rOuter) {
+          g.set(x, y, borderCh);
+        } else if (dist > rOuter - rimWidth) {
+          g.set(x, y, rimCh);
+        }
+      }
+    }
+  });
+
+  const innerNW = paint16(interiorCh, (g) => {
+    if (decorateFull) decorateFull(g);
+    const r0 = dEnd + 0.35;
+    for (let y = 0; y < QUAD_PX; y++) {
+      for (let x = 0; x < QUAD_PX; x++) {
+        const dist = Math.hypot(x + 0.5, y + 0.5);
+        if (dist < r0) {
+          g.set(x, y, borderCh);
+        } else if (dist < r0 + rimWidth) {
+          g.set(x, y, rimCh);
+        }
+      }
+    }
+  });
+
+  return { pal, full, edgeH, edgeV, outerNW, innerNW };
+}
 
 /**
- * King's Cobble Road (`cobble` palette: 0=sunlit travertine crown, 1=regional grass border,
- * 2=warm dressed stone body, 3=soft warm taupe mortar course). Rounded staggered courses!
+ * Woodland Dirt Path (`floor` palette: 1=flat meadow grass, 2=flat warm biscuit-sand,
+ * 3=subtle 2px earth rim). 100% solid flat biscuit-sand interior (0 pebbles/dots!).
  */
+export const PATH_BLOB: BlobKit = buildSmoothScallopBlobKit('floor', '1', '3', '2', 2.0);
+
+/**
+ * King's Cobble Road (`cobble` palette: 0=flat sunlit travertine stone A,
+ * 1=regional grass border, 2=flat warm limestone stone B, 3=2px soft warm-taupe mortar).
+ * Large, bold rounded Windfall-style staggered flagstones (`14x14` stones in running bond,
+ * 100% pure flat stone interiors in 2 alternating shades, 2px soft warm-taupe mortar).
+ */
+function paintCobbleNorthQuad(g: CharGrid): void {
+  // Running-bond top course:
+  // - Stone A spans x=9..15 (mirrors in TR to x=9..22 -> 14x14 rounded stone in flat shade '0')
+  // - Stone B spans x=0..6 (wraps across tile W/E seam -> 14x14 rounded stone in flat shade '2')
+  // - Clean 2px mortar channels at y=0, y=15 (pairing to 2px across seams) and x=7..8
+  g.roundRect(9, 1, 14, 14, 2.4, '0');
+  g.roundRect(-7, 1, 14, 14, 2.4, '2');
+}
+
+function paintCobbleSouthQuad(g: CharGrid): void {
+  // Running-bond bottom course (offset by half a stone = 8px):
+  // Full 14x14 rounded stone at x=1..14 in flat shade '2' (mirrors in BR to x=17..30),
+  // pairing with top course's '0' center + '2' seam for clean 2-shade Windfall alternation!
+  g.roundRect(1, 1, 14, 14, 2.4, '2');
+}
+
+function applyCobbleGrassBorder(
+  g: CharGrid,
+  mode: 'edgeH' | 'edgeS' | 'edgeV' | 'outerNW' | 'outerSW' | 'innerNW' | 'innerSW',
+): void {
+  const dEnd = 3.0;
+  const rimW = 2.0;
+  for (let y = 0; y < QUAD_PX; y++) {
+    for (let x = 0; x < QUAD_PX; x++) {
+      if (mode === 'edgeH') {
+        const d = 2.6 + 0.6 * Math.cos((Math.PI * (x + 0.5)) / 8);
+        if (y < d) g.set(x, y, '1');
+        else if (y < d + rimW) g.set(x, y, '3');
+      } else if (mode === 'edgeS') {
+        const fy = QUAD_PX - 1 - y;
+        const d = 2.6 + 0.6 * Math.cos((Math.PI * (x + 0.5)) / 8);
+        if (fy < d) g.set(x, y, '1');
+        else if (fy < d + rimW) g.set(x, y, '3');
+      } else if (mode === 'edgeV') {
+        const d = 2.6 + 0.6 * Math.cos((Math.PI * (y + 0.5)) / 8);
+        if (x < d) g.set(x, y, '1');
+        else if (x < d + rimW) g.set(x, y, '3');
+      } else if (mode === 'outerNW') {
+        const dist = Math.hypot(15.5 - x, 15.5 - y);
+        const rOut = 15.5 - dEnd;
+        if (dist > rOut) g.set(x, y, '1');
+        else if (dist > rOut - rimW) g.set(x, y, '3');
+      } else if (mode === 'outerSW') {
+        const dist = Math.hypot(15.5 - x, y + 0.5);
+        const rOut = 15.5 - dEnd;
+        if (dist > rOut) g.set(x, y, '1');
+        else if (dist > rOut - rimW) g.set(x, y, '3');
+      } else if (mode === 'innerNW') {
+        const dist = Math.hypot(x + 0.5, y + 0.5);
+        if (dist < dEnd + 0.2) g.set(x, y, '1');
+        else if (dist < dEnd + 0.2 + rimW) g.set(x, y, '3');
+      } else if (mode === 'innerSW') {
+        const dist = Math.hypot(x + 0.5, 15.5 - y);
+        if (dist < dEnd + 0.2) g.set(x, y, '1');
+        else if (dist < dEnd + 0.2 + rimW) g.set(x, y, '3');
+      }
+    }
+  }
+}
+
 export const COBBLE_BLOB: BlobKit = {
   pal: 'cobble',
-  full: [
-    '32233223',
-    '30023002',
-    '20222022',
-    '22232223',
-    '33233323',
-    '02300230',
-    '22202220',
-    '23222322',
-  ],
-  fullS: [
-    '32233223',
-    '30023002',
-    '20222022',
-    '22232223',
-    '33233323',
-    '02300230',
-    '22202220',
-    '23222322',
-  ],
-  edgeH: [
-    '11111111',
-    '13231323',
-    '30023002',
-    '22232223',
-    '33233323',
-    '02300230',
-    '22202220',
-    '23222322',
-  ],
-  edgeS: [
-    '32233223',
-    '30023002',
-    '20222022',
-    '22232223',
-    '33233323',
-    '30023002',
-    '13231323',
-    '11111111',
-  ],
-  edgeV: [
-    '13233223',
-    '13002300',
-    '12022202',
-    '13222322',
-    '13323323',
-    '13023002',
-    '12222022',
-    '13223222',
-  ],
-  edgeVS: [
-    '13233223',
-    '13002300',
-    '12022202',
-    '13222322',
-    '13323323',
-    '13023002',
-    '12222022',
-    '13223222',
-  ],
-  outerNW: [
-    '11111111',
-    '11132323',
-    '11300230',
-    '13022232',
-    '13323323',
-    '13002300',
-    '12022202',
-    '13222322',
-  ],
-  outerSW: [
-    '13233223',
-    '13002300',
-    '12022202',
-    '13222322',
-    '13323323',
-    '11300230',
-    '11132323',
-    '11111111',
-  ],
-  innerNW: [
-    '13023002',
-    '32222022',
-    '20023222',
-    '32223323',
-    '33233002',
-    '02300022',
-    '22202222',
-    '23222322',
-  ],
-  innerSW: [
-    '32233223',
-    '30023002',
-    '20222022',
-    '22232223',
-    '33233323',
-    '30023002',
-    '32222022',
-    '13233222',
-  ],
+  full: paint16('3', paintCobbleNorthQuad),
+  fullS: paint16('3', paintCobbleSouthQuad),
+  edgeH: paint16('3', (g) => {
+    paintCobbleNorthQuad(g);
+    applyCobbleGrassBorder(g, 'edgeH');
+  }),
+  edgeS: paint16('3', (g) => {
+    paintCobbleSouthQuad(g);
+    applyCobbleGrassBorder(g, 'edgeS');
+  }),
+  edgeV: paint16('3', (g) => {
+    paintCobbleNorthQuad(g);
+    applyCobbleGrassBorder(g, 'edgeV');
+  }),
+  edgeVS: paint16('3', (g) => {
+    paintCobbleSouthQuad(g);
+    applyCobbleGrassBorder(g, 'edgeV');
+  }),
+  outerNW: paint16('3', (g) => {
+    paintCobbleNorthQuad(g);
+    applyCobbleGrassBorder(g, 'outerNW');
+  }),
+  outerSW: paint16('3', (g) => {
+    paintCobbleSouthQuad(g);
+    applyCobbleGrassBorder(g, 'outerSW');
+  }),
+  innerNW: paint16('3', (g) => {
+    paintCobbleNorthQuad(g);
+    applyCobbleGrassBorder(g, 'innerNW');
+  }),
+  innerSW: paint16('3', (g) => {
+    paintCobbleSouthQuad(g);
+    applyCobbleGrassBorder(g, 'innerSW');
+  }),
 };
 
 /**
- * Recessed Deep Pond/Stream Bed (`water` palette: 0=mossy shore rim, 1=pebble glint,
- * 2=submerged azure silt, 3=deep bank shelf). Gives Mirror Pond scalloped banks!
+ * Recessed Deep Pond/Stream Bed (`water` palette: 0=mossy shore rim, 2=cerulean shelf,
+ * 3=flat deep cobalt bed). Smooth scalloped banks, pure flat interior.
  */
-export const DEEP_BED_BLOB: BlobKit = {
-  pal: 'water',
-  full: [
-    '33333333',
-    '33233333',
-    '32233333',
-    '33333323',
-    '33333213',
-    '33333333',
-    '33223333',
-    '33333333',
-  ],
-  edgeH: [
-    '00000000',
-    '00330033',
-    '33133313',
-    '32233223',
-    '33333333',
-    '33332333',
-    '33233333',
-    '33333333',
-  ],
-  edgeV: [
-    '03123333',
-    '03323333',
-    '00313333',
-    '03323333',
-    '03123323',
-    '03323333',
-    '00313333',
-    '03323333',
-  ],
-  outerNW: [
-    '00000000',
-    '00000333',
-    '00033123',
-    '00331233',
-    '03312333',
-    '03123333',
-    '03323333',
-    '00313333',
-  ],
-  innerNW: [
-    '03133333',
-    '33233333',
-    '12333333',
-    '33333333',
-    '33333233',
-    '33332133',
-    '33333333',
-    '33333333',
-  ],
-};
+export const DEEP_BED_BLOB: BlobKit = buildSmoothScallopBlobKit('water', '0', '2', '3', 2.2);
 
 /**
- * Recessed Shallow Ford Bed (`shallow` palette: 0=sandy gravel bank, 1=bright river stone,
- * 2=turquoise gravel bed, 3=pebble shadow).
+ * Recessed Shallow Ford Bed (`shallow` palette: 0=creamy sand bank, 2=flat lagoon-turquoise bed,
+ * 3=clean aqua shelf rim).
  */
-export const SHALLOW_BED_BLOB: BlobKit = {
-  pal: 'shallow',
-  full: [
-    '22222222',
-    '22003222',
-    '22332222',
-    '22222102',
-    '22222332',
-    '20122222',
-    '23322222',
-    '22222222',
-  ],
-  edgeH: [
-    '00000000',
-    '00300030',
-    '30230023',
-    '22222222',
-    '22103222',
-    '22332222',
-    '22222012',
-    '22222332',
-  ],
-  edgeV: [
-    '00322222',
-    '03222012',
-    '00322332',
-    '03222222',
-    '00322222',
-    '03210222',
-    '00333222',
-    '03222222',
-  ],
-  outerNW: [
-    '00000000',
-    '00000300',
-    '00030230',
-    '00302222',
-    '03022102',
-    '00322332',
-    '03222222',
-    '00322222',
-  ],
-  innerNW: [
-    '03222222',
-    '32222222',
-    '22221022',
-    '22223322',
-    '22222222',
-    '22012222',
-    '22332222',
-    '22222222',
-  ],
-};
+export const SHALLOW_BED_BLOB: BlobKit = buildSmoothScallopBlobKit(
+  'shallow',
+  '0',
+  '3',
+  '2',
+  2.0,
+  (g) => {
+    // One clean, flat rounded river-stone oval inside the ford bed (zero 1px noise)
+    g.disc(9.5, 9.5, 2.6, 1.8, '0');
+  },
+);
 
 /**
- * 47-State Rock Wall & Bastion Cap (`wall` palette: 0=sunlit limestone brow,
- * 1=limestone crag, 2=soft taupe rock shadow, 3=warm umber outer bevel & crevice).
- * Frames `#`, `%`, and `H` rock formations with a soft outer bevel + sunlit parapet brow!
+ * 47-State Rock Wall & Bastion Parapet (`wall` palette: 0=flat sunlit limestone brow,
+ * 1=flat warm travertine face, 2=flat taupe slab shade, 3=2px chiseled outer bevel & seam).
  */
-export const ROCK_WALL_BLOB: BlobKit = {
-  pal: 'wall',
-  full: [
-    '11001221',
-    '10011210',
-    '11223211',
-    '22211122',
-    '11001122',
-    '11112210',
-    '22123111',
-    '21121012',
-  ],
-  fullS: [
-    '11221100',
-    '10122111',
-    '22112321',
-    '21100122',
-    '11001121',
-    '12211222',
-    '22113101',
-    '11121112',
-  ],
-  edgeH: [
-    '33333333',
-    '00000200',
-    '00110200',
-    '22232222',
-    '11001121',
-    '10112210',
-    '22123111',
-    '21121012',
-  ],
-  edgeS: [
-    '11221100',
-    '10122111',
-    '22112321',
-    '11221122',
-    '22232222',
-    '00010000',
-    '22232222',
-    '33333333',
-  ],
-  edgeV: [
-    '30021121',
-    '30121001',
-    '30122111',
-    '32232112',
-    '30021012',
-    '30121122',
-    '30122111',
-    '30021221',
-  ],
-  edgeVS: [
-    '30021112',
-    '30121001',
-    '30122111',
-    '32231222',
-    '30021121',
-    '30120011',
-    '30122212',
-    '30021121',
-  ],
-  outerNW: [
-    '33333333',
-    '30000200',
-    '30011200',
-    '30122322',
-    '30021012',
-    '30121122',
-    '32232111',
-    '30021221',
-  ],
-  outerSW: [
-    '30021112',
-    '30121001',
-    '30122112',
-    '30022122',
-    '30122222',
-    '30001000',
-    '32223222',
-    '33333333',
-  ],
-  innerNW: [
-    '32011121',
-    '22011001',
-    '00212111',
-    '11223112',
-    '11001012',
-    '12111122',
-    '22212111',
-    '11121221',
-  ],
-  innerSW: [
-    '11121112',
-    '12111001',
-    '22212111',
-    '11122312',
-    '11211011',
-    '00221121',
-    '22222112',
-    '32112221',
-  ],
-};
+function buildRockWallBlobKit(): BlobKit {
+  const paintInterior = (g: CharGrid, south: boolean): void => {
+    // Clean, broad flat beveled parapet stone slabs (zero gravel dots)
+    if (!south) {
+      g.roundRect(1, 1, 14, 13, 1.8, '1');
+      g.rect(2, 1, 12, 2, '0');
+    } else {
+      g.roundRect(-6, 1, 13, 14, 1.8, '1');
+      g.roundRect(9, 1, 14, 14, 1.8, '2');
+      g.roundRect(10, 2, 12, 11, 1.4, '1');
+    }
+  };
+
+  const applyBevel = (
+    g: CharGrid,
+    mode: 'edgeH' | 'edgeS' | 'edgeV' | 'outerNW' | 'outerSW' | 'innerNW' | 'innerSW',
+  ): void => {
+    if (mode === 'edgeH') {
+      g.rect(0, 0, 16, 2, '3');
+      g.rect(0, 2, 16, 4, '0');
+      g.rect(0, 6, 16, 2, '2');
+    } else if (mode === 'edgeS') {
+      g.rect(0, 8, 16, 2, '2');
+      g.rect(0, 10, 16, 4, '0');
+      g.rect(0, 14, 16, 2, '3');
+    } else if (mode === 'edgeV') {
+      g.rect(0, 0, 2, 16, '3');
+      g.rect(2, 0, 4, 16, '0');
+      g.rect(6, 0, 2, 16, '2');
+    } else if (mode === 'outerNW') {
+      for (let y = 0; y < QUAD_PX; y++) {
+        for (let x = 0; x < QUAD_PX; x++) {
+          const edgeDist = Math.min(x, y);
+          const cornerCut = x + y;
+          if (edgeDist < 2 || cornerCut < 4) g.set(x, y, '3');
+          else if (edgeDist < 6 || cornerCut < 9) g.set(x, y, '0');
+          else if (edgeDist < 8) g.set(x, y, '2');
+        }
+      }
+    } else if (mode === 'outerSW') {
+      for (let y = 0; y < QUAD_PX; y++) {
+        const fy = QUAD_PX - 1 - y;
+        for (let x = 0; x < QUAD_PX; x++) {
+          const edgeDist = Math.min(x, fy);
+          const cornerCut = x + fy;
+          if (edgeDist < 2 || cornerCut < 4) g.set(x, y, '3');
+          else if (edgeDist < 6 || cornerCut < 9) g.set(x, y, '0');
+          else if (edgeDist < 8) g.set(x, y, '2');
+        }
+      }
+    } else if (mode === 'innerNW') {
+      g.rect(0, 0, 3, 3, '3');
+      g.rect(3, 0, 4, 7, '0');
+      g.rect(0, 3, 7, 4, '0');
+      g.rect(7, 0, 2, 8, '2');
+      g.rect(0, 7, 8, 2, '2');
+    } else if (mode === 'innerSW') {
+      g.rect(0, 13, 3, 3, '3');
+      g.rect(3, 9, 4, 7, '0');
+      g.rect(0, 9, 7, 4, '0');
+      g.rect(7, 8, 2, 8, '2');
+      g.rect(0, 7, 8, 2, '2');
+    }
+  };
+
+  return {
+    pal: 'wall',
+    full: paint16('2', (g) => paintInterior(g, false)),
+    fullS: paint16('2', (g) => paintInterior(g, true)),
+    edgeH: paint16('2', (g) => {
+      paintInterior(g, false);
+      applyBevel(g, 'edgeH');
+    }),
+    edgeS: paint16('2', (g) => {
+      paintInterior(g, true);
+      applyBevel(g, 'edgeS');
+    }),
+    edgeV: paint16('2', (g) => {
+      paintInterior(g, false);
+      applyBevel(g, 'edgeV');
+    }),
+    edgeVS: paint16('2', (g) => {
+      paintInterior(g, true);
+      applyBevel(g, 'edgeV');
+    }),
+    outerNW: paint16('2', (g) => {
+      paintInterior(g, false);
+      applyBevel(g, 'outerNW');
+    }),
+    outerSW: paint16('2', (g) => {
+      paintInterior(g, true);
+      applyBevel(g, 'outerSW');
+    }),
+    innerNW: paint16('2', (g) => {
+      paintInterior(g, false);
+      applyBevel(g, 'innerNW');
+    }),
+    innerSW: paint16('2', (g) => {
+      paintInterior(g, true);
+      applyBevel(g, 'innerSW');
+    }),
+  };
+}
+
+export const ROCK_WALL_BLOB: BlobKit = buildRockWallBlobKit();
 
 // ============================================================================
-// 2. Named 16x16 Static Terrain, Side-Wall & Water Tiles
+// 2. Named 32x32 Flat Gouache Terrain, Side-Wall & Water Tiles
 // ============================================================================
+
+function paintGrassLipEdge(g: CharGrid, side: 'n' | 's' | 'w' | 'e'): void {
+  for (let i = 0; i < TILE_PX; i++) {
+    const wave = 3.8 + 1.1 * Math.cos((Math.PI * (i + 0.5)) / 8);
+    const brow = Math.round(wave);
+    if (side === 'n') {
+      g.rect(i, 0, 1, 2, '3');
+      g.rect(i, 2, 1, brow, '0');
+    } else if (side === 's') {
+      g.rect(i, TILE_PX - 2, 1, 2, '3');
+      g.rect(i, TILE_PX - 2 - brow, 1, brow, '0');
+    } else if (side === 'w') {
+      g.rect(0, i, 2, 1, '3');
+      g.rect(2, i, brow, 1, '0');
+    } else {
+      g.rect(TILE_PX - 2, i, 2, 1, '3');
+      g.rect(TILE_PX - 2 - brow, i, brow, 1, '0');
+    }
+  }
+}
+
+function paintTurfEarthSkirt(phasePx: number): BgTile {
+  // Top quadrants (y = 0..15): 'floor' palette; Bottom quadrants (y = 16..31): 'wall' palette.
+  // Note: keep overhanging grass scallops cleanly inside y = 0..15 ('floor') so palette seam at y=16
+  // lands cleanly inside flat warm earth! Wait: in 'floor', index 3 is viridian-sage turf shadow;
+  // in 'wall', index 2 is warm taupe earth and index 3 is dark earth crevice.
+  // If scallop hangs down to y = 9..13, with y = 13..15 in 'floor'? Wait: in 'floor', '2' is biscuit-sand,
+  // whereas in 'wall', '2' is warm taupe earth! To avoid a palette color jump at y = 16, let the
+  // overhanging grass lip + its curved shadow lip span y = 0..15 ('floor': 0=sunlit brow, 1=flat meadow,
+  // 3=deep turf under-shadow), and y = 16..31 ('wall': 1/2=flat warm earth stratum, 3=clean bottom seam)!
+  return bg(
+    ['floor', 'floor', 'wall', 'wall'],
+    paint32('2', (g) => {
+      // Top half (y = 0..15, 'floor' palette): rich overhanging Wind Waker scalloped turf lip!
+      for (let x = 0; x < TILE_PX; x++) {
+        const s = 11.4 + 2.2 * Math.cos(((x + phasePx) * Math.PI * 2) / 16);
+        const lipEnd = Math.min(13, Math.round(s));
+        for (let y = 0; y < 16; y++) {
+          if (y < 2) {
+            g.set(x, y, '0'); // crisp sunlit grass crown
+          } else if (y < lipEnd) {
+            g.set(x, y, '1'); // pure flat meadow green overhang
+          } else {
+            g.set(x, y, '3'); // smooth scalloped under-turf shadow band down to y=15
+          }
+        }
+      }
+      // Subtle curved sunlit highlight arc on one scallop lobe
+      g.quadStroke(
+        (((4 - phasePx) % 32) + 32) % 32,
+        8,
+        (((8 - phasePx) % 32) + 32) % 32,
+        10.2,
+        (((12 - phasePx) % 32) + 32) % 32,
+        8,
+        0.9,
+        0.9,
+        '0',
+      );
+
+      // Bottom half (y = 16..31, 'wall' palette): completely flat warm earth face + clean base groove
+      g.rect(0, 16, 32, 14, '2');
+      // One broad, subtle flat earth stratum band (no speckles!)
+      g.roundRect(phasePx === 0 ? 3 : 15, 19, 13, 6, 2.2, '1');
+      g.rect(0, 30, 32, 2, '3');
+    }),
+  );
+}
+
+function paintCliffFace(staggerPx: number): BgTile {
+  return bg(
+    allQuads('wall'),
+    paint32('3', (g) => {
+      // 2 broad, monumental flat Wind Waker limestone stratum courses with crisp 2px chiseled seams
+      // Upper course (y = 2..14)
+      const splitTop = (14 + staggerPx) % 32;
+      g.roundRect(1 - splitTop, 2, 18, 13, 1.5, '1');
+      g.rect(2 - splitTop, 2, 16, 2, '0');
+      g.roundRect(21 - splitTop, 2, 12, 13, 1.5, '2');
+      g.rect(22 - splitTop, 2, 10, 2, '0');
+      g.roundRect(33 - splitTop, 2, 18, 13, 1.5, '1');
+      g.rect(34 - splitTop, 2, 16, 2, '0');
+
+      // Lower course (y = 17..29), staggered horizontally
+      const splitBot = (4 + staggerPx) % 32;
+      g.roundRect(1 - splitBot, 17, 19, 13, 1.5, '2');
+      g.rect(2 - splitBot, 17, 17, 2, '1');
+      g.roundRect(22 - splitBot, 17, 11, 13, 1.5, '1');
+      g.rect(23 - splitBot, 17, 9, 2, '0');
+      g.roundRect(33 - splitBot, 17, 19, 13, 1.5, '2');
+      g.rect(34 - splitBot, 17, 17, 2, '1');
+    }),
+  );
+}
 
 const OWNER_STATIC_TILES: Record<string, BgTile> = {
-  grassOpen: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1111011111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111131111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111101111111111',
-    '1111111111111111',
-    '1111111111110111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  grassTuftA: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1110101111111111',
-    '1113131111111111',
-    '1111311111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111010111',
-    '1111111111313111',
-    '1111111111131111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  grassDaisy: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111011111111111',
-    '1110201111111111',
-    '1111031111111111',
-    '1111311111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111101111',
-    '1111111111020111',
-    '1111111111101111',
-    '1111111111131111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  grassClover: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111110010011111',
-    '1111110333011111',
-    '1111111131111111',
-    '1111110333011111',
-    '1111110010011111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  fernGround: bg(allQuads('foliage'), [
-    '0000000000000000',
-    '0021200000000000',
-    '0223220000212000',
-    '0032300002232200',
-    '0003000000323000',
-    '0000000000000000',
-    '0000021200000000',
-    '0000223220000000',
-    '0000032300000000',
-    '0000003000021200',
-    '0021200000223220',
-    '0223220000032300',
-    '0032300000003000',
-    '0000000000000000',
-    '0000000220000000',
-    '0000000000000000',
-  ]),
+  // 100% pure, solid, flat gouache Wind Waker meadow green (pal.floor[1]) — zero noise pixels!
+  grassOpen: bg(
+    allQuads('floor'),
+    paint32('1', () => {}),
+  ),
+
+  // Flat meadow green accented ONLY by 2 bold, smooth curved 2px-3px brushstroke grass arcs
+  grassTuftA: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      g.quadStroke(8, 12, 6, 7.5, 4.5, 5, 1.3, 0.8, '0');
+      g.quadStroke(8.5, 12, 10.5, 8, 12.5, 6, 1.2, 0.75, '0');
+      g.disc(8.2, 12.6, 1.8, 0.9, '3');
+
+      g.quadStroke(23, 25, 21, 20.5, 19, 18.5, 1.3, 0.8, '0');
+      g.quadStroke(23.5, 25, 25.5, 21, 27.5, 19, 1.2, 0.75, '0');
+      g.disc(23.2, 25.6, 1.8, 0.9, '3');
+    }),
+  ),
+
+  // Flat meadow green accented by 2 clean flat 3-petal Wind Waker blossoms
+  grassDaisy: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      g.blossom3(9, 10, 2.7, '0', '2', '3', -90);
+      g.blossom3(23, 21, 2.5, '0', '2', '3', -30);
+    }),
+  ),
+
+  // Flat meadow green accented by 2 clean flat 3-lobe clover trefoils
+  grassClover: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      g.blossom3(11, 12, 2.8, '0', '3', '3', -90);
+      g.blossom3(22, 22, 2.4, '0', '3', '3', 30);
+    }),
+  ),
+
+  // Flat meadow base ('0' in foliage = grassBase) with 2 bold smooth curved fern frond strokes
+  fernGround: bg(
+    allQuads('foliage'),
+    paint32('0', (g) => {
+      g.quadStroke(14, 15, 9, 10, 5, 8, 2.2, 1.1, '2');
+      g.quadStroke(14, 15, 19, 10, 23, 8, 2.2, 1.1, '2');
+      g.quadStroke(14, 15, 14, 9, 15, 5, 2.0, 1.0, '1');
+      g.disc(14, 15.5, 2.2, 1.3, '3');
+
+      g.quadStroke(22, 27, 18, 23, 15, 22, 1.9, 1.0, '2');
+      g.quadStroke(22, 27, 26, 23, 28, 21, 1.9, 1.0, '1');
+      g.disc(22, 27.5, 1.9, 1.1, '3');
+    }),
+  ),
+
+  // Clean flat 3-petal pastel blossoms over pure flat meadow green
   wildflowerGroundA: bg(
     ['floor', 'red', 'blue', 'floor'],
-    [
-      '1111111100000000',
-      '1101111100110000',
-      '1020111101221000',
-      '1103111100130000',
-      '1111111100000000',
-      '1111111100001000',
-      '1111101100012100',
-      '1111111100001000',
-      '0000000011111111',
-      '0001000011110111',
-      '0012100011102011',
-      '0001300011110311',
-      '0000000011111111',
-      '0000010011011111',
-      '0000121011311111',
-      '0000000011111111',
-    ],
+    paint32('1', (g) => {
+      // Top-right ('red') & bottom-left ('blue') use '0' as grassBase!
+      g.rect(16, 0, 16, 16, '0');
+      g.rect(0, 16, 16, 16, '0');
+      // TL ('floor' with specialFlower -> '2' = creamy buttercup!)
+      g.blossom3(8, 8, 2.8, '2', '0', '3', -90);
+      // TR ('red' coral-rose pastel)
+      g.blossom3(23, 7, 3.0, '1', '2', '3', -70);
+      // BL ('blue' sky-periwinkle pastel)
+      g.blossom3(8, 23, 3.0, '1', '2', '3', -110);
+      // BR ('floor' brushstroke arc)
+      g.quadStroke(23, 26, 21, 22, 19.5, 20, 1.2, 0.8, '0');
+      g.quadStroke(23.5, 26, 25.5, 22, 27, 20.5, 1.2, 0.8, '0');
+    }),
   ),
+
   wildflowerGroundB: bg(
     ['red', 'floor', 'floor', 'blue'],
-    [
-      '0000000011111111',
-      '0001000011101111',
-      '0012100011020111',
-      '0001300011103111',
-      '0000000011111111',
-      '0000010011111111',
-      '0000121011010111',
-      '0000010011131111',
-      '1111111100000000',
-      '1101011100011000',
-      '1131311100122100',
-      '1113111100013000',
-      '1111111100000000',
-      '1111011100100000',
-      '1110201101210000',
-      '1111011100030000',
-    ],
+    paint32('1', (g) => {
+      g.rect(0, 0, 16, 16, '0');
+      g.rect(16, 16, 16, 16, '0');
+      // TL ('red' coral-rose pastel)
+      g.blossom3(8, 8, 3.0, '1', '2', '3', -50);
+      // TR ('floor' buttercup pastel)
+      g.blossom3(24, 8, 2.7, '2', '0', '3', -90);
+      // BL ('floor' curved grass arc)
+      g.quadStroke(8, 26, 6, 22, 4.5, 20, 1.2, 0.8, '0');
+      g.quadStroke(8.5, 26, 10.5, 22, 12, 20.5, 1.2, 0.8, '0');
+      // BR ('blue' sky-periwinkle pastel)
+      g.blossom3(23, 23, 3.0, '1', '2', '3', -80);
+    }),
   ),
-  tallGrassGround: bg(allQuads('floor'), [
-    '1311311113113111',
-    '3031031130310311',
-    '1313311113133111',
-    '1131113111311131',
-    '1303130313031303',
-    '1131113111311131',
-    '3111311131113111',
-    '0313031103130311',
-    '3111311131113111',
-    '1131113111311131',
-    '1303130313031303',
-    '1131113111311131',
-    '1311311113113111',
-    '3031031130310311',
-    '1313311113133111',
-    '1111111111111111',
-  ]),
-  dryGrassA: bg(allQuads('wood'), [
-    '0110110011001100',
-    '1121121021102110',
-    '2212212112211220',
-    '0232023222320230',
-    '0011011110110010',
-    '1112112121121110',
-    '1221221212212121',
-    '2123223222321222',
-    '0230110111012320',
-    '0001121121121000',
-    '0102122122122010',
-    '1112232232223111',
-    '2122011011010212',
-    '0232112112112023',
-    '0110212212212000',
-    '0022023023023010',
-  ]),
-  dryGrassB: bg(allQuads('wood'), [
-    '0011001101100110',
-    '0112111211211121',
-    '1221222122122212',
-    '0232023202320230',
-    '1100110110011001',
-    '1211121121112112',
-    '2121212212121221',
-    '0232223223222320',
-    '0110110011011000',
-    '1121121112112101',
-    '2212212121221211',
-    '0232023223202321',
-    '0011011011001102',
-    '0112112112111210',
-    '1221221221222120',
-    '0230023023002300',
-  ]),
-  dirtCenterVar: bg(allQuads('floor'), [
-    '2222222222222222',
-    '2220022222222222',
-    '2223322222202222',
-    '2222222222232222',
-    '2222222222222222',
-    '2222220222222222',
-    '2222223222222222',
-    '2222222222222222',
-    '2222222222220022',
-    '2202222222223322',
-    '2232222222222222',
-    '2222222222222222',
-    '2222222002222222',
-    '2222222332222222',
-    '2222222222222222',
-    '2222222222222222',
-  ]),
-  forestFloorA: bg(allQuads('foliage'), [
-    '2333233323332333',
-    '3233323332333233',
-    '3323331333233323',
-    '3332333233323332',
-    '2333233323332333',
-    '3233323332333233',
-    '3313332333233313',
-    '3332333233323332',
-    '2333233323332333',
-    '3233323332333233',
-    '3323332333133323',
-    '3332333233323332',
-    '2333233323332333',
-    '3233313332333233',
-    '3323332333233323',
-    '3332333233323332',
-  ]),
-  forestFloorB: bg(allQuads('foliage'), [
-    '3323332323332333',
-    '3332333232333233',
-    '2333133333233323',
-    '3233323333323332',
-    '3323332323331333',
-    '3332333232333233',
-    '2333233333233323',
-    '3233323333323332',
-    '3313332323332333',
-    '3332333232333233',
-    '2333233333133323',
-    '3233323333323332',
-    '3323332323332333',
-    '3332333232333233',
-    '2333233333233313',
-    '3233323333323332',
-  ]),
-  cliffPlateauA: bg(allQuads('wall'), [
-    '3211001123320012',
-    '1300111231001123',
-    '1111122320111232',
-    '1222333111122310',
-    '2333001212332100',
-    '3001112331001111',
-    '1011123101112212',
-    '1112231001223323',
-    '2233111112310031',
-    '3100011231001110',
-    '1001122321011121',
-    '1111233101112232',
-    '1223310012233101',
-    '2310011123100111',
-    '1101112231011222',
-    '2212233122122332',
-  ]),
-  cliffPlateauB: bg(allQuads('wall'), [
-    '2100112321100123',
-    '1001123100111231',
-    '1112231001122310',
-    '2233111112331001',
-    '3100112231001111',
-    '1011233121011222',
-    '1122310012223312',
-    '2331001123310011',
-    '3001112230011122',
-    '1011223310112233',
-    '1123310011233100',
-    '2331001123100111',
-    '3100112231011122',
-    '1011123312222331',
-    '1122331023333100',
-    '2331011131001112',
-  ]),
+
+  // Tall grass ground ('"'): flat meadow lawn accented by 3 bold sweeping Wind Waker grass arcs
+  tallGrassGround: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      g.quadStroke(9, 14, 6, 8, 4, 4, 1.6, 0.85, '3');
+      g.quadStroke(10, 14, 12, 8, 15, 5, 1.6, 0.85, '0');
+      g.quadStroke(23, 20, 20, 14, 18, 10, 1.6, 0.85, '0');
+      g.quadStroke(24, 20, 26.5, 14.5, 28.5, 11, 1.5, 0.85, '3');
+      g.quadStroke(12, 28, 15, 23, 18, 21, 1.5, 0.85, '0');
+    }),
+  ),
+
+  // Dry grass (','): smooth flat golden-straw fuse ribbon swirls over flat meadow green ('0')
+  dryGrassA: bg(
+    allQuads('wood'),
+    paint32('0', (g) => {
+      g.quadStroke(-2, 8, 8, 2, 16, 8, 3.0, 3.0, '2', true);
+      g.quadStroke(16, 8, 24, 14, 34, 8, 3.0, 3.0, '2', true);
+      g.quadStroke(-2, 8, 8, 2, 16, 8, 1.9, 1.9, '1', true);
+      g.quadStroke(16, 8, 24, 14, 34, 8, 1.9, 1.9, '1', true);
+
+      g.quadStroke(-2, 24, 8, 18, 16, 24, 3.0, 3.0, '2', true);
+      g.quadStroke(16, 24, 24, 30, 34, 24, 3.0, 3.0, '2', true);
+      g.quadStroke(-2, 24, 8, 18, 16, 24, 1.9, 1.9, '1', true);
+      g.quadStroke(16, 24, 24, 30, 34, 24, 1.9, 1.9, '1', true);
+    }),
+  ),
+
+  dryGrassB: bg(
+    allQuads('wood'),
+    paint32('0', (g) => {
+      g.quadStroke(-2, 10, 8, 16, 16, 10, 3.0, 3.0, '2', true);
+      g.quadStroke(16, 10, 24, 4, 34, 10, 3.0, 3.0, '2', true);
+      g.quadStroke(-2, 10, 8, 16, 16, 10, 1.9, 1.9, '1', true);
+      g.quadStroke(16, 10, 24, 4, 34, 10, 1.9, 1.9, '1', true);
+
+      // Iconic Wind Waker golden-straw curl in lower half
+      g.quadStroke(-2, 25, 10, 29, 20, 23, 2.9, 2.5, '2', true);
+      g.quadStroke(20, 23, 26, 19, 34, 25, 2.5, 2.9, '2', true);
+      g.quadStroke(-2, 25, 10, 29, 20, 23, 1.8, 1.6, '1', true);
+      g.quadStroke(20, 23, 26, 19, 34, 25, 1.6, 1.8, '1', true);
+    }),
+  ),
+
+  // 100% solid flat warm biscuit-sand interior (0 pebbles/dots!)
+  dirtCenterVar: bg(
+    allQuads('floor'),
+    paint32('2', () => {}),
+  ),
+
+  // Thicket forest floor ('k'): flat deep viridian canopy moss with 2 smooth flat moss lobes
+  forestFloorA: bg(
+    allQuads('foliage'),
+    paint32('3', (g) => {
+      g.disc(9, 10, 6.2, 4.2, '2');
+      g.disc(23, 22, 6.8, 4.5, '2');
+    }),
+  ),
+
+  forestFloorB: bg(
+    allQuads('foliage'),
+    paint32('3', (g) => {
+      g.disc(22, 9, 6.5, 4.0, '2');
+      g.disc(10, 23, 6.0, 4.4, '2');
+    }),
+  ),
+
+  // 4 Distinct Inner Rock Plateau Slabs (flat limestone plates + smooth moss cushions, 0 gravel!)
+  cliffPlateauA: bg(
+    allQuads('wall'),
+    paint32('2', (g) => {
+      g.roundRect(1, 1, 18, 14, 2.5, '1');
+      g.roundRect(2, 2, 15, 4, 1.5, '0');
+      g.roundRect(21, 1, 10, 14, 2.5, '1');
+      g.roundRect(1, 17, 11, 14, 2.5, '1');
+      g.roundRect(14, 17, 17, 14, 2.5, '1');
+      g.roundRect(15, 18, 14, 4, 1.5, '0');
+    }),
+  ),
+
+  cliffPlateauB: bg(
+    allQuads('wall'),
+    paint32('2', (g) => {
+      g.roundRect(1, 1, 12, 15, 2.5, '1');
+      g.roundRect(15, 1, 16, 15, 2.5, '1');
+      g.roundRect(16, 2, 13, 4, 1.5, '0');
+      g.roundRect(1, 18, 19, 13, 2.5, '1');
+      g.roundRect(2, 19, 16, 4, 1.5, '0');
+      g.roundRect(22, 18, 9, 13, 2.5, '1');
+    }),
+  ),
+
   rockCragMossA: bg(
     ['wall', 'foliage', 'wall', 'wall'],
-    [
-      '2100112333221133',
-      '1001123132111223',
-      '1112331021122232',
-      '2233001132223323',
-      '3100112233233233',
-      '1011223303333300',
-      '1123310000333000',
-      '2310011100000000',
-      '3001112221001123',
-      '1011223110011231',
-      '1123310011123310',
-      '2310011122330011',
-      '1101122331001122',
-      '1222331010112331',
-      '2331001111233100',
-      '3101112223100112',
-    ],
+    paint32('2', (g) => {
+      g.roundRect(1, 1, 14, 14, 2.4, '1');
+      g.roundRect(2, 2, 11, 3, 1.2, '0');
+      g.roundRect(1, 17, 18, 14, 2.4, '1');
+      g.roundRect(21, 17, 10, 14, 2.4, '1');
+      // NE quadrant ('foliage'): bold flat Wind Waker woodland moss cushion
+      g.rect(16, 0, 16, 16, '3');
+      g.disc(24, 8, 6.8, 6.2, '2');
+      g.disc(23, 6.5, 4.2, 3.4, '1');
+    }),
   ),
+
   rockCragMossB: bg(
     ['wall', 'wall', 'foliage', 'wall'],
-    [
-      '1100123121001123',
-      '1001231010011231',
-      '1123310011123310',
-      '2331001122330011',
-      '3100112231001122',
-      '1011233110112331',
-      '1123310011233100',
-      '2310011123100111',
-      '0033300030011122',
-      '0321130010112233',
-      '3211223011233100',
-      '3222323023310011',
-      '0323330031001122',
-      '0033300010111233',
-      '0000000011223310',
-      '0000000023310112',
-    ],
+    paint32('2', (g) => {
+      g.roundRect(1, 1, 17, 14, 2.4, '1');
+      g.roundRect(20, 1, 11, 14, 2.4, '1');
+      g.roundRect(17, 17, 14, 14, 2.4, '1');
+      g.roundRect(18, 18, 11, 3, 1.2, '0');
+      // SW quadrant ('foliage'): bold flat Wind Waker woodland moss cushion
+      g.rect(0, 16, 16, 16, '3');
+      g.disc(8, 24, 6.8, 6.2, '2');
+      g.disc(7, 22.5, 4.2, 3.4, '1');
+    }),
   ),
-  crackedTop: bg(allQuads('wall'), [
-    '1112311111132111',
-    '1102331111330111',
-    '1111233113321111',
-    '1111123333201111',
-    '1101113332111111',
-    '1122333233321101',
-    '1113321112332121',
-    '1133211011233211',
-    '1123321112332111',
-    '1112333233311111',
-    '1101123332111011',
-    '1121133133111211',
-    '1111332113321111',
-    '1113321111332111',
-    '1133211011123311',
-    '1132111211112311',
-  ]),
+
+  // Cracked rock top ('%'): bold graphic zig-zag fault fissure across flat travertine
+  crackedTop: bg(
+    allQuads('wall'),
+    paint32('1', (g) => {
+      g.roundRect(2, 2, 28, 28, 3.0, '1');
+      // Outer bevel lip around fissure ('2'), core ('3')
+      g.quadStroke(7, 5, 14, 12, 12, 16, 2.4, 2.6, '2');
+      g.quadStroke(12, 16, 20, 19, 25, 27, 2.6, 2.2, '2');
+      g.quadStroke(23, 8, 17, 14, 15, 17, 2.0, 2.2, '2');
+      g.quadStroke(7, 5, 14, 12, 12, 16, 1.2, 1.4, '3');
+      g.quadStroke(12, 16, 20, 19, 25, 27, 1.4, 1.1, '3');
+      g.quadStroke(23, 8, 17, 14, 15, 17, 1.0, 1.2, '3');
+    }),
+  ),
+
   terraceTopA: bg(
     ['foliage', 'wall', 'wall', 'wall'],
-    [
-      '3333333333333333',
-      '3212332022232222',
-      '2223220011131112',
-      '0332001100130011',
-      '0000001111231122',
-      '0000002233333333',
-      '0012000011110011',
-      '0023000011221122',
-      '1112311111231112',
-      '0012300111230012',
-      '2222322222232222',
-      '3333333333333333',
-      '0000030000003000',
-      '0011130001113001',
-      '2222232222223222',
-      '3333333333333333',
-    ],
+    paint32('3', (g) => {
+      g.roundRect(17, 2, 13, 12, 2.0, '1');
+      g.rect(18, 2, 11, 2, '0');
+      g.roundRect(2, 17, 16, 13, 2.0, '1');
+      g.rect(3, 17, 14, 2, '0');
+      g.roundRect(20, 17, 10, 13, 2.0, '2');
+      // NW moss cushion ('foliage')
+      g.rect(0, 0, 16, 16, '3');
+      g.disc(8, 8, 6.6, 6.0, '2');
+      g.disc(7, 6.5, 4.0, 3.2, '1');
+    }),
   ),
-  terraceTopB: bg(allQuads('wall'), [
-    '3333333333333333',
-    '2223222222322222',
-    '1123001112300112',
-    '0123111122311122',
-    '2223222223322223',
-    '3333333333333333',
-    '0011123001111230',
-    '1111223111112231',
-    '1122223112222231',
-    '2222233222222332',
-    '3333333333333333',
-    '0000000300000003',
-    '0001112300011123',
-    '1112222311122223',
-    '2222223322222233',
-    '3333333333333333',
-  ]),
-  lipTopN: bg(allQuads('floor'), [
-    '3333333333333333',
-    '0000000000000000',
-    '0011001100110011',
-    '1131113111311131',
-    '1111111111111111',
-    '1111011111111111',
-    '1111311111110111',
-    '1111111111113111',
-    '1111111111111111',
-    '1111111111111111',
-    '1101011111111111',
-    '1131311111111111',
-    '1111111111011111',
-    '1111111111311111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  lipTopS: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1110111111111111',
-    '1113111111010111',
-    '1111111111313111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111110111111111',
-    '1111113111111111',
-    '1111111111111111',
-    '1111111111110111',
-    '1111111111113111',
-    '1131113111311131',
-    '0011001100110011',
-    '0000000000000000',
-    '3333333333333333',
-  ]),
-  lipTopW: bg(allQuads('floor'), [
-    '3001111111111111',
-    '3001111111111111',
-    '3013111111011111',
-    '3011111111311111',
-    '3001111111111111',
-    '3001111111111111',
-    '3013111111111111',
-    '3011110111111111',
-    '3001113111111111',
-    '3001111111110111',
-    '3013111111113111',
-    '3011111111111111',
-    '3001111111111111',
-    '3001111101111111',
-    '3013111131111111',
-    '3011111111111111',
-  ]),
-  lipTopE: bg(allQuads('floor'), [
-    '1111111111111003',
-    '1111111111111003',
-    '1111101111113103',
-    '1111131111111103',
-    '1111111111111003',
-    '1111111111111003',
-    '1111111111113103',
-    '1111111101111103',
-    '1111111131111003',
-    '1110111111111003',
-    '1113111111113103',
-    '1111111111111103',
-    '1111111111111003',
-    '1111111011111003',
-    '1111111311113103',
-    '1111111111111103',
-  ]),
-  lipTopNW: bg(allQuads('floor'), [
-    '3333333333333333',
-    '3000000000000000',
-    '3001101100110011',
-    '3013113111311131',
-    '3001111111111111',
-    '3001111111011111',
-    '3013111111311111',
-    '3011111111111111',
-    '3001111111111111',
-    '3001110111111111',
-    '3013113111110111',
-    '3011111111113111',
-    '3001111111111111',
-    '3001111111111111',
-    '3013111111111111',
-    '3011111111111111',
-  ]),
-  lipTopNE: bg(allQuads('floor'), [
-    '3333333333333333',
-    '0000000000000003',
-    '1100110011011003',
-    '1311131113113103',
-    '1111111111111003',
-    '1111101111111003',
-    '1111131111113103',
-    '1111111111111103',
-    '1111111111111003',
-    '1111111101111003',
-    '1110111131113103',
-    '1113111111111103',
-    '1111111111111003',
-    '1111111111111003',
-    '1111111111113103',
-    '1111111111111103',
-  ]),
-  lipTopSW: bg(allQuads('floor'), [
-    '3011111111111111',
-    '3013111111111111',
-    '3001111111011111',
-    '3001111111311111',
-    '3011111111111111',
-    '3013110111111111',
-    '3001113111111111',
-    '3001111111111111',
-    '3011111111110111',
-    '3013111111113111',
-    '3001111111111111',
-    '3001111111111111',
-    '3013113111311131',
-    '3001101100110011',
-    '3000000000000000',
-    '3333333333333333',
-  ]),
-  lipTopSE: bg(allQuads('floor'), [
-    '1111111111111103',
-    '1111111111113103',
-    '1111101111111003',
-    '1111131111111003',
-    '1111111111111103',
-    '1111111101113103',
-    '1111111131111003',
-    '1111111111111003',
-    '1110111111111103',
-    '1113111111113103',
-    '1111111111111003',
-    '1111111111111003',
-    '1311131113113103',
-    '1100110011011003',
-    '0000000000000003',
-    '3333333333333333',
-  ]),
-  rampN: bg(allQuads('wall'), [
-    '3200000000000023',
-    '3211111111111123',
-    '3211111111111123',
-    '3222222222222223',
-    '3200000000000023',
-    '3211111111111123',
-    '3211111331111123',
-    '3222223223222223',
-    '3200030000300023',
-    '3222222222222223',
-    '3222222222222223',
-    '3233333333333323',
-    '3211111111111123',
-    '3222222222222223',
-    '3222222222222223',
-    '3233333333333323',
-  ]),
-  rampS: bg(allQuads('wall'), [
-    '3233333333333323',
-    '3222222222222223',
-    '3222222222222223',
-    '3211111111111123',
-    '3233333333333323',
-    '3222222222222223',
-    '3222222222222223',
-    '3200030000300023',
-    '3222223223222223',
-    '3211111331111123',
-    '3211111111111123',
-    '3200000000000023',
-    '3222222222222223',
-    '3211111111111123',
-    '3211111111111123',
-    '3200000000000023',
-  ]),
-  rampE: bg(allQuads('wall'), [
-    '3333333333333333',
-    '2222222222222222',
-    '3221322021102110',
-    '3221322021102110',
-    '3221322021102110',
-    '3221322321102110',
-    '3221322031102110',
-    '3221322023102110',
-    '3221322023102110',
-    '3221322031102110',
-    '3221322321102110',
-    '3221322021102110',
-    '3221322021102110',
-    '3221322021102110',
-    '2222222222222222',
-    '3333333333333333',
-  ]),
-  rampW: bg(allQuads('wall'), [
-    '3333333333333333',
-    '2222222222222222',
-    '0112011202231223',
-    '0112011202231223',
-    '0112011202231223',
-    '0112011232231223',
-    '0112011302231223',
-    '0112013202231223',
-    '0112013202231223',
-    '0112011302231223',
-    '0112011232231223',
-    '0112011202231223',
-    '0112011202231223',
-    '0112011202231223',
-    '2222222222222222',
-    '3333333333333333',
-  ]),
-  turfRampN: bg(allQuads('floor'), [
-    '0011001100110011',
-    '1122222222222211',
-    '1133333333333311',
-    '1111111111111111',
-    '1100222222220011',
-    '1133333333333311',
-    '1111111111111111',
-    '1111111111111111',
-    '1110222222220111',
-    '1113333333333111',
-    '1111111111111111',
-    '1111111111111111',
-    '1111022222201111',
-    '1111333333331111',
-    '1111111111111111',
-    '1111111111111111',
-  ]),
-  turfRampS: bg(allQuads('floor'), [
-    '1111111111111111',
-    '1111111111111111',
-    '1111333333331111',
-    '1111022222201111',
-    '1111111111111111',
-    '1111111111111111',
-    '1113333333333111',
-    '1110222222220111',
-    '1111111111111111',
-    '1111111111111111',
-    '1133333333333311',
-    '1100222222220011',
-    '1111111111111111',
-    '1133333333333311',
-    '1122222222222211',
-    '0011001100110011',
-  ]),
-  turfRampE: bg(allQuads('floor'), [
-    '1111111111111110',
-    '1111111111132110',
-    '1111111321132111',
-    '1113211321132111',
-    '1113211321132110',
-    '1113211321132110',
-    '1113211321132111',
-    '1113211321132111',
-    '1113211321132110',
-    '1113211321132110',
-    '1113211321132111',
-    '1113211321132111',
-    '1113211321132110',
-    '1111111321132110',
-    '1111111111132111',
-    '1111111111111111',
-  ]),
-  turfRampW: bg(allQuads('floor'), [
-    '0111111111111111',
-    '0112311111111111',
-    '1112311231111111',
-    '1112311231123111',
-    '0112311231123111',
-    '0112311231123111',
-    '1112311231123111',
-    '1112311231123111',
-    '0112311231123111',
-    '0112311231123111',
-    '1112311231123111',
-    '1112311231123111',
-    '0112311231123111',
-    '0112311231111111',
-    '1112311111111111',
-    '1111111111111111',
-  ]),
 
-  // --- 3D Side-Skirt Tiles (Regional Biome Tinted) ---
-  /** Grassy-turf overhang + rich earth/pebble wall (`heightDelta <= 0.65` on grassy/lip steps). */
-  turfEarthSideA: bg(
-    ['floor', 'floor', 'wall', 'wall'],
-    [
-      '0001100111001100',
-      '1111111111111111',
-      '1131111311113111',
-      '3331333331133313',
-      '2333233333323332',
-      '3322332223332233',
-      '2211221122221122',
-      '2101221222101122',
-      '2222322223222232',
-      '2211222112221122',
-      '2112232012321223',
-      '2223222222232232',
-      '2112211222112212',
-      '2222322322223223',
-      '3223323332233233',
-      '3333333333333333',
-    ],
+  terraceTopB: bg(
+    allQuads('wall'),
+    paint32('3', (g) => {
+      g.roundRect(2, 2, 13, 13, 2.0, '1');
+      g.rect(3, 2, 11, 2, '0');
+      g.roundRect(17, 2, 13, 13, 2.0, '2');
+      g.rect(18, 2, 11, 2, '0');
+      g.roundRect(2, 17, 18, 13, 2.0, '2');
+      g.rect(3, 17, 16, 2, '1');
+      g.roundRect(22, 17, 8, 13, 2.0, '1');
+      g.rect(23, 17, 6, 2, '0');
+    }),
   ),
-  turfEarthSideB: bg(
-    ['floor', 'floor', 'wall', 'wall'],
-    [
-      '1100111001100110',
-      '1111111111111111',
-      '1311113111311113',
-      '3333133313333133',
-      '3323332333233332',
-      '2233223322332233',
-      '1122112211221122',
-      '1221012212210122',
-      '2232222322232223',
-      '1122112221122112',
-      '0123212232012223',
-      '2222322322223223',
-      '1122112211221122',
-      '2232223222322232',
-      '2332233323322333',
-      '3333333333333333',
-    ],
+
+  lipTopN: bg(
+    allQuads('floor'),
+    paint32('1', (g) => paintGrassLipEdge(g, 'n')),
   ),
-  cliffFaceA: bg(allQuads('wall'), [
-    '3333333333333333',
-    '0001130000111030',
-    '1112232111222322',
-    '1122321111223221',
-    '1223221012232211',
-    '2223211112322112',
-    '2232211122321122',
-    '3333333333333333',
-    '3001112330012232',
-    '2111223221122322',
-    '2111232211223222',
-    '2112232111223223',
-    '2222322222232233',
-    '3223322222332333',
-    '2211223221122232',
-    '3333333333333333',
-  ]),
-  cliffFaceB: bg(allQuads('wall'), [
-    '3333333333333333',
-    '0011122300111222',
-    '2110122322111122',
-    '1111223221101123',
-    '1122232211111223',
-    '1222322111122232',
-    '2223321112222322',
-    '3333333333333333',
-    '3001122233001112',
-    '2221122322211122',
-    '2211123221112223',
-    '2111232221122233',
-    '2222322222222332',
-    '3223322232223333',
-    '2112223211122232',
-    '3333333333333333',
-  ]),
+  lipTopS: bg(
+    allQuads('floor'),
+    paint32('1', (g) => paintGrassLipEdge(g, 's')),
+  ),
+  lipTopW: bg(
+    allQuads('floor'),
+    paint32('1', (g) => paintGrassLipEdge(g, 'w')),
+  ),
+  lipTopE: bg(
+    allQuads('floor'),
+    paint32('1', (g) => paintGrassLipEdge(g, 'e')),
+  ),
+  lipTopNW: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      paintGrassLipEdge(g, 'n');
+      paintGrassLipEdge(g, 'w');
+    }),
+  ),
+  lipTopNE: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      paintGrassLipEdge(g, 'n');
+      paintGrassLipEdge(g, 'e');
+    }),
+  ),
+  lipTopSW: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      paintGrassLipEdge(g, 's');
+      paintGrassLipEdge(g, 'w');
+    }),
+  ),
+  lipTopSE: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      paintGrassLipEdge(g, 's');
+      paintGrassLipEdge(g, 'e');
+    }),
+  ),
+
+  // Carved flat stone stair ramps (4 crisp 8px steps)
+  rampN: bg(
+    allQuads('wall'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const y0 = s * 8;
+        g.rect(3, y0, 26, 2, '0');
+        g.rect(3, y0 + 2, 26, 4, '1');
+        g.rect(3, y0 + 6, 26, 2, '3');
+      }
+      g.rect(0, 0, 2, 32, '3');
+      g.rect(2, 0, 2, 32, '0');
+      g.rect(28, 0, 2, 32, '0');
+      g.rect(30, 0, 2, 32, '3');
+    }),
+  ),
+  rampS: bg(
+    allQuads('wall'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const y0 = s * 8;
+        g.rect(3, y0, 26, 2, '3');
+        g.rect(3, y0 + 2, 26, 4, '1');
+        g.rect(3, y0 + 6, 26, 2, '0');
+      }
+      g.rect(0, 0, 2, 32, '3');
+      g.rect(2, 0, 2, 32, '0');
+      g.rect(28, 0, 2, 32, '0');
+      g.rect(30, 0, 2, 32, '3');
+    }),
+  ),
+  rampE: bg(
+    allQuads('wall'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const x0 = s * 8;
+        g.rect(x0, 3, 2, 26, '3');
+        g.rect(x0 + 2, 3, 4, 26, '1');
+        g.rect(x0 + 6, 3, 2, 26, '0');
+      }
+      g.rect(0, 0, 32, 2, '3');
+      g.rect(0, 2, 32, 2, '0');
+      g.rect(0, 28, 32, 2, '0');
+      g.rect(0, 30, 32, 2, '3');
+    }),
+  ),
+  rampW: bg(
+    allQuads('wall'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const x0 = s * 8;
+        g.rect(x0, 3, 2, 26, '0');
+        g.rect(x0 + 2, 3, 4, 26, '1');
+        g.rect(x0 + 6, 3, 2, 26, '3');
+      }
+      g.rect(0, 0, 32, 2, '3');
+      g.rect(0, 2, 32, 2, '0');
+      g.rect(0, 28, 32, 2, '0');
+      g.rect(0, 30, 32, 2, '3');
+    }),
+  ),
+
+  // Grassy earth-tread turf ramps
+  turfRampN: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const y0 = 2 + s * 7;
+        const inset = 4 + s * 2;
+        g.roundRect(inset, y0, 32 - inset * 2, 4, 1.5, '2');
+        g.rect(inset + 1, y0 + 4, 30 - inset * 2, 2, '3');
+      }
+    }),
+  ),
+  turfRampS: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const y0 = 24 - s * 7;
+        const inset = 4 + s * 2;
+        g.rect(inset + 1, y0 - 2, 30 - inset * 2, 2, '3');
+        g.roundRect(inset, y0, 32 - inset * 2, 4, 1.5, '2');
+      }
+    }),
+  ),
+  turfRampE: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const x0 = 24 - s * 7;
+        const inset = 4 + s * 2;
+        g.rect(x0 - 2, inset + 1, 2, 30 - inset * 2, '3');
+        g.roundRect(x0, inset, 4, 32 - inset * 2, 1.5, '2');
+      }
+    }),
+  ),
+  turfRampW: bg(
+    allQuads('floor'),
+    paint32('1', (g) => {
+      for (let s = 0; s < 4; s++) {
+        const x0 = 2 + s * 7;
+        const inset = 4 + s * 2;
+        g.roundRect(x0, inset, 4, 32 - inset * 2, 1.5, '2');
+        g.rect(x0 + 4, inset + 1, 2, 30 - inset * 2, '3');
+      }
+    }),
+  ),
+
+  // 3D Side-Skirt Tiles (Regional Biome Tinted)
+  turfEarthSideA: paintTurfEarthSkirt(0),
+  turfEarthSideB: paintTurfEarthSkirt(8),
+  cliffFaceA: paintCliffFace(0),
+  cliffFaceB: paintCliffFace(10),
 };
 
+// ============================================================================
+// Shared Material Static Tiles, 3D Prop Boxes & 3-Frame Animated Water (32x32)
+// ============================================================================
+
+function paintWaterDeepFrame(shiftX: number): BgTile {
+  return bg(
+    allQuads('water'),
+    paint32('2', (g) => {
+      // Flat cerulean body ('2') with smooth Wind Waker sky-ivory wave-lace crescents ('1')
+      g.quadStroke(4 + shiftX, 7, 10 + shiftX, 4, 16 + shiftX, 7, 0.9, 1.4, '1', true);
+      g.quadStroke(16 + shiftX, 7, 20 + shiftX, 9, 24 + shiftX, 6, 1.4, 0.8, '1', true);
+      g.quadStroke(18 + shiftX, 21, 24 + shiftX, 18, 30 + shiftX, 21, 0.9, 1.4, '1', true);
+      g.quadStroke(2 + shiftX, 25, 7 + shiftX, 23, 12 + shiftX, 26, 0.9, 1.1, '1', true);
+    }),
+  );
+}
+
+function paintWaterShallowFrame(shiftX: number): BgTile {
+  return bg(
+    allQuads('shallow'),
+    paint32('2', (g) => {
+      g.disc(10, 12, 3.0, 2.0, '0');
+      g.disc(24, 24, 2.6, 1.8, '0');
+      g.quadStroke(5 + shiftX, 6, 11 + shiftX, 4, 17 + shiftX, 6, 0.85, 1.1, '1', true);
+      g.quadStroke(17 + shiftX, 19, 23 + shiftX, 17, 29 + shiftX, 19, 0.85, 1.1, '1', true);
+    }),
+  );
+}
+
 const SHARED_STATIC_TILES: Record<string, BgTile> = {
-  plazaA: bg(allQuads('plaza'), [
-    '3333333333333333',
-    '3000000230000023',
-    '3011111230111123',
-    '3011111230111123',
-    '3011111230111123',
-    '3011111230111123',
-    '3222222232222223',
-    '3333333333333333',
-    '0002300000023000',
-    '1112301111123011',
-    '1112301111123011',
-    '1112301111123011',
-    '1112301111123011',
-    '1112301111123011',
-    '2222322222223222',
-    '3333333333333333',
-  ]),
-  plazaB: bg(allQuads('plaza'), [
-    '3333333333333333',
-    '0002300000023000',
-    '1112301101123011',
-    '1112301111123011',
-    '1112301111123011',
-    '1112301112123011',
-    '2222322222223222',
-    '3333333333333333',
-    '3000000230000023',
-    '3011111230111123',
-    '3011211230111123',
-    '3011111230101123',
-    '3011111230111123',
-    '3011111230111123',
-    '3222222232222223',
-    '3333333333333333',
-  ]),
-  woodDeckA: bg(allQuads('wood'), [
-    '3211111111111123',
-    '3222211111122223',
-    '3333333333333333',
-    '3211111211111123',
-    '3211111211111123',
-    '3333333333333333',
-    '3212111111112123',
-    '3212111111112123',
-    '3333333333333333',
-    '3211111211111123',
-    '3211111211111123',
-    '3333333333333333',
-    '3211211111121123',
-    '3222211111122223',
-    '3333333333333333',
-    '3211111111111123',
-  ]),
-  woodDeckB: bg(allQuads('wood'), [
-    '3211111211111123',
-    '3222111211112223',
-    '3333333333333333',
-    '3211211111121123',
-    '3211211111121123',
-    '3333333333333333',
-    '3211111211111123',
-    '3211111211111123',
-    '3333333333333333',
-    '3212111111112123',
-    '3212111111112123',
-    '3333333333333333',
-    '3211111211111123',
-    '3222211211122223',
-    '3333333333333333',
-    '3211111111111123',
-  ]),
+  // Sanctuary Plazas ('p'): large, bold rounded Windfall-style flat flagstones (2x2 stones,
+  // each stone 100% one flat travertine shade, separated by clean 2px soft warm-taupe mortar!)
+  plazaA: bg(
+    allQuads('plaza'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 17, 14, 2.5, '1');
+      g.roundRect(20, 1, 11, 14, 2.5, '2');
+      g.roundRect(1, 17, 11, 14, 2.5, '2');
+      g.roundRect(14, 17, 17, 14, 2.5, '1');
+    }),
+  ),
+  plazaB: bg(
+    allQuads('plaza'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 13, 14, 2.5, '2');
+      g.roundRect(16, 1, 15, 14, 2.5, '1');
+      g.roundRect(1, 17, 15, 14, 2.5, '0');
+      g.roundRect(2, 18, 13, 12, 2.0, '1');
+      g.roundRect(18, 17, 13, 14, 2.5, '2');
+    }),
+  ),
+
+  // Wide flat cedar deck planks with clean spiral/curved wood-grain lines
+  woodDeckA: bg(
+    allQuads('wood'),
+    paint32('3', (g) => {
+      for (let p = 0; p < 4; p++) {
+        const y0 = p * 8;
+        const shade = p % 2 === 0 ? '2' : '1';
+        g.rect(1, y0 + 1, 30, 6, shade);
+        g.quadStroke(5, y0 + 4, 15, y0 + (p % 2 === 0 ? 2.2 : 5.5), 26, y0 + 4, 0.7, 0.7, '3');
+        g.disc(3.5, y0 + 3.8, 0.9, 0.9, '3');
+        g.disc(28.5, y0 + 3.8, 0.9, 0.9, '3');
+      }
+    }),
+  ),
+  woodDeckB: bg(
+    allQuads('wood'),
+    paint32('3', (g) => {
+      for (let p = 0; p < 4; p++) {
+        const y0 = p * 8;
+        const shade = p % 2 === 0 ? '1' : '2';
+        g.rect(1, y0 + 1, 30, 6, shade);
+        g.quadStroke(6, y0 + 3.5, 17, y0 + (p % 2 === 0 ? 5.6 : 2.2), 27, y0 + 3.8, 0.7, 0.7, '3');
+        g.disc(3.5, y0 + 3.8, 0.9, 0.9, '3');
+        g.disc(28.5, y0 + 3.8, 0.9, 0.9, '3');
+      }
+    }),
+  ),
+
   drawbridgeDeck: bg(
     ['steel', 'wood', 'wood', 'steel'],
-    [
-      '3123333333333213',
-      '3123111111113213',
-      '3323221111223233',
-      '3123333333333213',
-      '3123112112113213',
-      '3223222112223223',
-      '3323333333333233',
-      '3123111111113213',
-      '3123111111113213',
-      '3323333333333233',
-      '3223222112223223',
-      '3123112112113213',
-      '3123333333333213',
-      '3323221111223233',
-      '3123111111113213',
-      '3123333333333213',
-    ],
+    paint32('3', (g) => {
+      // Note: TL & BR are 'steel', TR & BL are 'wood' — wait: left & right rails span both top & bottom!
+      // Use ['steel', 'steel', 'steel', 'steel']? Wait: let's keep wood center & steel rails cleanly:
+      for (let p = 0; p < 4; p++) {
+        const y0 = p * 8;
+        g.rect(6, y0 + 1, 20, 6, p % 2 === 0 ? '2' : '1');
+      }
+      // Left & right steel side channels
+      g.rect(1, 0, 4, 32, '2');
+      g.rect(2, 0, 1, 32, '1');
+      g.rect(27, 0, 4, 32, '2');
+      g.rect(29, 0, 1, 32, '1');
+    }),
   ),
-  canalBedA: bg(allQuads('canal'), [
-    '3011123333211103',
-    '3011122332211103',
-    '3011122332211103',
-    '3333332332333333',
-    '3011122332211103',
-    '3012122332212103',
-    '3011122332211103',
-    '3333332332333333',
-    '3011122332211103',
-    '3011122332211103',
-    '3011222332221103',
-    '3333332332333333',
-    '3011122332211103',
-    '3011122332211103',
-    '3012122332212103',
-    '3333332332333333',
-  ]),
-  canalBedB: bg(allQuads('canal'), [
-    '3333332332333333',
-    '3011122332211103',
-    '3012222332222103',
-    '3011122332211103',
-    '3333332332333333',
-    '3011122332211103',
-    '3011122332211103',
-    '3011222332221103',
-    '3333332332333333',
-    '3011122332211103',
-    '3012122332212103',
-    '3011122332211103',
-    '3333332332333333',
-    '3011122332211103',
-    '3011122332211103',
-    '3011123333211103',
-  ]),
-  pitFloor: bg(allQuads('pit'), [
-    '3332333333233333',
-    '3321233332123333',
-    '3332333333233333',
-    '3333333333333333',
-    '3333322333333333',
-    '3333210233332333',
-    '3333322333321233',
-    '3333333333332333',
-    '3333333333333333',
-    '3223333333333333',
-    '2102333322333333',
-    '3223333211233333',
-    '3333333322333333',
-    '3333333333332333',
-    '3332333333321233',
-    '3333333333332333',
-  ]),
-  magRailFloor: bg(allQuads('steel'), [
-    '0031230000312300',
-    '0331233333312330',
-    '0321222222212230',
-    '0031230000312300',
-    '0031230000312300',
-    '0331233333312330',
-    '0321222222212230',
-    '0031230000312300',
-    '0031230000312300',
-    '0331233333312330',
-    '0321222222212230',
-    '0031230000312300',
-    '0031230000312300',
-    '0331233333312330',
-    '0321222222212230',
-    '0031230000312300',
-  ]),
-  cartTrackFloor: bg(allQuads('wood'), [
-    '0031300000031300',
-    '0321233333321230',
-    '0321221111221230',
-    '0031300000031300',
-    '0031300000031300',
-    '0321233333321230',
-    '0321221111221230',
-    '0031300000031300',
-    '0031300000031300',
-    '0321233333321230',
-    '0321221111221230',
-    '0031300000031300',
-    '0031300000031300',
-    '0321233333321230',
-    '0321221111221230',
-    '0031300000031300',
-  ]),
-  wellApron: bg(allQuads('plaza'), [
-    '2230022332200322',
-    '2011110330111102',
-    '3112222332222113',
-    '0123333333333210',
-    '0123333333333210',
-    '2123333333333212',
-    '2223333333333222',
-    '3333333333333333',
-    '3333333333333333',
-    '2223333333333222',
-    '2123333333333212',
-    '0123333333333210',
-    '0123333333333210',
-    '3112222332222113',
-    '2011110330111102',
-    '2230022332200322',
-  ]),
 
-  // --- Shared Side-Skirt Tiles ---
-  crackedWall: bg(allQuads('wood'), [
-    '2211322111322112',
-    '2111331113311122',
-    '1112233133211222',
-    '1122223332212232',
-    '1222333333222322',
-    '2223333333323221',
-    '2233323332332211',
-    '2332223332233112',
-    '2222133333122222',
-    '2112333333321122',
-    '2113332323331123',
-    '2233322322333233',
-    '2333223332233333',
-    '3332233333223333',
-    '3333333333333333',
-    '2322332323322322',
-  ]),
-  canalWall: bg(allQuads('canal'), [
-    '3333333333333333',
-    '0000000300000003',
-    '1111111311111113',
-    '1111111311111113',
-    '2222222322222223',
-    '3333333333333333',
-    '1113000000031111',
-    '1113111111131111',
-    '2223111111132222',
-    '2223222222232222',
-    '3333333333333333',
-    '2222222322222223',
-    '2232232323223223',
-    '2333333333333333',
-    '3322332223322333',
-    '3333333333333333',
-  ]),
-  pitWall: bg(allQuads('pit'), [
-    '3333333333333333',
-    '1001231001231012',
-    '1122321122321223',
-    '2223312223312233',
-    '2333222333222332',
-    '3322123322123322',
-    '2211232211232113',
-    '2223332223332233',
-    '3332223332223322',
-    '2112232112232123',
-    '2223322223322233',
-    '3333223333223323',
-    '2233332233332333',
-    '3332233332233323',
-    '3333333333333333',
-    '3333333333333333',
-  ]),
-  bridgeSide: bg(allQuads('wood'), [
-    '3333333333333333',
-    '1111111111111111',
-    '1121111211112111',
-    '2222222222222222',
-    '3333333333333333',
-    '2111321111321112',
-    '2222322222322222',
-    '3333333333333333',
-    '1111311111311111',
-    '2222322222322222',
-    '2222322222322222',
-    '3333333333333333',
-    '2211222112221122',
-    '2222222222222222',
-    '3222332223322233',
-    '3333333333333333',
-  ]),
+  canalBedA: bg(
+    allQuads('canal'),
+    paint32('3', (g) => {
+      g.rect(2, 0, 4, 32, '0');
+      g.rect(26, 0, 4, 32, '0');
+      for (let r = 0; r < 4; r++) {
+        g.roundRect(7, r * 8 + 1, 18, 6, 1.2, r % 2 === 0 ? '1' : '2');
+      }
+    }),
+  ),
+  canalBedB: bg(
+    allQuads('canal'),
+    paint32('3', (g) => {
+      g.rect(2, 0, 4, 32, '0');
+      g.rect(26, 0, 4, 32, '0');
+      for (let r = 0; r < 4; r++) {
+        g.roundRect(7, r * 8 + 1, 18, 6, 1.2, r % 2 === 0 ? '2' : '1');
+      }
+    }),
+  ),
+
+  pitFloor: bg(
+    allQuads('pit'),
+    paint32('3', (g) => {
+      g.disc(10, 11, 4.2, 2.8, '2');
+      g.disc(22, 22, 4.8, 3.0, '2');
+    }),
+  ),
+
+  magRailFloor: bg(
+    allQuads('steel'),
+    paint32('0', (g) => {
+      // Wooden/stone ties + 2 clean flat steel rails over flat meadow green ('0')
+      for (let t = 0; t < 4; t++) {
+        g.roundRect(4, t * 8 + 2, 24, 4, 1.2, '3');
+      }
+      g.rect(7, 0, 4, 32, '2');
+      g.rect(8, 0, 2, 32, '1');
+      g.rect(21, 0, 4, 32, '2');
+      g.rect(22, 0, 2, 32, '1');
+    }),
+  ),
+
+  cartTrackFloor: bg(
+    allQuads('wood'),
+    paint32('0', (g) => {
+      for (let t = 0; t < 4; t++) {
+        g.roundRect(4, t * 8 + 2, 24, 4, 1.2, '2');
+      }
+      g.rect(7, 0, 3, 32, '3');
+      g.rect(8, 0, 1, 32, '1');
+      g.rect(22, 0, 3, 32, '3');
+      g.rect(23, 0, 1, 32, '1');
+    }),
+  ),
+
+  wellApron: bg(
+    allQuads('plaza'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 14, 14, 2.2, '1');
+      g.roundRect(17, 1, 14, 14, 2.2, '2');
+      g.roundRect(1, 17, 14, 14, 2.2, '2');
+      g.roundRect(17, 17, 14, 14, 2.2, '1');
+      g.disc(15.5, 15.5, 11.5, 11.5, '0');
+      g.disc(15.5, 15.5, 9.5, 9.5, '2');
+      g.disc(15.5, 15.5, 7.2, 7.2, '3');
+    }),
+  ),
+
+  // Shared Side-Skirt Tiles
+  crackedWall: bg(
+    allQuads('wood'),
+    paint32('2', (g) => {
+      g.roundRect(1, 1, 30, 14, 2.0, '2');
+      g.roundRect(1, 17, 30, 14, 2.0, '2');
+      g.quadStroke(8, 2, 15, 12, 13, 18, 2.2, 2.5, '3');
+      g.quadStroke(13, 18, 20, 24, 24, 30, 2.5, 2.0, '3');
+      g.quadStroke(23, 5, 18, 13, 15, 17, 1.8, 2.0, '3');
+    }),
+  ),
+
+  canalWall: bg(
+    allQuads('canal'),
+    paint32('3', (g) => {
+      g.roundRect(1, 2, 14, 12, 1.5, '1');
+      g.rect(2, 2, 12, 2, '0');
+      g.roundRect(17, 2, 14, 12, 1.5, '1');
+      g.rect(18, 2, 12, 2, '0');
+      g.roundRect(1, 16, 20, 14, 1.5, '2');
+      g.roundRect(23, 16, 8, 14, 1.5, '2');
+    }),
+  ),
+
+  pitWall: bg(
+    allQuads('pit'),
+    paint32('3', (g) => {
+      g.roundRect(1, 2, 18, 12, 2.0, '1');
+      g.rect(2, 2, 16, 2, '0');
+      g.roundRect(21, 2, 10, 12, 2.0, '2');
+      g.roundRect(1, 16, 12, 13, 2.0, '2');
+      g.roundRect(15, 16, 16, 13, 2.0, '2');
+    }),
+  ),
+
+  bridgeSide: bg(
+    allQuads('wood'),
+    paint32('3', (g) => {
+      g.rect(0, 2, 32, 6, '1');
+      g.rect(0, 10, 32, 8, '2');
+      g.quadStroke(3, 14, 16, 12, 29, 14, 0.8, 0.8, '3');
+      g.rect(0, 20, 32, 9, '2');
+    }),
+  ),
+
   drawbridgeSide: bg(
     ['steel', 'steel', 'wood', 'wood'],
-    [
-      '3333333333333333',
-      '1121112111211121',
-      '2232223222322232',
-      '3333333333333333',
-      '1123111211123211',
-      '2223222222223222',
-      '3333333333333333',
-      '2113111111113112',
-      '2223221111223222',
-      '2223222222223222',
-      '3333333333333333',
-      '1123112222113211',
-      '2223222222223222',
-      '3333333333333333',
-      '2232223222322232',
-      '3333333333333333',
-    ],
+    paint32('3', (g) => {
+      g.rect(0, 2, 32, 6, '1');
+      g.rect(0, 8, 32, 6, '2');
+      for (let r = 4; r < 32; r += 8) {
+        g.disc(r, 5, 1.3, 1.3, '3');
+      }
+      g.rect(1, 17, 30, 6, '1');
+      g.rect(1, 24, 30, 6, '2');
+    }),
   ),
-  plazaSide: bg(allQuads('plaza'), [
-    '3333333333333333',
-    '0000000300000003',
-    '1111112311111123',
-    '1111112311111123',
-    '2222222322222223',
-    '3333333333333333',
-    '0003000000030000',
-    '1123111111231111',
-    '1123111111231111',
-    '2223222222232222',
-    '3333333333333333',
-    '0000000300000003',
-    '1111112311111123',
-    '2222222322222223',
-    '2222222322222223',
-    '3333333333333333',
-  ]),
 
-  // --- 3D Puzzle Box Faces (`W` crate & `P` push stone, full-bleed 16x16) ---
-  crateTop: bg(allQuads('wood'), [
-    '3333333333333333',
-    '3113111111113113',
-    '3133112112113313',
-    '3333333333333333',
-    '3113111111113213',
-    '3123222222223213',
-    '3123333333333213',
-    '3123111111113213',
-    '3123111111113213',
-    '3123222222223213',
-    '3123333333333213',
-    '3123111111113223',
-    '3333333333333333',
-    '3233221221223323',
-    '3223222222223223',
-    '3333333333333333',
-  ]),
-  crateSide: bg(allQuads('wood'), [
-    '3333333333333333',
-    '3113111111113113',
-    '3133222222223313',
-    '3333333333333333',
-    '3123113221113213',
-    '3123111322113213',
-    '3123211132213213',
-    '3123221113223213',
-    '3123221113223213',
-    '3123212211323213',
-    '3123112221133213',
-    '3123222222113223',
-    '3333333333333333',
-    '3233111111113323',
-    '3223222222223223',
-    '3333333333333333',
-  ]),
-  pushStoneTop: bg(allQuads('steel'), [
-    '3333333333333333',
-    '3111111111111123',
-    '3113333333333223',
-    '3132111111112323',
-    '3131122332211323',
-    '3131233113321323',
-    '3131311221131323',
-    '3131312332131323',
-    '3131312332131323',
-    '3131311221131323',
-    '3131233113321323',
-    '3131122332211323',
-    '3132222222222323',
-    '3123333333333223',
-    '3222222222222223',
-    '3333333333333333',
-  ]),
-  pushStoneSide: bg(allQuads('steel'), [
-    '3333333333333333',
-    '3111111111111123',
-    '3111111111111223',
-    '3113333333333223',
-    '3113211111123223',
-    '3113113333123223',
-    '3113131112323223',
-    '3113131112323223',
-    '3113132222323223',
-    '3113123333223223',
-    '3113222222223223',
-    '3123333333333223',
-    '3222222222222223',
-    '3333333333333333',
-    '3222322222232223',
-    '3333333333333333',
-  ]),
+  plazaSide: bg(
+    allQuads('plaza'),
+    paint32('3', (g) => {
+      g.roundRect(1, 2, 14, 12, 1.6, '1');
+      g.rect(2, 2, 12, 2, '0');
+      g.roundRect(17, 2, 14, 12, 1.6, '2');
+      g.rect(18, 2, 12, 2, '0');
+      g.roundRect(1, 16, 20, 14, 1.6, '2');
+      g.roundRect(23, 16, 8, 14, 1.6, '1');
+    }),
+  ),
 
-  // --- 3-Frame Animated Water Tiles ---
-  waterDeep0: bg(allQuads('water'), [
-    '2222222222222222',
-    '2221122222221222',
-    '2113312222213122',
-    '2332222222223222',
-    '2222222222222222',
-    '2222222221112222',
-    '2222122213331222',
-    '2222222233222222',
-    '2222222222222222',
-    '2222112222222222',
-    '2221331222222122',
-    '2223322222222222',
-    '2222222222211222',
-    '2212222222133122',
-    '2222222222332222',
-    '2222222222222222',
-  ]),
-  waterDeep1: bg(allQuads('water'), [
-    '2222222222222222',
-    '2222211222222222',
-    '2221133122221222',
-    '2223322222222222',
-    '2222222222222222',
-    '2222222222211122',
-    '2221312222133312',
-    '2222322222332222',
-    '2222222222222222',
-    '2222221122222222',
-    '2222213312222222',
-    '2222233222221222',
-    '2112222222222112',
-    '1331222222221331',
-    '3322222222223322',
-    '2222222222222222',
-  ]),
-  waterDeep2: bg(allQuads('water'), [
-    '2222222222222222',
-    '2222222112222222',
-    '2122211331222222',
-    '2222233222222222',
-    '2222222222222222',
-    '2111222222222112',
-    '1333122221222332',
-    '3322222222222222',
-    '2222222222222222',
-    '2222222211222222',
-    '2212222133122222',
-    '2222222332222222',
-    '2221122222222222',
-    '2213312222122222',
-    '2233222221312222',
-    '2222222222322222',
-  ]),
-  waterShallow0: bg(allQuads('shallow'), [
-    '2222222222222222',
-    '2211222220022222',
-    '2223122222322222',
-    '2222222222222222',
-    '2222200222211222',
-    '2222223222132222',
-    '2222222222222222',
-    '2112222222222222',
-    '2231222200222222',
-    '2222222223222222',
-    '2222222222211222',
-    '2220022222223122',
-    '2222322222222222',
-    '2222222112222002',
-    '2222222132222232',
-    '2222222222222222',
-  ]),
-  waterShallow1: bg(allQuads('shallow'), [
-    '2222222222222222',
-    '2221122220022222',
-    '2222312222322222',
-    '2222222222222222',
-    '2222200222221122',
-    '2222223222213222',
-    '2222222222222222',
-    '2211222222222222',
-    '2223122200222222',
-    '2222222223222222',
-    '2222222222221122',
-    '2220022222222312',
-    '2222322222222222',
-    '2222222211222002',
-    '2222222213222232',
-    '2222222222222222',
-  ]),
-  waterShallow2: bg(allQuads('shallow'), [
-    '2222222222222222',
-    '2222112220022222',
-    '2222231222322222',
-    '2222222222222222',
-    '2222200221122222',
-    '2222223213222222',
-    '2222222222222222',
-    '2221122222222222',
-    '2222312200222222',
-    '2222222223222222',
-    '2222222221122222',
-    '2220022222312222',
-    '2222322222222222',
-    '2222221122222002',
-    '2222221322222232',
-    '2222222222222222',
-  ]),
+  // 3D Puzzle Box Faces ('W' crate & 'P' push stone, 32x32 flat Wind Waker style)
+  crateTop: bg(
+    allQuads('wood'),
+    paint32('3', (g) => {
+      // Outer timber frame + 3 wide inner planks + corner peg rivets
+      g.roundRect(1, 1, 30, 30, 1.5, '1');
+      g.rect(6, 6, 20, 20, '3');
+      g.rect(7, 7, 18, 5, '2');
+      g.rect(7, 13, 18, 6, '1');
+      g.rect(7, 20, 18, 5, '2');
+      g.woodSpiral(16, 16, 2.6, 1.2, '3');
+      for (const [cx, cy] of [
+        [3.5, 3.5],
+        [28.5, 3.5],
+        [3.5, 28.5],
+        [28.5, 28.5],
+      ] as const) {
+        g.disc(cx, cy, 1.2, 1.2, '3');
+      }
+    }),
+  ),
+
+  crateSide: bg(
+    allQuads('wood'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 30, 30, 1.5, '1');
+      g.rect(6, 6, 20, 20, '3');
+      g.rect(7, 7, 18, 5, '2');
+      g.rect(7, 13, 18, 6, '2');
+      g.rect(7, 20, 18, 5, '2');
+      // Bold diagonal Wind Waker cross-brace beam
+      g.quadStroke(7, 8, 16, 16, 25, 24, 2.6, 2.6, '3');
+      g.quadStroke(7, 8, 16, 16, 25, 24, 1.6, 1.6, '1');
+      for (const [cx, cy] of [
+        [3.5, 3.5],
+        [28.5, 3.5],
+        [3.5, 28.5],
+        [28.5, 28.5],
+      ] as const) {
+        g.disc(cx, cy, 1.2, 1.2, '3');
+      }
+    }),
+  ),
+
+  pushStoneTop: bg(
+    allQuads('steel'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 30, 30, 2.5, '1');
+      g.roundRect(3, 3, 26, 26, 2.0, '2');
+      g.ring(15.5, 15.5, 9.5, 7.0, '3');
+      g.ring(15.5, 15.5, 6.8, 4.5, '1');
+      g.disc(15.5, 15.5, 2.5, 2.5, '3');
+    }),
+  ),
+
+  pushStoneSide: bg(
+    allQuads('steel'),
+    paint32('3', (g) => {
+      g.roundRect(1, 1, 30, 25, 2.2, '1');
+      g.roundRect(3, 3, 26, 21, 1.8, '2');
+      g.roundRect(7, 6, 18, 14, 2.0, '3');
+      g.roundRect(9, 8, 14, 10, 1.5, '2');
+      g.ring(15.5, 13, 3.8, 2.0, '1');
+      g.roundRect(1, 27, 30, 4, 1.0, '2');
+    }),
+  ),
+
+  // 3-Frame Animated Water Tiles (32x32)
+  waterDeep0: paintWaterDeepFrame(0),
+  waterDeep1: paintWaterDeepFrame(10),
+  waterDeep2: paintWaterDeepFrame(21),
+  waterShallow0: paintWaterShallowFrame(0),
+  waterShallow1: paintWaterShallowFrame(10),
+  waterShallow2: paintWaterShallowFrame(21),
 };
 
 function shiftRowsV(rows: readonly string[], dy: number): string[] {
+  const fallback = '2'.repeat(TILE_PX);
   const out: string[] = [];
   for (let y = 0; y < TILE_PX; y++) {
     const srcY = (((y - dy) % TILE_PX) + TILE_PX) % TILE_PX;
-    out.push(rows[srcY] ?? rows[0] ?? '2222222222222222');
+    out.push(rows[srcY] ?? rows[0] ?? fallback);
   }
   return out;
 }
 
 function shiftRowsH(rows: readonly string[], dx: number): string[] {
+  const fallback = '2'.repeat(TILE_PX);
   const out: string[] = [];
   for (let y = 0; y < TILE_PX; y++) {
-    const src = rows[y] ?? '2222222222222222';
+    const src = rows[y] ?? fallback;
     let line = '';
     for (let x = 0; x < TILE_PX; x++) {
       const srcX = (((x - dx) % TILE_PX) + TILE_PX) % TILE_PX;
@@ -1713,137 +1414,106 @@ function shiftRowsH(rows: readonly string[], dx: number): string[] {
   return out;
 }
 
-const CURRENT_N_BASE: readonly string[] = [
-  '2222222112222222',
-  '2222221111222222',
-  '2222211331122222',
-  '2222132222312222',
-  '2222322222232222',
-  '2222222222222222',
-  '2222222222222222',
-  '2222222222222222',
-  '2222222112222222',
-  '2222221111222222',
-  '2222211331122222',
-  '2222132222312222',
-  '2222322222232222',
-  '2212222222222122',
-  '2232222222222322',
-  '2222222222222222',
-];
+const CURRENT_N_BASE: readonly string[] = paint32('2', (g) => {
+  // Bold Wind Waker white-foam chevron wakes pointing North
+  g.quadStroke(7, 11, 15.5, 4, 15.5, 4, 1.3, 1.8, '1');
+  g.quadStroke(24, 11, 15.5, 4, 15.5, 4, 1.3, 1.8, '1');
+  g.quadStroke(9, 26, 15.5, 20, 15.5, 20, 1.2, 1.6, '1');
+  g.quadStroke(22, 26, 15.5, 20, 15.5, 20, 1.2, 1.6, '1');
+});
 
 const CURRENT_S_BASE: readonly string[] = [...CURRENT_N_BASE].reverse();
 
-const CURRENT_E_BASE: readonly string[] = [
-  '2222222222222222',
-  '2222222222222222',
-  '2231222222312222',
-  '2223122222231222',
-  '2222311222223112',
-  '2222231122222311',
-  '2222231122222311',
-  '2222311222223112',
-  '2223122222231222',
-  '2231222222312222',
-  '2222222222222222',
-  '2222222222222222',
-  '2112222221122222',
-  '2332222223322222',
-  '2222222222222222',
-  '2222222222222222',
-];
+const CURRENT_E_BASE: readonly string[] = paint32('2', (g) => {
+  g.quadStroke(5, 7, 12, 15.5, 12, 15.5, 1.3, 1.8, '1');
+  g.quadStroke(5, 24, 12, 15.5, 12, 15.5, 1.3, 1.8, '1');
+  g.quadStroke(20, 9, 27, 15.5, 27, 15.5, 1.2, 1.6, '1');
+  g.quadStroke(20, 22, 27, 15.5, 27, 15.5, 1.2, 1.6, '1');
+});
 
 const CURRENT_W_BASE: readonly string[] = CURRENT_E_BASE.map((r) => [...r].reverse().join(''));
 
-const WATERFALL_BASE: readonly string[] = [
-  '1121112112111211',
-  '1121132112131211',
-  '2111231112231112',
-  '2112221122221122',
-  '1121112111211211',
-  '1321123112311321',
-  '2311223122312312',
-  '2211211121112212',
-  '1112111211121111',
-  '1132113211321131',
-  '2131213121312132',
-  '2211221122112212',
-  '1121112112111211',
-  '1321122113211231',
-  '2311221123112132',
-  '1112111211121111',
-];
+const WATERFALL_BASE: readonly string[] = paint32('2', (g) => {
+  // Crisp vertical Wind Waker cascade foam ribbons
+  for (const x of [4, 12, 20, 28]) {
+    g.rect(x - 1, 0, 3, 32, '1');
+  }
+  g.disc(8, 9, 2.2, 4.5, '3');
+  g.disc(24, 23, 2.2, 4.5, '3');
+});
 
 const WATER_ANIM_TILES: Record<string, BgTile> = {
-  deep_0: SHARED_STATIC_TILES.waterDeep0,
-  deep_1: SHARED_STATIC_TILES.waterDeep1,
-  deep_2: SHARED_STATIC_TILES.waterDeep2,
-  shallow_0: SHARED_STATIC_TILES.waterShallow0,
-  shallow_1: SHARED_STATIC_TILES.waterShallow1,
-  shallow_2: SHARED_STATIC_TILES.waterShallow2,
+  deep_0: paintWaterDeepFrame(0),
+  deep_1: paintWaterDeepFrame(10),
+  deep_2: paintWaterDeepFrame(21),
+  shallow_0: paintWaterShallowFrame(0),
+  shallow_1: paintWaterShallowFrame(10),
+  shallow_2: paintWaterShallowFrame(21),
   current_n_0: bg(allQuads('water'), shiftRowsV(CURRENT_N_BASE, 0)),
-  current_n_1: bg(allQuads('water'), shiftRowsV(CURRENT_N_BASE, -3)),
-  current_n_2: bg(allQuads('water'), shiftRowsV(CURRENT_N_BASE, -6)),
+  current_n_1: bg(allQuads('water'), shiftRowsV(CURRENT_N_BASE, -10)),
+  current_n_2: bg(allQuads('water'), shiftRowsV(CURRENT_N_BASE, -21)),
   current_s_0: bg(allQuads('water'), shiftRowsV(CURRENT_S_BASE, 0)),
-  current_s_1: bg(allQuads('water'), shiftRowsV(CURRENT_S_BASE, 3)),
-  current_s_2: bg(allQuads('water'), shiftRowsV(CURRENT_S_BASE, 6)),
+  current_s_1: bg(allQuads('water'), shiftRowsV(CURRENT_S_BASE, 10)),
+  current_s_2: bg(allQuads('water'), shiftRowsV(CURRENT_S_BASE, 21)),
   current_e_0: bg(allQuads('water'), shiftRowsH(CURRENT_E_BASE, 0)),
-  current_e_1: bg(allQuads('water'), shiftRowsH(CURRENT_E_BASE, 3)),
-  current_e_2: bg(allQuads('water'), shiftRowsH(CURRENT_E_BASE, 6)),
+  current_e_1: bg(allQuads('water'), shiftRowsH(CURRENT_E_BASE, 10)),
+  current_e_2: bg(allQuads('water'), shiftRowsH(CURRENT_E_BASE, 21)),
   current_w_0: bg(allQuads('water'), shiftRowsH(CURRENT_W_BASE, 0)),
-  current_w_1: bg(allQuads('water'), shiftRowsH(CURRENT_W_BASE, -3)),
-  current_w_2: bg(allQuads('water'), shiftRowsH(CURRENT_W_BASE, -6)),
+  current_w_1: bg(allQuads('water'), shiftRowsH(CURRENT_W_BASE, -10)),
+  current_w_2: bg(allQuads('water'), shiftRowsH(CURRENT_W_BASE, -21)),
   waterfall_0: bg(allQuads('water'), shiftRowsV(WATERFALL_BASE, 0)),
-  waterfall_1: bg(allQuads('water'), shiftRowsV(WATERFALL_BASE, 2)),
-  waterfall_2: bg(allQuads('water'), shiftRowsV(WATERFALL_BASE, 5)),
+  waterfall_1: bg(allQuads('water'), shiftRowsV(WATERFALL_BASE, 10)),
+  waterfall_2: bg(allQuads('water'), shiftRowsV(WATERFALL_BASE, 21)),
 };
 
-// Creamy buttercup pastel accent on wildflower ground so petals stay airy & delicate
-const FLOWER_PETAL_PAL: Rgb = hsl555(46, 56, 83);
+// Creamy buttercup pastel accent on wildflower ground
+const FLOWER_PETAL_PAL: Rgb = hsl555(46, 58, 84);
 
 // ============================================================================
-// 3. Hand-Drawn 16x16 RGB555 Architectural 3D Block Face Textures
+// 3. Flat Gouache 32x32 RGB555 Architectural 3D Block Face Textures (26 Keys)
 // ============================================================================
 
 const ARCH_SWATCH: Record<string, Rgb> = {
   '#': INK,
-  p: hsl555(28, 18, 26),
-  v: hsl555(33, 16, 38),
-  d: hsl555(36, 16, 47),
-  m: hsl555(39, 17, 58),
-  t: hsl555(41, 19, 68),
-  T: hsl555(43, 23, 79),
-  w: hsl555(45, 28, 87),
-  W: hsl555(46, 33, 94),
-  c: hsl555(175, 14, 52),
-  q: hsl555(190, 16, 40),
-  K: hsl555(24, 28, 28),
-  B: hsl555(27, 32, 39),
-  b: hsl555(30, 36, 51),
-  u: hsl555(34, 40, 64),
-  H: hsl555(40, 40, 80),
-  h: hsl555(37, 36, 70),
-  i: hsl555(216, 18, 32),
-  s: hsl555(214, 16, 48),
-  S: hsl555(210, 18, 67),
-  M: hsl555(206, 22, 84),
-  z: hsl555(33, 45, 38),
-  Z: hsl555(36, 50, 52),
-  y: hsl555(42, 64, 65),
-  Y: hsl555(46, 68, 80),
-  o: hsl555(28, 66, 60),
-  J: hsl555(162, 54, 80),
-  j: hsl555(166, 48, 56),
-  e: hsl555(172, 38, 36),
-  L: hsl555(84, 44, 73),
-  G: hsl555(96, 40, 61),
-  g: hsl555(120, 35, 48),
-  k: hsl555(148, 30, 33),
-  R: hsl555(10, 58, 76),
-  r: hsl555(6, 60, 56),
-  C: hsl555(188, 48, 88),
-  x: hsl555(196, 54, 68),
-  a: hsl555(204, 48, 50),
+  p: hsl555(26, 20, 24), // deep archway shadow stone
+  v: hsl555(32, 16, 37), // recessed mortar / throat groove
+  d: hsl555(36, 16, 47), // soft warm-taupe mortar channel
+  m: hsl555(39, 18, 59), // warm dressed travertine shade
+  t: hsl555(41, 20, 70), // flat dressed travertine stone A
+  T: hsl555(43, 23, 80), // flat sunlit travertine stone B
+  w: hsl555(45, 28, 88), // sunlit ivory stone crown
+  W: hsl555(46, 34, 95), // incandescent / specular gleam
+  c: hsl555(198, 18, 54), // Windfall cool blue-slate roof/weir stone
+  q: hsl555(204, 20, 38), // slate roof overlap shadow
+  n: hsl555(16, 48, 58), // Windfall warm terracotta-cedar roof accent
+  N: hsl555(20, 52, 68), // sunlit terracotta shingle highlight
+  K: hsl555(24, 30, 27), // deep walnut wood-grain spiral ink
+  B: hsl555(27, 34, 39), // rich walnut bark / plank shade
+  b: hsl555(30, 38, 52), // flat warm cinnamon-cedar wood
+  u: hsl555(35, 42, 66), // flat honeyed-oak wood highlight
+  H: hsl555(40, 42, 81), // sunlit bleached heartwood bevel
+  h: hsl555(37, 36, 72), // warm heartwood ring
+  i: hsl555(216, 19, 31), // dark wrought-iron bar
+  s: hsl555(214, 17, 49), // flat weathered slate-iron
+  S: hsl555(210, 19, 68), // brushed steel bevel
+  M: hsl555(206, 22, 85), // crisp round iron rivet gleam
+  z: hsl555(33, 46, 38), // antique bronze bezel
+  Z: hsl555(36, 52, 52), // warm bronze midtone
+  y: hsl555(42, 64, 66), // flat polished sunlit brass/gold
+  Y: hsl555(46, 68, 81), // bright golden-amber glow
+  o: hsl555(28, 66, 60), // warm lantern tangerine-amber
+  J: hsl555(162, 54, 80), // luminous pastel sea-jade
+  j: hsl555(166, 48, 56), // flat rich sea-jade
+  e: hsl555(172, 38, 35), // deep jade recess
+  L: hsl555(84, 45, 73), // sunlit moss lobe highlight
+  G: hsl555(98, 41, 60), // flat meadow-moss cushion
+  g: hsl555(122, 36, 47), // woodland clover moss
+  k: hsl555(150, 31, 32), // deep viridian moss shadow
+  R: hsl555(10, 58, 76), // coral blossom / berry highlight
+  r: hsl555(6, 60, 56), // warm berry crimson
+  C: hsl555(188, 48, 90), // mirror sky-ivory reflection band
+  x: hsl555(196, 56, 69), // flat Wind Waker sky-aqua mirror glass
+  a: hsl555(204, 50, 52), // cerulean mirror corner tint
 };
 
 export const BUILDING_FACE_KEYS: readonly BuildingFaceKey[] = [
@@ -1875,481 +1545,444 @@ export const BUILDING_FACE_KEYS: readonly BuildingFaceKey[] = [
   'lantern_glow',
 ];
 
+function paintPillarMedallion(
+  frameCh: string,
+  midCh: string,
+  hiCh: string,
+  gleamCh: string,
+): readonly string[] {
+  return paint32('d', (g) => {
+    // Left & right flat travertine pilaster jambs
+    g.roundRect(1, 2, 7, 28, 1.5, 'T');
+    g.roundRect(24, 2, 7, 28, 1.5, 't');
+    g.rect(0, 0, 32, 2, 'v');
+    g.rect(0, 30, 32, 2, 'v');
+    // Central recessed medallion channel
+    g.rect(9, 2, 14, 28, 'v');
+    // Bold Wind Waker flat crest diamonds + central ring
+    g.disc(15.5, 9, 5.2, 5.2, frameCh);
+    g.disc(15.5, 9, 3.8, 3.8, midCh);
+    g.disc(15.5, 9, 2.2, 2.2, hiCh);
+    g.disc(15.5, 9, 1.0, 1.0, gleamCh);
+
+    g.disc(15.5, 23, 5.2, 5.2, frameCh);
+    g.disc(15.5, 23, 3.8, 3.8, midCh);
+    g.disc(15.5, 23, 2.2, 2.2, hiCh);
+    g.disc(15.5, 23, 1.0, 1.0, gleamCh);
+
+    g.rect(13, 13, 6, 6, frameCh);
+    g.rect(14, 14, 4, 4, hiCh);
+  });
+}
+
+function paintScallopRoofTiles(
+  baseCh: string,
+  tileACh: string,
+  tileBCh: string,
+  hiCh: string,
+  shadowCh: string,
+): readonly string[] {
+  return paint32(shadowCh, (g) => {
+    // 3 overlapping courses of wide, flat-filled Wind Waker scalloped roof tiles
+    const courses = [
+      { yTop: 0, yBot: 10, offset: 0 },
+      { yTop: 10, yBot: 21, offset: 5 },
+      { yTop: 21, yBot: 31, offset: 0 },
+    ] as const;
+    for (let c = 0; c < courses.length; c++) {
+      const course = courses[c];
+      if (!course) continue;
+      const h = course.yBot - course.yTop;
+      for (let idx = -1; idx < 4; idx++) {
+        const x0 = idx * 10 + course.offset;
+        const fill = (idx + c) % 2 === 0 ? tileACh : tileBCh;
+        // Flat tile body + curved lower scallop lobe
+        g.rect(x0 + 1, course.yTop, 8, h - 3, fill);
+        g.disc(x0 + 4.5, course.yBot - 3.2, 4.2, 3.4, shadowCh);
+        g.disc(x0 + 4.5, course.yBot - 4.2, 4.0, 3.2, fill);
+        g.rect(x0 + 2, course.yTop + 1, 6, 2, hiCh);
+      }
+    }
+    g.rect(0, 31, 32, 1, baseCh);
+  });
+}
+
 const BUILDING_FACE_GRIDS: Record<BuildingFaceKey, readonly string[]> = {
-  shrine_wall: [
-    'dddddvddddvddddd',
-    'dTTTTTTdvTTTTTdd',
-    'dTtttttddTttttmd',
-    'dmddddgkdmddddmd',
-    'ddddvddddddddvdd',
-    'TTdvTTTTTTTdvTTT',
-    'ttddTttttttddTtt',
-    'mmddtmmddddvtmmd',
-    'dddddvddddddddvd',
-    'dTTTTdvTTTTTTTdd',
-    'dTtttddTttttttmd',
-    'dmdddvdtmdgkddmd',
-    'ddddvddddddddvdd',
-    'TTTdvTTTTTTdvTTT',
-    'tttddTtttttddTtt',
-    'mmgktmmddddvtmmd',
-  ],
-  shrine_plinth: [
-    'vvvvddddddddvvvv',
-    'dwwwwwwwdwwwwwwd',
-    'dTTTTTTTdTTTTTTd',
-    'dvddddddddddddvd',
-    'dTTTTTTdvTTTTTdd',
-    'dTtttttdvTttttdd',
-    'dttttttdvtttttdd',
-    'dttttttdvtttttdd',
-    'dtmmmmmdvtmmmmdd',
-    'dmmddddvvmmdddvd',
-    'vvvvvvvvvvvvvvvv',
-    'dTTTTdTTTTTTTdTd',
-    'dttttdtttttttdtd',
-    'dddddvdmgkdddvdd',
-    'dvvvvvkggkvvvvvd',
-    'vvvvvvvvvvvvvvvv',
-  ],
-  shrine_lintel: [
-    'vvvvddddddddvvvv',
-    'dwwwwwwwwwwwwwwd',
-    'dTTTTTTTTTTTTTTd',
-    'dddvdmdvdmdvddvd',
-    'dTTTTTTTTTTTTTTd',
-    'dtddTTTTTTddTTtd',
-    'dtdvTttttTvddttd',
-    'dtdvttyyttvddttd',
-    'dtdvttttttvddttd',
-    'dtdddddddddddddd',
-    'dTTTTTTTTTTTTTTd',
-    'dttttttttttttttd',
-    'dmmmmmmmmmmmmmmd',
-    'dddddddddddddddd',
-    'dvvvvvvvvvvvvvvd',
-    'ppppvvvvvvvvpppp',
-  ],
-  shrine_roof_slope: [
-    'dTTTTdTTTTdTTTTd',
-    'dttttdttttdttttd',
-    'dmmmmvmmmmvmmmmd',
-    'ddddd#dddd#ddddd',
-    'vvvv#vvvv#vvvvvv',
-    'TTdTTTTdTTTTdTTT',
-    'ttdttttdttttdttt',
-    'mmvmmmmvmmmmvmmm',
-    'dd#ddgk#dddd#ddd',
-    'vv#vvvv#vvvv#vvv',
-    'dTTTTdTTTTdTTTTd',
-    'dttttdttttdttttd',
-    'dmmmmvmmmmvmmmmd',
-    'dTTdd#TTdd#TTddd',
-    'dvvvv#vvvv#vvvvd',
-    'vvvvvvvvvvvvvvvv',
-  ],
-  shrine_roof_top: [
-    'vvvvddddddddvvvv',
-    'dddddvdmmddgkddd',
-    'dmmmmvmmmmkLgmmd',
-    'dTTTTdTTTTgGTTTd',
-    'dwwwwdwwwwkwwwwd',
-    'dTTTTTTTTTTTTTTd',
-    'dttttdttttdttttd',
-    'dddddvdmmddvdddd',
-    'vvvvddddddddvvvv',
-    'ddddddgkddvddddd',
-    'dttttkLgttdttttd',
-    'dTTTTgGTTTdTTTTd',
-    'dwwwwdwwwwdwwwwd',
-    'dTTTTdTTTTdTTTTd',
-    'dddddvddddvkgddd',
-    'vvvvddddddddvvvv',
-  ],
-  twin_jade_pillar: [
-    'vvvvddddddddvvvv',
-    'dTTtdveeeevdtvdd',
-    'dTTtvejJJjevtvdd',
-    'dTTtveJWWJevtvdd',
-    'dTTtvejeejevtvdd',
-    'dTTtvvejjevdtvdd',
-    'dTTtdveJJevdtvdd',
-    'dtdddvejjevddvdd',
-    'vvvvveeJJeevvvvv',
-    'dTTtdveJJevdtvdd',
-    'dTTtvvejjevdtvdd',
-    'dTTtvejeejevtvdd',
-    'dTTtveJWWJevtvdd',
-    'dTTtvejJJjevtvdd',
-    'dtdddveeeevddvdd',
-    'vvvvddddddddvvvv',
-  ],
-  twin_gold_pillar: [
-    'vvvvddddddddvvvv',
-    'dTTtdvzzzzvdtvdd',
-    'dTTtvzyYYyzvtvdd',
-    'dTTtvzYWWYzvtvdd',
-    'dTTtvzyzzyzvtvdd',
-    'dTTtvvzyyzvdtvdd',
-    'dTTtdvzYYzvdtvdd',
-    'dtdddvzyyzvddvdd',
-    'vvvvvzzYYzzvvvvv',
-    'dTTtdvzYYzvdtvdd',
-    'dTTtvvzyyzvdtvdd',
-    'dTTtvzyzzyzvtvdd',
-    'dTTtvzYWWYzvtvdd',
-    'dTTtvzyYYyzvtvdd',
-    'dtdddvzzzzvddvdd',
-    'vvvvddddddddvvvv',
-  ],
-  hidden_moss_roof: [
-    'kkggGLLGggkkggkk',
-    'kgGGLLLLGGgkLGgk',
-    'gGLLGggGLLgGLLGg',
-    'gGLgRrrgGLggGLgg',
-    'kgGgrYrgkkgggkgk',
-    'kkgggrggkLGggkkk',
-    'ttvkggggGLLGgvtt',
-    'ddvkkggGLLGggvdd',
-    'vvkgLGgkgggRrrkk',
-    'kggGLLGgkkggrYrk',
-    'gGLLGggkttvkgrgk',
-    'kgGLggkvddvvkgkk',
-    'tvkggkvTTTdvkgvT',
-    'dvvkkvvtttdvvkvT',
-    'vvTTddvmmmmvTTdm',
-    'vvvvddddddddvvvv',
-  ],
-  oak_bark_wall: [
-    'KKubbBKKKubbbBKK',
-    'KKubbBKKKuubbBKK',
-    'KKubBBKKKuubBBKK',
-    'KKuubBKKKubbbBKK',
-    'KKubbBKKKubBBKKK',
-    'KubbBKKKuubbBKKu',
-    'uubbBKKKubbBKKKu',
-    'ubbBBKKKubBKKKuu',
-    'uubBKKKKuubKKKub',
-    'ubbBKKKubbbKKKub',
-    'bbBBKKKuubBKKKbB',
-    'KKbbKKKubbBKKKbK',
-    'KKubBKKKubbBKKKK',
-    'KKuubKKKuubBKKgK',
-    'KKubbKKKubBBKKkK',
-    'KKubBKKKubbbBKKK',
-  ],
-  oak_bark_top: [
-    'KKKKBBBBBBBBKKKK',
-    'KKKBBBBBBBBBBKKK',
-    'KKBbHHHHHHHHbBKK',
-    'KBBHHHHHHHHHHBBK',
-    'KBHhhhhhhhhhhHBK',
-    'KBHhbbbbbbbbhHBK',
-    'KBHhbHHHHHHbhHBK',
-    'KBHhbhBBBBhbhHBK',
-    'KBHhbhBKKBhbhHBK',
-    'KBHhbhhBBhhbhHBK',
-    'KBHhbbbbKbbbhHBK',
-    'KBHhhhhhBhhhhHBK',
-    'KBBHHHHHKHHHHBBK',
-    'KKBbHHHHHHHHbBKK',
-    'KKKBBBBBBBBBBKKK',
-    'KKKKBBBBBBBBKKKK',
-  ],
-  timber_beam: [
-    'KKKKKKKKKKKKKKKK',
-    'KisSKuuuuuuKSsiK',
-    'KsMsKubbbbuKsMsK',
-    'KssiKubbbBbKissK',
-    'KKKKKubbbBbKKKKK',
-    'KuuuubbbbBbuuuuK',
-    'KubbbbbbbBbbbbuK',
-    'KubbbBbbbKbbbbBK',
-    'KbbbbKbbbbbbbbBK',
-    'KbbbbbbbbBbbbbBK',
-    'KBBBBBBBBKBBBBBK',
-    'KKKKKubbbBbKKKKK',
-    'KssiKubbbBbKissK',
-    'KsMsKbbbbbbKsMsK',
-    'KisSKBBBBBBKSsiK',
-    'KKKKKKKKKKKKKKKK',
-  ],
-  balcony_deck: [
-    'HuuuuuuKHuuuuuuu',
-    'ubbbBbbKubbbbbBb',
-    'bbbbbbbKbbbbbbbb',
-    'BBBBBBBKBBBBBBBB',
-    'uuuKHuuuuuuuKHuu',
-    'bbbKubbbBbbbKubb',
-    'BbbKbbbbbbbbKbbb',
-    'BBBKBBBBBBBBKBBB',
-    'HuuuuuuuuuuKHuuu',
-    'ubbbbbBbbbbKubBb',
-    'bbbbbbbbbbbKbbbb',
-    'BBBBBBBBBBBKBBBB',
-    'uuuuuKHuuuuuuuuK',
-    'bbBbbKubbbbbBbbK',
-    'bbbbbKbbbbbbbbbK',
-    'BBBBBKBBBBBBBBBK',
-  ],
-  wood_shingle_slope: [
-    'KBBBKBBBKBBBKBBB',
-    'KuuuKuubKuuuKuub',
-    'KubbKbbbKubbKbbb',
-    'KbBBKBBBKbBBKBBB',
-    'BBKBBBKBBBKBBBKB',
-    'uuKuuuKuubKuuuKu',
-    'bbKubbKbbbKubbKb',
-    'BBKbBBKBBBKbBBKB',
-    'KBBBKBBBKBBBKBBB',
-    'KuubKuuuKuubKuuu',
-    'KbbbKubbKbbbKubb',
-    'KBBBKbBBKBBBKbBB',
-    'BBKBBBKBBBKBBBKB',
-    'uuKuubKuuuKuubKu',
-    'bBKbBBKbBBKbBBKb',
-    'KKKKKKKKKKKKKKKK',
-  ],
-  dam_masonry: [
-    'qqqqqqqqqqqqqqqq',
-    'qTTTTTTmqTTTTTmq',
-    'qTmmmmmmqTmmmmmq',
-    'qmmccccdqmmcccdq',
-    'qccddddqqccdddqq',
-    'qqqqqqqqqqqqqqqq',
-    'TTmqTTTTTTTTmqTT',
-    'mmmqTmmmmmmmmqTm',
-    'ccdqmmccccccdqmm',
-    'cgkqccddgkdddqcc',
-    'qqqqqqqqqqqqqqqq',
-    'qTTTTmqTTTTTTTmq',
-    'qTmmmqTmmmmmmmmq',
-    'qmccdqmmccccccdq',
-    'qcddqqccddgkdddq',
-    'qqqqqqqqqqqqqqqq',
-  ],
-  dam_parapet: [
-    'vvvvddddddddvvvv',
-    'dwwwwwwwdwwwwwwd',
-    'dwTTTTTTdwTTTTTd',
-    'dwTTTTTTdwTTTTTd',
-    'dTTTTTTTdTTTTTTd',
-    'dTTTTtttdTTTTttd',
-    'dtttttttdttttttd',
-    'dttttmmmdttttmmd',
-    'dmmmmmmmdmmmmmmd',
-    'dmmmmmmmvmmmmmmd',
-    'dddddddddddddddd',
-    'dwwwwwwwdwwwwwwd',
-    'dTTTTTTTdTTTTTTd',
-    'dmmmmmmmdmmmmmmd',
-    'dvvvvvvvqvvvvvvd',
-    'vvvvqqqqqqqqvvvv',
-  ],
-  owl_relief_stone: [
-    'vvvvddddddddvvvv',
-    'dwTTdvvvvvvdTTwd',
-    'dTwTTdvvvvdTTwTd',
-    'dtTwTTwwwwTTwTtd',
-    'ddtTwwTTTTwwTtdd',
-    'ddvTTdttttdTTvdd',
-    'dtvYYYYddYYYYvtd',
-    'dtvyW#yTTy#Wyvtd',
-    'dtvy##yYYy##yvtd',
-    'dtvyyyyYYyyyyvtd',
-    'dtdvddYYYYddvdtd',
-    'dtddvvzYYzvvddtd',
-    'dtTTtdvzzvdtTTtd',
-    'dttTTtddddtTTttd',
-    'dddtttTTTTtttddd',
-    'vvvvddddddddvvvv',
-  ],
-  brass_lens_0: [
-    '###zzzzzzzzzz###',
-    '#zzZZZZZZZZZZzz#',
-    '#zMyyYYYYYYyyMz#',
-    'zzZyyYYYYYYyyZzz',
-    'zZyYYooooooYYyZz',
-    'zYyYooYYYYooYyYz',
-    'zYYYoYWWWWYoYYYz',
-    'zYYYoWWWWWWoYYYz',
-    'zYYYoWWWWWWoYYYz',
-    'zYYYoYWWWWYoYYYz',
-    'zYyYooYYYYooYyYz',
-    'zZyYYooooooYYyZz',
-    'zzZyyYYYYYYyyZzz',
-    '#zMyyYYYYYYyyMz#',
-    '#zzZZZZZZZZZZzz#',
-    '###zzzzzzzzzz###',
-  ],
-  brass_lens_1: [
-    '###zzzzYYzzzz###',
-    '#zzZZZZWWZZZZzz#',
-    '#zMyyYYWWYYyyMz#',
-    'zzZyyYWWWWYyyZzz',
-    'zZyYYWWWWWWYYyZz',
-    'zYyYWWWWWWWWYyYz',
-    'zYYYWWWWWWWWYYYz',
-    'YWWWWWWWWWWWWWWY',
-    'YWWWWWWWWWWWWWWY',
-    'zYYYWWWWWWWWYYYz',
-    'zYyYWWWWWWWWYyYz',
-    'zZyYYWWWWWWYYyZz',
-    'zzZyyYWWWWYyyZzz',
-    '#zMyyYYWWYYyyMz#',
-    '#zzZZZZWWZZZZzz#',
-    '###zzzzYYzzzz###',
-  ],
-  iron_portcullis: [
-    '#Ss##Ss##Ss##Ss#',
-    '#si##si##si##si#',
-    '#si##si##si##si#',
-    'iMsssMsssMsssMsi',
-    'iiiiiiiiiiiiiiii',
-    '#si##si##si##si#',
-    '#Ss##Ss##Ss##Ss#',
-    '#si##si##si##si#',
-    '#si##si##si##si#',
-    '#si##si##si##si#',
-    'iMsssMsssMsssMsi',
-    'iiiiiiiiiiiiiiii',
-    '#Ss##Ss##Ss##Ss#',
-    '#si##si##si##si#',
-    '#M###M###M###M##',
-    '################',
-  ],
-  dark_recess: [
-    'ddddvvvvvvvvdddd',
-    'ddvvppppppppvvdd',
-    'dvpppp####ppppvd',
-    'vpp##########ppv',
-    'vp############pv',
-    'p##############p',
-    'p##############p',
-    '################',
-    '################',
-    '################',
-    '################',
-    '################',
-    '################',
-    '################',
-    '################',
-    '################',
-  ],
-  studded_door: [
-    'KKKKssssssssKKKK',
-    'KKssiiiiiiiissKK',
-    'KsiiuubKbuubiisK',
-    'KsiubbbKbbbbKisK',
-    'KsMssssssssssMsK',
-    'KsiMiiMiiMiiMisK',
-    'KsiubbbKbbbbKisK',
-    'KsiubbbKbYYYYisK',
-    'KsibbbbKbY##yisK',
-    'KsibbbbKby##zisK',
-    'KsibbbbKbzzzzisK',
-    'KsMssssssssssMsK',
-    'KsiMiiMiiMiiMisK',
-    'KsibbbbKbbbbKisK',
-    'KsiBBBBKBBBBKisK',
-    'KKKKKKKKKKKKKKKK',
-  ],
-  drawbridge_leaf: [
-    'iiiiiiiiiiiiiiii',
-    'iSsiHuuuuuuHisSi',
-    'isiiubbbbbbuKisi',
-    'iMMsKKKKKKKKsMMi',
-    'iMiMKuuuuuuKMiMi',
-    'issMKbbbbbbKMssi',
-    'isiKBBBBBBBBKisi',
-    'isMssssssssssMsi',
-    'iiiiiiiiiiiiiiii',
-    'iSsiHuuuuuuHisSi',
-    'isiiubbbbbbuKisi',
-    'isiiKKKKKKKKiisi',
-    'iSsKuuuuuuuuKsSi',
-    'isMKbbbbbbbbKMsi',
-    'isiKBBBBBBBBKisi',
-    'iiiiiiiiiiiiiiii',
-  ],
-  fence_rail: [
-    'KKKKKKKKKKKKKKKK',
-    'HHHHHHHHHHHHHHHH',
-    'uuuuuuuuuHuuuuuu',
-    'uuubbbuuuuuuuubb',
-    'bbbbBBbbbbbuubbb',
-    'bbbbbbbbbbbbbbbb',
-    'bbBBBBbbbbbbBBbb',
-    'KKKKKKKKBBBBKKKK',
-    'HHHHHHHHuuuuHHHH',
-    'uuuuuuuuuuuuuuuu',
-    'ubbbbbbuuuubbbbb',
-    'bbbbbbbbBbbbbbbb',
-    'bbbBBBBbbbbBBBbb',
-    'BBBBBBBBBBBBBBBB',
-    'KKKKKKKKKKKKKKKK',
-    'KKKKKKKKKKKKKKKK',
-  ],
-  mirror_frame_brass: [
-    'zzzzzzzzzzzzzzzz',
-    'zWYYYYYYYYYYYYyz',
-    'zYMWyyyyyyyyWMzz',
-    'zYyzzzzzzzzzzyzz',
-    'zYyzZZZZZZZyzZzz',
-    'zYyzZzzzzYYzzZzz',
-    'zYyzZzzzYYzzzZzz',
-    'zYyzZzzYYzzzzZzz',
-    'zYyzZzYYzzzzzZzz',
-    'zYyzZYYzzzzzzZzz',
-    'zYyzZYzzzzzzzZzz',
-    'zYyzZZZZZZZZZZzz',
-    'zYyzzzzzzzzzzyzz',
-    'zYMWzzzzzzzzWMzz',
-    'zyzzzzzzzzzzzzzz',
-    'zzzzzzzzzzzzzzzz',
-  ],
-  mirror_glass: [
-    'zzzzzzzzzzzzzzzz',
-    'zYYYYYYYYYYYYyzz',
-    'zYxxCCWWYxxaaazz',
-    'zYxCCWWYxxaaaazz',
-    'zYCCWWYxxaaxCCzz',
-    'zYCWWYxxaaxCCWzz',
-    'zYWWYxxaaxCCWWzz',
-    'zYWYxxaaxCCWWxzz',
-    'zYYxxaaxCCWWxxzz',
-    'zYxxaaxCCWWxxazz',
-    'zYxaaxCCWWxxaazz',
-    'zYaaxCCWWxxaaYzz',
-    'zYaxCCWWxxaaYYzz',
-    'zYxCCWWxxaaYYyzz',
-    'zyzzzzzzzzzzzzzz',
-    'zzzzzzzzzzzzzzzz',
-  ],
-  lantern_glow: [
-    'iiiiiiiiiiiiiiii',
-    'iiiiiiiiiiiiiiii',
-    'iizoooooooooozii',
-    'iioyyyyyyyyyyoii',
-    'iioyYYYYYYYYyoii',
-    'iioyYYWWWWYYyoii',
-    'iioyYWWWWWWYyoii',
-    'iisyyWWWWWWyysii',
-    'iisyyWWWWWWyysii',
-    'iioyYWWWWWWYyoii',
-    'iioyYYWWWWYYyoii',
-    'iioyYYYYYYYYyoii',
-    'iioyyyyyyyyyyoii',
-    'iizoooooooooozii',
-    'iiiiiiiZZiiiiiii',
-    'iiiiiiiiiiiiiiii',
-  ],
+  // 1. Large, clean flat-shaded travertine ashlar blocks with crisp 2px mortar grooves
+  shrine_wall: paint32('d', (g) => {
+    g.roundRect(1, 1, 18, 9, 1.5, 'T');
+    g.roundRect(21, 1, 10, 9, 1.5, 't');
+    g.roundRect(-5, 12, 16, 8, 1.5, 't');
+    g.roundRect(13, 12, 18, 8, 1.5, 'T');
+    g.roundRect(1, 22, 13, 9, 1.5, 'm');
+    g.roundRect(2, 22, 11, 7, 1.2, 't');
+    g.roundRect(16, 22, 15, 9, 1.5, 'T');
+  }),
+
+  // 2. Stepped molded sanctuary plinth
+  shrine_plinth: paint32('v', (g) => {
+    g.rect(0, 0, 32, 2, 'd');
+    g.roundRect(1, 2, 14, 5, 1.2, 'w');
+    g.roundRect(17, 2, 14, 5, 1.2, 'T');
+    g.rect(0, 7, 32, 2, 'v');
+    g.roundRect(1, 9, 19, 12, 1.6, 't');
+    g.rect(2, 9, 17, 2, 'T');
+    g.roundRect(22, 9, 9, 12, 1.6, 'm');
+    g.rect(23, 9, 7, 2, 't');
+    g.rect(0, 21, 32, 2, 'v');
+    g.roundRect(1, 23, 14, 7, 1.2, 'm');
+    g.roundRect(17, 23, 14, 7, 1.2, 't');
+  }),
+
+  // 3. Projecting carved stone cornice lintel with golden sun keystone
+  shrine_lintel: paint32('d', (g) => {
+    g.rect(0, 0, 32, 2, 'v');
+    g.rect(1, 2, 30, 3, 'w');
+    g.rect(1, 5, 30, 3, 'T');
+    g.rect(0, 8, 32, 2, 'd');
+    // Carved flat frieze panels + golden center tablet
+    g.roundRect(2, 10, 8, 11, 1.5, 't');
+    g.roundRect(12, 10, 8, 11, 1.5, 'T');
+    g.disc(15.5, 15.5, 2.4, 2.4, 'y');
+    g.roundRect(22, 10, 8, 11, 1.5, 't');
+    g.rect(0, 21, 32, 2, 'd');
+    g.rect(1, 23, 30, 4, 'm');
+    g.rect(0, 27, 32, 3, 'v');
+    g.rect(0, 30, 32, 2, 'p');
+  }),
+
+  // 4. Overlapping curved-scallop Windfall blue-slate & travertine shrine roof tiles
+  shrine_roof_slope: paintScallopRoofTiles('v', 'c', 't', 'T', 'q'),
+
+  // 5. Shrine stone ridge-cap saddle blocks
+  shrine_roof_top: paint32('d', (g) => {
+    g.rect(0, 0, 32, 3, 'v');
+    for (let b = 0; b < 3; b++) {
+      const x0 = 1 + b * 10;
+      g.roundRect(x0, 4, 9, 24, 1.6, 't');
+      g.rect(x0 + 1, 8, 7, 16, 'T');
+      g.rect(x0 + 1, 13, 7, 6, 'w');
+    }
+    g.rect(0, 29, 32, 3, 'v');
+  }),
+
+  // 6 & 7. Twin Shrine Jade & Gold Crest Pillars
+  twin_jade_pillar: paintPillarMedallion('e', 'j', 'J', 'W'),
+  twin_gold_pillar: paintPillarMedallion('z', 'y', 'Y', 'W'),
+
+  // 8. Hidden Nook thick flat-gouache woodland moss roof blanket + coral berry trefoils
+  hidden_moss_roof: paint32('g', (g) => {
+    // Exposed stone eaves along bottom with smooth scalloped moss overhang
+    g.rect(0, 22, 32, 10, 'd');
+    g.roundRect(1, 23, 14, 7, 1.5, 't');
+    g.roundRect(17, 23, 14, 7, 1.5, 'm');
+    for (const cx of [5, 15, 26]) {
+      g.disc(cx, 20, 6.5, 5.2, 'k');
+      g.disc(cx, 18.5, 6.2, 5.0, 'g');
+    }
+    g.disc(9, 8, 7.5, 5.5, 'G');
+    g.disc(23, 11, 7.0, 5.0, 'G');
+    g.disc(8, 6.5, 4.0, 2.8, 'L');
+    g.disc(22, 9.5, 3.8, 2.6, 'L');
+    // Two tiny clean flat Wind Waker berry clusters
+    g.disc(13, 13, 1.8, 1.8, 'r');
+    g.disc(12.5, 12.5, 0.9, 0.9, 'R');
+    g.disc(26, 6, 1.6, 1.6, 'r');
+  }),
+
+  // 9. Ancient Oak Watchtower bark wall — flat warm bark + Wind Waker spiral/wavy grain!
+  oak_bark_wall: paint32('b', (g) => {
+    // Broad flat bark plates ('b' & 'B') accented with bold curved & spiral walnut grooves ('K')
+    g.rect(0, 0, 10, 32, 'B');
+    g.rect(2, 0, 6, 32, 'b');
+    g.rect(11, 0, 11, 32, 'b');
+    g.rect(13, 0, 5, 32, 'u');
+    g.rect(23, 0, 9, 32, 'B');
+    g.rect(25, 0, 5, 32, 'b');
+    // Smooth wavy bark channels
+    g.quadStroke(10, 0, 8, 16, 11, 31, 1.1, 1.1, 'K');
+    g.quadStroke(22, 0, 24, 16, 21, 31, 1.1, 1.1, 'K');
+    // Iconic Wind Waker bark spiral knot
+    g.disc(16, 17, 4.2, 5.0, 'b');
+    g.woodSpiral(16, 17, 3.6, 1.4, 'K', 0.4);
+  }),
+
+  // 10. Oak trunk cross-section — clean flat concentric heartwood rings & central spiral
+  oak_bark_top: paint32('K', (g) => {
+    g.disc(15.5, 15.5, 15.0, 15.0, 'B');
+    g.disc(15.5, 15.5, 12.5, 12.5, 'H');
+    g.ring(15.5, 15.5, 9.8, 8.2, 'h');
+    g.ring(15.5, 15.5, 6.2, 4.7, 'b');
+    g.woodSpiral(15.5, 15.5, 3.5, 1.3, 'B');
+  }),
+
+  // 11. Structural timber post/beam with flat slate-iron brackets, round rivets & wood spiral
+  timber_beam: paint32('b', (g) => {
+    g.rect(0, 0, 3, 32, 'K');
+    g.rect(29, 0, 3, 32, 'K');
+    g.rect(3, 0, 5, 32, 'u');
+    g.rect(24, 0, 5, 32, 'B');
+    g.woodSpiral(15.5, 15.5, 4.5, 1.35, 'B', 0.2);
+    // Top & bottom iron collar bands + 2x2 round rivets
+    g.rect(2, 1, 28, 6, 'i');
+    g.rect(3, 2, 26, 4, 's');
+    g.rect(2, 25, 28, 6, 'i');
+    g.rect(3, 26, 26, 4, 's');
+    for (const rx of [6, 15.5, 25]) {
+      g.disc(rx, 4, 1.3, 1.3, 'M');
+      g.disc(rx, 28, 1.3, 1.3, 'M');
+    }
+  }),
+
+  // 12. Overhanging lookout balcony deck — 4 wide flat planks with spiral grain & pegs
+  balcony_deck: paint32('K', (g) => {
+    for (let p = 0; p < 4; p++) {
+      const y0 = p * 8;
+      const fill = p % 2 === 0 ? 'u' : 'b';
+      const grain = p % 2 === 0 ? 'b' : 'B';
+      g.rect(0, y0 + 1, 32, 6, fill);
+      g.rect(0, y0 + 1, 32, 1, 'H');
+      const jx = ((8 + p * 11) % 28) + 2;
+      g.rect(jx, y0 + 1, 2, 6, 'K');
+      g.quadStroke(2, y0 + 4, 16, y0 + 2.5, 30, y0 + 4.5, 0.65, 0.65, grain);
+    }
+  }),
+
+  // 13. Warm cedar & sunlit terracotta-wood curved scalloped roof shingles
+  wood_shingle_slope: paintScallopRoofTiles('K', 'b', 'n', 'N', 'B'),
+
+  // 14. Briar Owl Dam cyclopean water-weir masonry (massive flat slate & travertine blocks)
+  dam_masonry: paint32('q', (g) => {
+    g.roundRect(1, 1, 19, 9, 1.5, 'T');
+    g.roundRect(2, 3, 17, 7, 1.2, 'm');
+    g.roundRect(22, 1, 9, 9, 1.5, 'c');
+
+    g.roundRect(-4, 12, 15, 8, 1.5, 'c');
+    g.roundRect(13, 12, 18, 8, 1.5, 'T');
+    g.roundRect(14, 14, 16, 6, 1.2, 'm');
+
+    g.roundRect(1, 22, 15, 9, 1.5, 'c');
+    g.roundRect(18, 22, 13, 9, 1.5, 'd');
+    g.roundRect(19, 22, 11, 6, 1.2, 'c');
+  }),
+
+  // 15. Dam overhanging parapet coping slab
+  dam_parapet: paint32('d', (g) => {
+    g.rect(0, 0, 32, 2, 'v');
+    g.roundRect(1, 2, 14, 17, 1.6, 't');
+    g.rect(2, 2, 12, 4, 'w');
+    g.rect(2, 6, 12, 4, 'T');
+    g.roundRect(17, 2, 14, 17, 1.6, 't');
+    g.rect(18, 2, 12, 4, 'w');
+    g.rect(18, 6, 12, 4, 'T');
+    g.rect(0, 20, 32, 3, 'v');
+    g.roundRect(1, 23, 14, 6, 1.2, 'm');
+    g.roundRect(17, 23, 14, 6, 1.2, 'm');
+    g.rect(0, 29, 32, 3, 'q');
+  }),
+
+  // 16. Sculpted Wind Waker Owl-Crest Pediment Stone (bold flat graphic relief!)
+  owl_relief_stone: paint32('t', (g) => {
+    g.rect(0, 0, 32, 2, 'v');
+    g.rect(0, 30, 32, 2, 'v');
+    g.roundRect(2, 2, 28, 28, 3.0, 'd');
+    g.roundRect(3, 3, 26, 26, 2.5, 't');
+    // Sweeping horned owl brow wings ('w' & 'T')
+    g.quadStroke(4, 5, 10, 10, 15.5, 11, 2.2, 2.0, 'w');
+    g.quadStroke(27, 5, 21, 10, 15.5, 11, 2.2, 2.0, 'w');
+    // Bold golden-amber owl eyes with crisp dark pupils
+    g.disc(10.5, 15.5, 4.4, 4.4, 'v');
+    g.disc(20.5, 15.5, 4.4, 4.4, 'v');
+    g.disc(10.5, 15.5, 3.5, 3.5, 'Y');
+    g.disc(20.5, 15.5, 3.5, 3.5, 'Y');
+    g.disc(10.5, 15.8, 1.7, 1.9, '#');
+    g.disc(20.5, 15.8, 1.7, 1.9, '#');
+    g.disc(9.7, 14.7, 0.8, 0.8, 'W');
+    g.disc(19.7, 14.7, 0.8, 0.8, 'W');
+    // Bronze diamond beak & carved breast shield
+    g.disc(15.5, 20.5, 2.4, 3.2, 'z');
+    g.disc(15.5, 20.0, 1.5, 2.2, 'y');
+    g.quadStroke(7, 23, 15.5, 27.5, 24, 23, 1.5, 1.5, 'T');
+  }),
+
+  // 17 & 18. Animated Sunbeam Brass Lens (frames 0 & 1)
+  brass_lens_0: paint32('#', (g) => {
+    g.disc(15.5, 15.5, 14.8, 14.8, 'z');
+    g.disc(15.5, 15.5, 13.0, 13.0, 'Z');
+    g.ring(15.5, 15.5, 12.5, 10.2, 'y');
+    for (const [rx, ry] of [
+      [5, 5],
+      [26, 5],
+      [5, 26],
+      [26, 26],
+    ] as const) {
+      g.disc(rx, ry, 1.5, 1.5, 'M');
+    }
+    g.disc(15.5, 15.5, 9.8, 9.8, 'o');
+    g.disc(15.5, 15.5, 7.6, 7.6, 'Y');
+    g.disc(13.5, 13.5, 3.8, 3.8, 'W');
+  }),
+
+  brass_lens_1: paint32('#', (g) => {
+    g.disc(15.5, 15.5, 14.8, 14.8, 'z');
+    g.disc(15.5, 15.5, 13.0, 13.0, 'y');
+    for (const [rx, ry] of [
+      [5, 5],
+      [26, 5],
+      [5, 26],
+      [26, 26],
+    ] as const) {
+      g.disc(rx, ry, 1.5, 1.5, 'W');
+    }
+    g.disc(15.5, 15.5, 10.4, 10.4, 'Y');
+    g.disc(15.5, 15.5, 7.8, 7.8, 'W');
+  }),
+
+  // 19. Wrought-Iron Sluice & Corral Portcullis
+  iron_portcullis: paint32('#', (g) => {
+    // 4 vertical flat slate-iron bars
+    for (const bx of [3, 11, 19, 27]) {
+      g.rect(bx, 0, 3, 30, 'i');
+      g.rect(bx, 0, 2, 29, 's');
+      g.rect(bx, 0, 1, 28, 'S');
+      g.set(bx + 1, 30, 'S');
+    }
+    // 2 heavy horizontal riveted crossbars
+    for (const by of [6, 20]) {
+      g.rect(0, by, 32, 4, 'i');
+      g.rect(0, by + 1, 32, 2, 's');
+      for (const bx of [4, 12, 20, 28]) {
+        g.disc(bx, by + 1.5, 1.2, 1.2, 'M');
+      }
+    }
+  }),
+
+  // 20. Recessed doorway & stairwell shadow void (clean stepped arch soffit -> espresso INK)
+  dark_recess: paint32('#', (g) => {
+    g.rect(0, 0, 32, 2, 'd');
+    g.rect(0, 2, 32, 2, 'v');
+    g.rect(0, 4, 32, 3, 'p');
+    g.rect(0, 0, 3, 12, 'v');
+    g.rect(29, 0, 3, 12, 'v');
+    g.disc(15.5, 18, 13.5, 14.0, '#');
+  }),
+
+  // 21. Heavy Iron-Studded Dungeon / Sanctuary Door with wood spiral & brass lockplate
+  studded_door: paint32('K', (g) => {
+    // Outer arched/beveled iron frame
+    g.roundRect(1, 1, 30, 30, 2.0, 'i');
+    g.roundRect(2, 2, 28, 28, 1.6, 's');
+    // 3 vertical flat honey-oak planks inside
+    g.rect(5, 5, 7, 23, 'u');
+    g.rect(13, 5, 6, 23, 'b');
+    g.rect(20, 5, 7, 23, 'b');
+    g.woodSpiral(8.5, 15.5, 2.6, 1.2, 'B');
+    // 2 horizontal studded iron strap hinges
+    for (const sy of [8, 22]) {
+      g.rect(4, sy, 24, 3, 'i');
+      g.rect(4, sy + 1, 24, 1, 's');
+      for (const rx of [7, 15.5, 24]) {
+        g.disc(rx, sy + 1, 1.2, 1.2, 'M');
+      }
+    }
+    // Bold flat brass keyhole escutcheon on right leaf
+    g.roundRect(20, 13, 6, 7, 1.5, 'z');
+    g.roundRect(21, 14, 4, 5, 1.0, 'Y');
+    g.disc(23, 15.8, 1.0, 1.0, '#');
+    g.rect(22.5, 16.5, 1, 2, '#');
+  }),
+
+  // 22. Heavy Iron-Bound Timber Drawbridge Leaf
+  drawbridge_leaf: paint32('i', (g) => {
+    // Heavy flat oak timbers in center
+    for (let p = 0; p < 4; p++) {
+      const y0 = p * 8;
+      g.rect(6, y0 + 1, 20, 6, p % 2 === 0 ? 'b' : 'u');
+      g.quadStroke(8, y0 + 4, 16, y0 + 2.5, 24, y0 + 4, 0.65, 0.65, 'B');
+    }
+    // Thick riveted iron side channels & central strap
+    g.rect(1, 0, 4, 32, 's');
+    g.rect(2, 0, 1, 32, 'S');
+    g.rect(27, 0, 4, 32, 's');
+    g.rect(28, 0, 1, 32, 'S');
+    g.rect(1, 14, 30, 4, 's');
+    for (const ry of [4, 16, 28]) {
+      g.disc(3, ry, 1.2, 1.2, 'M');
+      g.disc(29, ry, 1.2, 1.2, 'M');
+    }
+    g.disc(11, 16, 1.2, 1.2, 'M');
+    g.disc(21, 16, 1.2, 1.2, 'M');
+  }),
+
+  // 23. Split-Rail Corral & Balcony Fence Rail (flat cedar + Wind Waker spiral wood-grain!)
+  fence_rail: paint32('K', (g) => {
+    for (const y0 of [2, 17]) {
+      g.rect(0, y0, 32, 2, 'H');
+      g.rect(0, y0 + 2, 32, 7, 'u');
+      g.rect(0, y0 + 6, 32, 4, 'b');
+      g.rect(0, y0 + 10, 32, 2, 'B');
+      g.quadStroke(1, y0 + 5, 11, y0 + 3, 21, y0 + 6, 0.75, 0.75, 'B');
+      g.woodSpiral(25, y0 + 6, 2.8, 1.15, 'B');
+    }
+  }),
+
+  // 24. Polished Sunbeam Mirror & Emitter Brass Housing
+  mirror_frame_brass: paint32('z', (g) => {
+    g.roundRect(1, 1, 30, 30, 2.5, 'Y');
+    g.roundRect(3, 3, 26, 26, 2.0, 'y');
+    g.roundRect(6, 6, 20, 20, 2.0, 'z');
+    g.roundRect(8, 8, 16, 16, 1.5, 'Z');
+    // Diagonal sunlit brass sheen across back plate + 4 corner rivets
+    g.quadStroke(9, 21, 15.5, 15.5, 22, 10, 2.2, 2.2, 'y');
+    for (const [rx, ry] of [
+      [4, 4],
+      [27, 4],
+      [4, 27],
+      [27, 27],
+    ] as const) {
+      g.disc(rx, ry, 1.3, 1.3, 'W');
+    }
+  }),
+
+  // 25. Reflective Wind Waker Sky-Aqua Mirror Glass with crisp 45-deg specular bands
+  mirror_glass: paint32('z', (g) => {
+    g.roundRect(1, 1, 30, 30, 2.0, 'y');
+    g.roundRect(3, 3, 26, 26, 1.5, 'x');
+    // Subtle lower-right cerulean depth corner + 2 razor-clean 45° white-ivory reflection ribbons
+    g.disc(25, 25, 8.0, 8.0, 'a');
+    g.quadStroke(5, 23, 14, 14, 23, 5, 2.8, 2.8, 'C');
+    g.quadStroke(5, 23, 14, 14, 23, 5, 1.3, 1.3, 'W');
+    g.quadStroke(12, 27, 19.5, 19.5, 27, 12, 1.4, 1.4, 'C');
+    // Re-clamp outer brass bezel cleanly
+    g.rect(0, 0, 32, 2, 'z');
+    g.rect(0, 30, 32, 2, 'z');
+    g.rect(0, 0, 2, 32, 'z');
+    g.rect(30, 0, 2, 32, 'z');
+  }),
+
+  // 26. Hanging Watchtower Lantern Glow (iron cap/base + flat-stepped warm incandescent core)
+  lantern_glow: paint32('i', (g) => {
+    g.roundRect(4, 4, 24, 24, 3.0, 'z');
+    g.roundRect(5, 5, 22, 22, 2.5, 'o');
+    g.roundRect(7, 7, 18, 18, 2.5, 'y');
+    g.roundRect(9, 9, 14, 14, 2.5, 'Y');
+    g.disc(15.5, 15.5, 5.2, 5.8, 'W');
+    // Crisp iron corner mullions & top/bottom caps
+    g.rect(2, 0, 28, 4, 'i');
+    g.rect(2, 28, 28, 4, 'i');
+    g.rect(14, 28, 4, 3, 's');
+  }),
 };
 
+// ============================================================================
+// 4. Atlas Rasterizer & UV Resolver
+// ============================================================================
+
 function rasterizeArchGrid(rows: readonly string[]): Rgb[] {
+  const fallbackRow = '#'.repeat(TILE_PX);
   const pixels: Rgb[] = new Array<Rgb>(TILE_PX * TILE_PX);
   for (let y = 0; y < TILE_PX; y++) {
-    const row = rows[y] ?? '################';
+    const row = rows[y] ?? fallbackRow;
     for (let x = 0; x < TILE_PX; x++) {
       const ch = row[x] ?? '#';
       pixels[y * TILE_PX + x] = ARCH_SWATCH[ch] ?? INK;
@@ -2360,11 +1993,12 @@ function rasterizeArchGrid(rows: readonly string[]): Rgb[] {
 
 function rasterizeBgTile(tile: BgTile, owner: BiomeOwner, specialFlower = false): Rgb[] {
   const pals = BG_PALETTES[owner];
+  const fallbackRow = '1'.repeat(TILE_PX);
   const pixels: Rgb[] = new Array<Rgb>(TILE_PX * TILE_PX);
   for (let y = 0; y < TILE_PX; y++) {
-    const row = tile.rows[y] ?? '1111111111111111';
+    const row = tile.rows[y] ?? fallbackRow;
     for (let x = 0; x < TILE_PX; x++) {
-      const qIdx = (y < 8 ? 0 : 2) + (x < 8 ? 0 : 1);
+      const qIdx = (y < QUAD_PX ? 0 : 2) + (x < QUAD_PX ? 0 : 1);
       const palId = tile.quads[qIdx] ?? 'floor';
       const pal = pals[palId];
       const ch = row.charCodeAt(x) - 48;
@@ -2428,13 +2062,13 @@ export function buildTerrainAtlas(): TerrainAtlasData {
         key: `${owner}:rock:${bits}`,
         pixels: rockPixels,
       });
-      // Cracked rock wall ('%'): preserves the exact 47-state outer bevel while stamping a bold dark fault fissure!
+      // Cracked rock wall ('%'): preserves the exact 47-state outer bevel while stamping a bold fault fissure!
       const crackedPixels = [...rockPixels];
       const wallPal = BG_PALETTES[owner].wall;
       const fissureRows = OWNER_STATIC_TILES.crackedTop?.rows ?? [];
-      for (let fy = 3; fy <= 12; fy++) {
+      for (let fy = 6; fy <= 25; fy++) {
         const fRow = fissureRows[fy] ?? '';
-        for (let fx = 3; fx <= 12; fx++) {
+        for (let fx = 6; fx <= 25; fx++) {
           const fc = fRow.charCodeAt(fx) - 48;
           if (fc === 3) {
             crackedPixels[fy * TILE_PX + fx] = INK;
@@ -2474,7 +2108,7 @@ export function buildTerrainAtlas(): TerrainAtlasData {
     });
   }
 
-  // 5. Architectural 16x16 3D building & structure block faces
+  // 5. Architectural 32x32 3D building & structure block faces
   for (let i = 0; i < BUILDING_FACE_KEYS.length; i++) {
     const faceKey = BUILDING_FACE_KEYS[i];
     if (!faceKey) continue;
@@ -2500,7 +2134,7 @@ export function buildTerrainAtlas(): TerrainAtlasData {
     const innerX = slotX + GUTTER_PX;
     const innerY = slotY + GUTTER_PX;
 
-    // Write full 20x20 slot with 2px clamped border extrusion on all 4 sides & corners
+    // Write full 36x36 slot with 2px clamped border extrusion on all 4 sides & corners
     for (let sy = 0; sy < SLOT_PX; sy++) {
       const srcY = Math.max(0, Math.min(TILE_PX - 1, sy - GUTTER_PX));
       const dstY = slotY + sy;
@@ -2537,11 +2171,12 @@ export function buildTerrainAtlas(): TerrainAtlasData {
 
   const getUv = (key: string): UvRect => uvs[key] ?? fallbackUv;
 
+  // 75% (18/24) pure flat gouache grassOpen; 25% sparse brushstroke/blossom variants!
   const resolveGrassVariant = (owner: BiomeOwner, lx: number, ly: number): UvRect => {
     const h = cellHash(lx, ly, 11) % 24;
-    if (h < 15) return getUv(`${owner}:grassOpen`);
-    if (h < 20) return getUv(`${owner}:grassTuftA`);
-    if (h < 22) return getUv(`${owner}:grassClover`);
+    if (h < 18) return getUv(`${owner}:grassOpen`);
+    if (h < 21) return getUv(`${owner}:grassTuftA`);
+    if (h < 23) return getUv(`${owner}:grassClover`);
     return getUv(`${owner}:grassDaisy`);
   };
 

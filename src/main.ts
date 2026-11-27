@@ -14,6 +14,7 @@ export interface BramblesWindowApi {
   setProjection(mode: ProjectionMode): void;
   setPitch(deg: number): void;
   setHudVisible(visible: boolean): void;
+  setCelShading(enabled: boolean): void;
   setShadowsEnabled(enabled: boolean): void;
   setRaysVisible(visible: boolean): void;
   setSightRingsVisible(visible: boolean): void;
@@ -54,6 +55,7 @@ async function boot(): Promise<void> {
         hud.setVisible(visible);
         orchestrator.renderOnce();
       },
+      setCelShading: (enabled: boolean) => orchestrator.setCelShading(enabled),
       setShadowsEnabled: (enabled: boolean) => orchestrator.setShadowsEnabled(enabled),
       setRaysVisible: (visible: boolean) => orchestrator.setRaysVisible(visible),
       setSightRingsVisible: (visible: boolean) => orchestrator.setSightRingsVisible(visible),

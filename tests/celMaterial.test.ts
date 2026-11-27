@@ -1,0 +1,322 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { buildSpriteAtlas } from '../src/render3d/art/sprites60';
+import { buildTerrainAtlas } from '../src/render3d/art/terrainTiles';
+import { applyBillboardCelShaderPatch, buildBramblesBillboards } from '../src/render3d/billboards';
+import { buildBramblesBuildings } from '../src/render3d/buildings3d';
+import {
+  buildCelCreaseLines,
+  createCelCreaseMaterial,
+  createCelStandardMaterial,
+  isMaterialCelEnabled,
+  setMaterialCelEnabled,
+} from '../src/render3d/celMaterial';
+import { buildBramblesOverlays } from '../src/render3d/overlays';
+import { solveBramblesHeightfield } from '../src/render3d/terrainHeight';
+import { applyWaterCelShaderPatch, buildBramblesTerrainGroup } from '../src/render3d/terrainMesh';
+import type { BramblesMapData, TileSchema } from '../src/render3d/types';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SCHEMA_PATH = path.join(ROOT_DIR, 'data/schemas/tiles.json');
+const MAP_PATH = path.join(ROOT_DIR, 'data/generated/the-brambles.map.json');
+
+function loadRealFiles(): { schema: TileSchema; map: BramblesMapData } {
+  const schema = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8')) as TileSchema;
+  const map = JSON.parse(fs.readFileSync(MAP_PATH, 'utf8')) as BramblesMapData;
+  return { schema, map };
+}
+
+function buildUnmergedCoplanarGrid(cols: number, rows: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+
+  for (let z = 0; z < rows; z++) {
+    for (let x = 0; x < cols; x++) {
+      const x0 = x;
+      const x1 = x + 1;
+      const z0 = z;
+      const z1 = z + 1;
+      // Two CCW triangles per flat tile with independent per-tile UVs
+      positions.push(x0, 0, z0, x0, 0, z1, x1, 0, z1, x0, 0, z0, x1, 0, z1, x1, 0, z0);
+      for (let k = 0; k < 6; k++) {
+        normals.push(0, 1, 0);
+      }
+      uvs.push(0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function buildUnmergedUnitBox(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+
+  const pushQuad = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    nx: number,
+    ny: number,
+    nz: number,
+  ): void => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz);
+    for (let k = 0; k < 6; k++) {
+      normals.push(nx, ny, nz);
+    }
+    uvs.push(0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0);
+  };
+
+  // +Y top, -Y bottom, +Z south, -Z north, +X east, -X west
+  pushQuad(0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0);
+  pushQuad(0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, -1, 0);
+  pushQuad(0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 1);
+  pushQuad(1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1);
+  pushQuad(1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0);
+  pushQuad(0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, -1, 0, 0);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
+
+function resolveAllShaderChunks(glsl: string): string {
+  const step = (src: string): string =>
+    src.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_m, name: string) => {
+      const chunk = (THREE.ShaderChunk as Record<string, string | undefined>)[name];
+      expect(chunk).toBeDefined();
+      return chunk ?? '';
+    });
+  return step(step(glsl));
+}
+
+describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, water & ink)', () => {
+  it('produces 0 crease segments on a flat 4x4 coplanar grid of unmerged quads', () => {
+    const flatGrid = buildUnmergedCoplanarGrid(4, 4);
+    const lines = buildCelCreaseLines(flatGrid, 32, { includeGroundedWallBases: true });
+    const pos = lines.geometry.getAttribute('position');
+
+    expect(pos.count).toBe(0);
+
+    flatGrid.dispose();
+    lines.geometry.dispose();
+    (lines.material as THREE.Material).dispose();
+  });
+
+  it('produces exact 12 cube edge segments (24 vertices) on a unit 3D box of 6 unmerged faces', () => {
+    const boxGeo = buildUnmergedUnitBox();
+    const lines = buildCelCreaseLines(boxGeo, 32);
+    const pos = lines.geometry.getAttribute('position');
+
+    expect(pos.count).toBe(24);
+    expect(pos.count / 2).toBe(12);
+
+    boxGeo.dispose();
+    lines.geometry.dispose();
+    (lines.material as THREE.Material).dispose();
+  });
+
+  it('patches Three.js r174 ShaderLib.standard with binary 2-band cel + TEV rim (no bandMid)', () => {
+    const mat = createCelStandardMaterial({ roughness: 0.9, metalness: 0.02 });
+    expect(isMaterialCelEnabled(mat)).toBe(true);
+
+    const mockShader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+
+    mat.onBeforeCompile(mockShader, {} as THREE.WebGLRenderer);
+
+    expect(mockShader.uniforms.uCelEnabled?.value).toBe(1.0);
+    expect(mockShader.fragmentShader).toContain('uniform float uCelEnabled;');
+    expect(mockShader.fragmentShader).toContain('RE_Direct_BramblesCel');
+    expect(mockShader.fragmentShader).toContain('celDirUnshadowedColor = directionalLight.color;');
+    expect(mockShader.fragmentShader).not.toContain('bandMid');
+    expect(mockShader.fragmentShader).toContain('bandShadow');
+    expect(mockShader.fragmentShader).toContain('bandSun');
+    expect(mockShader.fragmentShader).toContain('rimBand');
+    expect(mockShader.fragmentShader).toContain('smoothstep( 0.46, 0.54, shadowLevel )');
+    expect(mockShader.fragmentShader).not.toContain('#include <lights_fragment_begin>');
+
+    const resolvedFrag = resolveAllShaderChunks(mockShader.fragmentShader);
+    expect(resolvedFrag).not.toContain('#include');
+
+    const lineMat = createCelCreaseMaterial();
+    expect(lineMat.color.getHex()).toBe(0x2d2019);
+    expect(lineMat.opacity).toBeCloseTo(0.78, 2);
+
+    const mockLineShader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.basic.uniforms),
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+    } as unknown as THREE.WebGLProgramParametersWithUniforms;
+    lineMat.onBeforeCompile(mockLineShader, {} as THREE.WebGLRenderer);
+    const resolvedLineVert = resolveAllShaderChunks(mockLineShader.vertexShader);
+    expect(resolvedLineVert).not.toContain('#include');
+    expect(resolvedLineVert).toContain('mvPosition.z += uViewDepthBias;');
+    lineMat.dispose();
+
+    setMaterialCelEnabled(mat, false);
+    expect(isMaterialCelEnabled(mat)).toBe(false);
+    expect(mockShader.uniforms.uCelEnabled?.value).toBe(0.0);
+
+    setMaterialCelEnabled(mat, true);
+    expect(isMaterialCelEnabled(mat)).toBe(true);
+    expect(mockShader.uniforms.uCelEnabled?.value).toBe(1.0);
+
+    mat.dispose();
+  });
+
+  it('patches billboard normal-cel shader and procedural Wind Waker water shader cleanly on Three.js r174', () => {
+    const dummyNormalTex = new THREE.DataTexture(new Uint8Array([128, 255, 128, 255]), 1, 1);
+    dummyNormalTex.colorSpace = THREE.NoColorSpace;
+
+    const bbShader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    };
+    applyBillboardCelShaderPatch(
+      bbShader,
+      {
+        uNormalMap: { value: dummyNormalTex },
+        uCelEnabled: { value: 1.0 },
+        uSunDirWorld: { value: new THREE.Vector3(-0.68, 0.59, 0.43).normalize() },
+        uCameraYaw: { value: 0.0 },
+        uSunIntensity: { value: 1.62 },
+      },
+      { isFlora: false, yawFollow: true },
+    );
+
+    expect(bbShader.fragmentShader).toContain('RE_Direct_BramblesBillboardCel');
+    expect(bbShader.fragmentShader).toContain('uNormalMap');
+    expect(bbShader.fragmentShader).toContain('uSunDirWorld');
+    expect(resolveAllShaderChunks(bbShader.vertexShader)).not.toContain('#include');
+    expect(resolveAllShaderChunks(bbShader.fragmentShader)).not.toContain('#include');
+
+    const waterShader = {
+      uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    };
+    applyWaterCelShaderPatch(waterShader, {
+      uCelEnabled: { value: 1.0 },
+      uSunIntensity: { value: 1.62 },
+      uWaterTime: { value: 2.5 },
+    });
+
+    expect(waterShader.vertexShader).toContain('attribute float aIsShallow;');
+    expect(waterShader.fragmentShader).toContain('evaluateWindWakerWaterLinear');
+    expect(resolveAllShaderChunks(waterShader.vertexShader)).not.toContain('#include');
+    expect(resolveAllShaderChunks(waterShader.fragmentShader)).not.toContain('#include');
+
+    dummyNormalTex.dispose();
+  });
+
+  it('toggles unified cel shading cleanly across terrainMesh, buildings3d, billboards, and overlays', () => {
+    const { schema, map } = loadRealFiles();
+    const heightfield = solveBramblesHeightfield(map, schema);
+    const terrainAtlas = buildTerrainAtlas();
+    const spriteAtlas = buildSpriteAtlas();
+
+    const terrain = buildBramblesTerrainGroup(map, heightfield, terrainAtlas);
+    const buildings = buildBramblesBuildings(map, heightfield, terrainAtlas);
+    const billboards = buildBramblesBillboards(
+      map,
+      heightfield,
+      spriteAtlas,
+      buildings.nookLintels,
+    );
+    const overlays = buildBramblesOverlays(map, heightfield);
+
+    const buildingCreases = buildings.group.getObjectByName('BramblesBuildingsCreaseLines') as
+      THREE.LineSegments | undefined;
+    expect(buildingCreases).toBeDefined();
+    expect(buildingCreases!.visible).toBe(true);
+    expect(buildingCreases!.geometry.getAttribute('position').count).toBeGreaterThan(400);
+
+    const buildingStaticMesh = buildings.group.getObjectByName('BramblesBuildingsStaticMesh') as
+      THREE.Mesh | undefined;
+    expect(buildingStaticMesh).toBeDefined();
+    expect(isMaterialCelEnabled(buildingStaticMesh!.material as THREE.Material)).toBe(true);
+
+    const waterMesh = terrain.group.getObjectByName('BramblesWaterMesh') as THREE.Mesh | undefined;
+    expect(waterMesh).toBeDefined();
+    expect(waterMesh!.geometry.getAttribute('aIsShallow')).toBeDefined();
+    expect(isMaterialCelEnabled(waterMesh!.material as THREE.Material)).toBe(true);
+
+    const shadowBillboards = billboards.group.getObjectByName('shadowCastingBillboards') as
+      THREE.InstancedMesh | undefined;
+    const floraBillboards = billboards.group.getObjectByName('floraBillboards') as
+      THREE.InstancedMesh | undefined;
+    const lintelPlaques = billboards.group.getObjectByName('nookLintelPlaques') as
+      THREE.InstancedMesh | undefined;
+    expect(shadowBillboards).toBeDefined();
+    expect(floraBillboards).toBeDefined();
+    expect(lintelPlaques).toBeDefined();
+    expect(isMaterialCelEnabled(shadowBillboards!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(floraBillboards!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(lintelPlaques!.material as THREE.Material)).toBe(true);
+
+    // Sweep sun direction & advance water time
+    billboards.setSunDirection(new THREE.Vector3(0.6, 0.58, 0.55));
+    terrain.update(1.75);
+
+    // Toggle Cel OFF
+    terrain.setCelShading(false);
+    buildings.setCelShading(false);
+    billboards.setCelShading(false);
+    overlays.setCelShading(false);
+
+    expect(buildingCreases!.visible).toBe(false);
+    expect(isMaterialCelEnabled(buildingStaticMesh!.material as THREE.Material)).toBe(false);
+    expect(isMaterialCelEnabled(waterMesh!.material as THREE.Material)).toBe(false);
+    expect(isMaterialCelEnabled(shadowBillboards!.material as THREE.Material)).toBe(false);
+    expect(isMaterialCelEnabled(floraBillboards!.material as THREE.Material)).toBe(false);
+    expect(isMaterialCelEnabled(lintelPlaques!.material as THREE.Material)).toBe(false);
+
+    const firstChunk = terrain.group.getObjectByName('TerrainChunk_0_0') as THREE.Mesh | undefined;
+    expect(firstChunk).toBeDefined();
+    expect(isMaterialCelEnabled(firstChunk!.material as THREE.Material)).toBe(false);
+
+    // Toggle Cel back ON
+    terrain.setCelShading(true);
+    buildings.setCelShading(true);
+    billboards.setCelShading(true);
+    overlays.setCelShading(true);
+
+    expect(buildingCreases!.visible).toBe(true);
+    expect(isMaterialCelEnabled(buildingStaticMesh!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(firstChunk!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(waterMesh!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(shadowBillboards!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(floraBillboards!.material as THREE.Material)).toBe(true);
+    expect(isMaterialCelEnabled(lintelPlaques!.material as THREE.Material)).toBe(true);
+
+    terrain.dispose();
+    buildings.dispose();
+    billboards.dispose();
+    overlays.dispose();
+  });
+});

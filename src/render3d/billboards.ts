@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { NookLintelAnchor } from './buildings3d';
 import {
+  buildPatchedLightsFragmentBegin,
+  type CelShaderPatchTarget,
+  type CelUniforms,
+} from './celMaterial';
+import {
   type BramblesHeightfield,
   type BramblesMapData,
   type SpriteAtlasData,
@@ -32,8 +37,27 @@ export interface BillboardsHandle {
   }>;
   setCameraAngles(pitchDeg: number, yawRad: number): void;
   setSneakWorldPos(wx: number, wy: number): void;
+  setCelShading(enabled: boolean): void;
+  setSunDirection(sunDir: THREE.Vector3): void;
   update(elapsedSec: number): void;
   dispose(): void;
+}
+
+export interface BillboardCelSharedUniforms {
+  uNormalMap: { value: THREE.DataTexture };
+  uCelEnabled: { value: number };
+  uSunDirWorld: { value: THREE.Vector3 };
+  uCameraYaw: { value: number };
+  uSunIntensity: { value: number };
+}
+
+export interface BillboardCelRoleOptions {
+  isFlora: boolean;
+  yawFollow: boolean;
+}
+
+interface BillboardMaterialUserData {
+  celUniforms?: CelUniforms;
 }
 
 interface PendingBillboard {
@@ -88,6 +112,160 @@ interface BillboardBatchBuffers {
   anim: AnimatedBatch;
 }
 
+const BILLBOARD_CEL_PARS_INJECTION = /* glsl */ `
+uniform sampler2D uNormalMap;
+uniform float uCelEnabled;
+uniform vec3 uSunDirWorld;
+uniform float uCameraYaw;
+uniform float uSunIntensity;
+uniform float uIsFlora;
+uniform float uYawFollow;
+int celLightKind = 0;
+vec3 celDirUnshadowedColor = vec3( 1.0 );
+float celDirHandled = 0.0;
+#include <lights_physical_pars_fragment>
+
+float celPeak3( const in vec3 c ) {
+	return max( c.r, max( c.g, c.b ) );
+}
+
+vec2 billboardSampleUv() {
+#ifdef USE_MAP
+	return vMapUv;
+#else
+	return vec2( 0.5 );
+#endif
+}
+
+void RE_Direct_BramblesBillboardCel(
+	const in IncidentLight directLight,
+	const in vec3 geometryPosition,
+	const in vec3 geometryNormal,
+	const in vec3 geometryViewDir,
+	const in vec3 geometryClearcoatNormal,
+	const in PhysicalMaterial material,
+	inout ReflectedLight reflectedLight
+) {
+	if ( uCelEnabled < 0.5 ) {
+		RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		return;
+	}
+
+	vec4 nSample = texture2D( uNormalMap, billboardSampleUv() );
+	vec3 localN = normalize( nSample.xyz * 2.0 - 1.0 );
+	float effYaw = uCameraYaw * uYawFollow;
+	float cY = cos( effYaw );
+	float sY = sin( effYaw );
+	vec3 worldN = normalize( vec3(
+		localN.x * cY + localN.z * sY,
+		localN.y,
+		-localN.x * sY + localN.z * cY
+	) );
+
+	if ( celLightKind == 1 ) {
+		if ( nSample.a < 0.5 ) {
+			return;
+		}
+		float pPeak = celPeak3( directLight.color );
+		if ( pPeak <= 0.0001 ) {
+			return;
+		}
+		vec3 viewN = normalize( ( viewMatrix * vec4( worldN, 0.0 ) ).xyz );
+		float pNdotL = clamp( dot( viewN, directLight.direction ), 0.0, 1.0 );
+		float pLit = pNdotL * pPeak;
+		float outerRing = smoothstep( 0.065, 0.075, pLit );
+		float innerRing = smoothstep( 0.27, 0.29, pLit );
+		vec3 lightTint = directLight.color / pPeak;
+		vec3 outerGlow = mix( vec3( 1.0, 0.76, 0.38 ), lightTint, 0.50 ) * 0.22;
+		vec3 innerGlow = mix( vec3( 1.0, 0.92, 0.62 ), lightTint, 0.40 ) * 0.28;
+		reflectedLight.directDiffuse += material.diffuseColor * ( outerGlow * outerRing + innerGlow * innerRing );
+		return;
+	}
+
+	if ( celLightKind == 0 ) {
+		celDirHandled = 1.0;
+		float unshadowedPeak = celPeak3( celDirUnshadowedColor );
+		float denom = unshadowedPeak > 0.001 ? unshadowedPeak : max( 0.001, uSunIntensity );
+		float shadowLevel = clamp( celPeak3( directLight.color ) / denom, 0.0, 1.0 );
+		float shadowCut = smoothstep( 0.46, 0.54, shadowLevel );
+
+		// Dark sepia INK outline / eye pupil / bright flame-core pixel (alpha = 0 in normalRgba)
+		if ( nSample.a < 0.5 ) {
+			vec3 inkShade = uIsFlora > 0.5
+				? mix( vec3( 0.72, 0.78, 0.86 ), vec3( 1.0 ), shadowCut )
+				: vec3( 1.0 );
+			reflectedLight.directDiffuse += material.diffuseColor * inkShade;
+			return;
+		}
+
+		const vec3 bandShadow = vec3( 0.43, 0.54, 0.72 );
+		const vec3 bandSun = vec3( 1.07, 1.04, 0.96 );
+		float rawNdotL = clamp( dot( worldN, normalize( uSunDirWorld ) ), 0.0, 1.0 );
+
+		if ( uIsFlora > 0.5 ) {
+			// Ground flora tufts & wildflowers (localN = (0,1,0)) lockstep with ground shadow underneath
+			float sunBand = smoothstep( 0.24, 0.27, rawNdotL ) * shadowCut;
+			vec3 celShade = mix( bandShadow, bandSun, sunBand );
+			reflectedLight.directDiffuse += material.diffuseColor * celShade;
+			return;
+		}
+
+		// Trees, crowns, Sneak, Wardens, props & 3D shrine lintel crests:
+		// binary 2-band puff/cylinder/dome cel split + GameCube shadow-side silhouette rim
+		float sunBand = smoothstep( 0.26, 0.30, rawNdotL ) * shadowCut;
+		vec3 celShade = mix( bandShadow, bandSun, sunBand );
+		float rimBand = ( 1.0 - sunBand ) * smoothstep( 0.62, 0.68, 1.0 - clamp( localN.z, 0.0, 1.0 ) );
+		celShade += vec3( 0.22, 0.28, 0.34 ) * rimBand;
+		reflectedLight.directDiffuse += material.diffuseColor * celShade;
+		return;
+	}
+
+	RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+}
+
+void RE_IndirectDiffuse_BramblesBillboardCel(
+	const in vec3 irradiance,
+	const in vec3 geometryPosition,
+	const in vec3 geometryNormal,
+	const in vec3 geometryViewDir,
+	const in vec3 geometryClearcoatNormal,
+	const in PhysicalMaterial material,
+	inout ReflectedLight reflectedLight
+) {
+	if ( uCelEnabled < 0.5 ) {
+		RE_IndirectDiffuse_Physical( irradiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		return;
+	}
+	if ( celDirHandled < 0.5 ) {
+		reflectedLight.indirectDiffuse += material.diffuseColor * vec3( 0.43, 0.54, 0.72 );
+	}
+}
+
+void RE_IndirectSpecular_BramblesBillboardCel(
+	const in vec3 radiance,
+	const in vec3 irradiance,
+	const in vec3 clearcoatRadiance,
+	const in vec3 geometryPosition,
+	const in vec3 geometryNormal,
+	const in vec3 geometryViewDir,
+	const in vec3 geometryClearcoatNormal,
+	const in PhysicalMaterial material,
+	inout ReflectedLight reflectedLight
+) {
+	if ( uCelEnabled < 0.5 ) {
+		RE_IndirectSpecular_Physical( radiance, irradiance, clearcoatRadiance, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+		return;
+	}
+}
+
+#undef RE_Direct
+#define RE_Direct RE_Direct_BramblesBillboardCel
+#undef RE_IndirectDiffuse
+#define RE_IndirectDiffuse RE_IndirectDiffuse_BramblesBillboardCel
+#undef RE_IndirectSpecular
+#define RE_IndirectSpecular RE_IndirectSpecular_BramblesBillboardCel
+`;
+
 function hash01(x: number, y: number, salt: number): number {
   let h =
     (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(salt | 0, 1442695041)) |
@@ -133,10 +311,7 @@ function createCenterPivotedPlaqueGeometry(): THREE.PlaneGeometry {
   return geo;
 }
 
-function applyBillboardUvShaderPatch(
-  material: THREE.MeshStandardMaterial | THREE.MeshDepthMaterial,
-  cacheKey: string,
-): void {
+function applyBillboardDepthUvPatch(material: THREE.MeshDepthMaterial, cacheKey: string): void {
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
@@ -146,6 +321,76 @@ function applyBillboardUvShaderPatch(
         '#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif',
       );
   };
+}
+
+/**
+ * Patches a billboard MeshStandardMaterial shader program with per-instance `aUvRect` UVs
+ * and baked 3D normal-mapped binary Wind Waker cel lighting + GameCube silhouette rim light.
+ */
+export function applyBillboardCelShaderPatch(
+  shader: CelShaderPatchTarget,
+  sharedUniforms: BillboardCelSharedUniforms,
+  role: BillboardCelRoleOptions,
+): void {
+  shader.uniforms.uNormalMap = sharedUniforms.uNormalMap;
+  shader.uniforms.uCelEnabled = sharedUniforms.uCelEnabled;
+  shader.uniforms.uSunDirWorld = sharedUniforms.uSunDirWorld;
+  shader.uniforms.uCameraYaw = sharedUniforms.uCameraYaw;
+  shader.uniforms.uSunIntensity = sharedUniforms.uSunIntensity;
+  shader.uniforms.uIsFlora = { value: role.isFlora ? 1.0 : 0.0 };
+  shader.uniforms.uYawFollow = { value: role.yawFollow ? 1.0 : 0.0 };
+
+  const uvParsAnchor = '#include <uv_pars_vertex>';
+  const uvVertAnchor = '#include <uv_vertex>';
+  const parsAnchor = '#include <lights_physical_pars_fragment>';
+  const beginAnchor = '#include <lights_fragment_begin>';
+
+  if (!shader.vertexShader.includes(uvParsAnchor) || !shader.vertexShader.includes(uvVertAnchor)) {
+    throw new Error(
+      'Billboard MeshStandardMaterial vertexShader missing expected UV #include anchors',
+    );
+  }
+  if (!shader.fragmentShader.includes(parsAnchor) || !shader.fragmentShader.includes(beginAnchor)) {
+    throw new Error(
+      'Billboard MeshStandardMaterial fragmentShader missing expected Three.js r174 light #include anchors',
+    );
+  }
+
+  shader.vertexShader = shader.vertexShader
+    .replace(uvParsAnchor, `${uvParsAnchor}\nattribute vec4 aUvRect;`)
+    .replace(
+      uvVertAnchor,
+      `${uvVertAnchor}\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+    );
+
+  const patchedBegin = buildPatchedLightsFragmentBegin();
+  shader.fragmentShader = shader.fragmentShader
+    .replace(parsAnchor, BILLBOARD_CEL_PARS_INJECTION)
+    .replace(beginAnchor, patchedBegin);
+}
+
+function createBillboardCelStandardMaterial(
+  spriteTex: THREE.DataTexture,
+  sharedUniforms: BillboardCelSharedUniforms,
+  role: BillboardCelRoleOptions,
+  cacheKey: string,
+): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
+    map: spriteTex,
+    alphaTest: 0.5,
+    roughness: 0.88,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+  (mat.userData as BillboardMaterialUserData).celUniforms = {
+    uCelEnabled: sharedUniforms.uCelEnabled,
+    uSunIntensity: sharedUniforms.uSunIntensity,
+  };
+  mat.customProgramCacheKey = () => cacheKey;
+  mat.onBeforeCompile = (shader) => {
+    applyBillboardCelShaderPatch(shader, sharedUniforms, role);
+  };
+  return mat;
 }
 
 function buildBillboardBatch(
@@ -425,14 +670,68 @@ export function buildBramblesBillboards(
   spriteTex.flipY = false;
   spriteTex.needsUpdate = true;
 
-  const standardMat = new THREE.MeshStandardMaterial({
-    map: spriteTex,
-    alphaTest: 0.5,
-    roughness: 0.88,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-  });
-  applyBillboardUvShaderPatch(standardMat, 'brambles-billboard-std-v1');
+  let normalCopy: Uint8Array;
+  if (atlas.normalRgba && atlas.normalRgba.length === atlas.rgba.length) {
+    normalCopy = new Uint8Array(atlas.normalRgba);
+  } else {
+    normalCopy = new Uint8Array(atlas.width * atlas.height * 4);
+    for (let p = 0; p < normalCopy.length; p += 4) {
+      normalCopy[p] = 128;
+      normalCopy[p + 1] = 255;
+      normalCopy[p + 2] = 128;
+      normalCopy[p + 3] = 255;
+    }
+  }
+
+  const normalTex = new THREE.DataTexture(
+    normalCopy,
+    atlas.width,
+    atlas.height,
+    THREE.RGBAFormat,
+    THREE.UnsignedByteType,
+  );
+  normalTex.magFilter = THREE.NearestFilter;
+  normalTex.minFilter = THREE.NearestFilter;
+  normalTex.generateMipmaps = false;
+  normalTex.colorSpace = THREE.NoColorSpace;
+  normalTex.flipY = false;
+  normalTex.needsUpdate = true;
+
+  // Default sun direction: 36° elevation, -58° WSW azimuth
+  const defaultElRad = THREE.MathUtils.degToRad(36);
+  const defaultAzRad = THREE.MathUtils.degToRad(-58);
+  const defaultSunDir = new THREE.Vector3(
+    Math.cos(defaultElRad) * Math.sin(defaultAzRad),
+    Math.sin(defaultElRad),
+    Math.cos(defaultElRad) * Math.cos(defaultAzRad),
+  ).normalize();
+
+  const sharedCelUniforms: BillboardCelSharedUniforms = {
+    uNormalMap: { value: normalTex },
+    uCelEnabled: { value: 1.0 },
+    uSunDirWorld: { value: defaultSunDir },
+    uCameraYaw: { value: 0.0 },
+    uSunIntensity: { value: 1.62 },
+  };
+
+  const shadowStandardMat = createBillboardCelStandardMaterial(
+    spriteTex,
+    sharedCelUniforms,
+    { isFlora: false, yawFollow: true },
+    'brambles-billboard-cel-shadow-v2',
+  );
+  const floraStandardMat = createBillboardCelStandardMaterial(
+    spriteTex,
+    sharedCelUniforms,
+    { isFlora: true, yawFollow: true },
+    'brambles-billboard-cel-flora-v2',
+  );
+  const plaqueStandardMat = createBillboardCelStandardMaterial(
+    spriteTex,
+    sharedCelUniforms,
+    { isFlora: false, yawFollow: false },
+    'brambles-billboard-cel-plaque-v2',
+  );
 
   const depthMat = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
@@ -440,7 +739,7 @@ export function buildBramblesBillboards(
     alphaTest: 0.5,
     side: THREE.DoubleSide,
   });
-  applyBillboardUvShaderPatch(depthMat, 'brambles-billboard-depth-v1');
+  applyBillboardDepthUvPatch(depthMat, 'brambles-billboard-depth-v1');
 
   const shadowItems: PendingBillboard[] = [];
   const floraItems: PendingBillboard[] = [];
@@ -720,26 +1019,32 @@ export function buildBramblesBillboards(
   const shadowBatch = buildBillboardBatch(
     shadowItems,
     unitBillboardGeo,
-    standardMat,
+    shadowStandardMat,
     depthMat,
     true,
   );
   shadowBatch.mesh.name = 'shadowCastingBillboards';
 
-  const floraBatch = buildBillboardBatch(floraItems, unitBillboardGeo, standardMat, null, false);
+  const floraBatch = buildBillboardBatch(
+    floraItems,
+    unitBillboardGeo,
+    floraStandardMat,
+    null,
+    false,
+  );
   floraBatch.mesh.name = 'floraBillboards';
   unitBillboardGeo.dispose();
 
   // Build static 3D InstancedMesh for Nook Bomb Crest lintel plaques
-  const plaqueBatch = buildStaticLintelPlaqueBatch(lintelPlaques, standardMat, depthMat);
+  const plaqueBatch = buildStaticLintelPlaqueBatch(lintelPlaques, plaqueStandardMat, depthMat);
 
-  // Build 1 InstancedMesh of grounded soft cerulean-slate contact-shadow discs
+  // Build 1 InstancedMesh of grounded cool cobalt-slate contact-shadow discs
   const discGeo = new THREE.CircleGeometry(1, 12);
   discGeo.rotateX(-Math.PI / 2);
   const discMat = new THREE.MeshBasicMaterial({
-    color: 0x354b4e,
+    color: 0x2b3e58,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.22,
     depthWrite: false,
   });
   const discCount = shadowDiscs.length;
@@ -774,6 +1079,7 @@ export function buildBramblesBillboards(
     }
     currentPitchDeg = pitchDeg;
     currentYawRad = yawRad;
+    sharedCelUniforms.uCameraYaw.value = yawRad;
 
     const pitchRad = THREE.MathUtils.degToRad(pitchDeg);
     euler.set(-(Math.PI / 2 - pitchRad), yawRad, 0, 'YXZ');
@@ -818,6 +1124,15 @@ export function buildBramblesBillboards(
     }
   };
 
+  const setCelShading = (enabled: boolean): void => {
+    sharedCelUniforms.uCelEnabled.value = enabled ? 1.0 : 0.0;
+    discMat.opacity = enabled ? 0.22 : 0.16;
+  };
+
+  const setSunDirection = (sunDir: THREE.Vector3): void => {
+    sharedCelUniforms.uSunDirWorld.value.copy(sunDir).normalize();
+  };
+
   let lastFrameParity = -1;
   const applyAnimFrame = (
     uvAttr: THREE.InstancedBufferAttribute,
@@ -854,10 +1169,13 @@ export function buildBramblesBillboards(
     floraBatch.mesh.geometry.dispose();
     plaqueBatch.mesh.geometry.dispose();
     discGeo.dispose();
-    standardMat.dispose();
+    shadowStandardMat.dispose();
+    floraStandardMat.dispose();
+    plaqueStandardMat.dispose();
     depthMat.dispose();
     discMat.dispose();
     spriteTex.dispose();
+    normalTex.dispose();
   };
 
   return {
@@ -865,6 +1183,8 @@ export function buildBramblesBillboards(
     pointLightPositions,
     setCameraAngles,
     setSneakWorldPos,
+    setCelShading,
+    setSunDirection,
     update,
     dispose,
   };

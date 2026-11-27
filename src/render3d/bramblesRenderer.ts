@@ -47,6 +47,7 @@ export interface BramblesRenderStats {
   triangles: number;
   pitchDeg: number;
   yawDeg: number;
+  sunAzimuthDeg: number;
   projection: ProjectionMode;
   zoomPreset: ZoomPreset | null;
   span: number;
@@ -55,14 +56,17 @@ export interface BramblesRenderStats {
   sneakWx: number;
   sneakWy: number;
   bookmarkIndex: number;
+  celShadingEnabled: boolean;
   shadowsEnabled: boolean;
   raysVisible: boolean;
   sightRingsVisible: boolean;
   hudVisible: boolean;
 }
 
-const SHADOW_MAP_SIZE = 2048;
+const SHADOW_MAP_SIZE = 4096;
 const POINT_LIGHT_POOL_SIZE = 12;
+const DEFAULT_SUN_ELEVATION_DEG = 36;
+const DEFAULT_SUN_AZIMUTH_DEG = -58;
 
 export class BramblesSceneOrchestrator {
   public readonly renderer: THREE.WebGLRenderer;
@@ -78,9 +82,10 @@ export class BramblesSceneOrchestrator {
 
   private readonly container: HTMLElement;
   private readonly sunLight: THREE.DirectionalLight;
-  private readonly sunDir: THREE.Vector3;
-  private readonly lightRight: THREE.Vector3;
-  private readonly lightUp: THREE.Vector3;
+  private readonly sunDir = new THREE.Vector3();
+  private readonly lightRight = new THREE.Vector3();
+  private readonly lightUp = new THREE.Vector3();
+  private readonly worldUpVec = new THREE.Vector3(0, 1, 0);
   private readonly snappedShadowTarget = new THREE.Vector3();
   private readonly rawTargetVec = new THREE.Vector3();
 
@@ -96,6 +101,9 @@ export class BramblesSceneOrchestrator {
   private sneakWx = 90;
   private sneakWy = 564;
   private currentBookmarkIndex = 0;
+  private sunElevationDeg = DEFAULT_SUN_ELEVATION_DEG;
+  private sunAzimuthDeg = DEFAULT_SUN_AZIMUTH_DEG;
+  private celShadingEnabled = true;
   private shadowsEnabled = true;
   private raysVisible = true;
   private sightRingsVisible = false;
@@ -111,6 +119,7 @@ export class BramblesSceneOrchestrator {
   private onToggleHudCallback: (() => void) | null = null;
   private onStateUpdateCallback: ((stats: BramblesRenderStats) => void) | null = null;
   private readonly onResizeBound: () => void;
+  private readonly onKeyDownBound: (ev: KeyboardEvent) => void;
 
   public constructor(container: HTMLElement, schema: TileSchema, map: BramblesMapData) {
     this.container = container;
@@ -176,16 +185,11 @@ export class BramblesSceneOrchestrator {
     const ambientLight = new THREE.AmbientLight(0xfffaf0, 0.78);
     this.scene.add(ambientLight);
 
-    this.sunDir = new THREE.Vector3(-0.48, 1.25, 0.62).normalize();
-    const worldUp = new THREE.Vector3(0, 1, 0);
-    this.lightRight = new THREE.Vector3().crossVectors(worldUp, this.sunDir).normalize();
-    this.lightUp = new THREE.Vector3().crossVectors(this.sunDir, this.lightRight).normalize();
-
     this.sunLight = new THREE.DirectionalLight(0xfff8e8, 1.62);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.025;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
@@ -199,6 +203,12 @@ export class BramblesSceneOrchestrator {
       this.buildings.nookLintels,
     );
     this.overlays = buildBramblesOverlays(map, this.heightfield);
+
+    this.updateSunVectors();
+    this.terrain.setCelShading(this.celShadingEnabled);
+    this.buildings.setCelShading(this.celShadingEnabled);
+    this.billboards.setCelShading(this.celShadingEnabled);
+    this.overlays.setCelShading(this.celShadingEnabled);
     this.overlays.setRaysVisible(this.raysVisible);
     this.overlays.setDebugRingsVisible(this.sightRingsVisible);
 
@@ -238,7 +248,40 @@ export class BramblesSceneOrchestrator {
     this.billboards.setSneakWorldPos(this.sneakWx, this.sneakWy);
 
     this.onResizeBound = () => this.handleResize();
+    this.onKeyDownBound = (ev: KeyboardEvent) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
+      const target = ev.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+      if (ev.code === 'KeyC' || ev.key === 'c' || ev.key === 'C') {
+        ev.preventDefault();
+        this.setCelShading(!this.celShadingEnabled);
+      }
+    };
     window.addEventListener('resize', this.onResizeBound);
+    window.addEventListener('keydown', this.onKeyDownBound);
+
+    if (typeof window !== 'undefined') {
+      queueMicrotask(() => {
+        const winApp = (
+          window as unknown as {
+            __bramblesApp?: {
+              setSunAzimuth?: (deg: number) => void;
+              getSunAzimuth?: () => number;
+            };
+          }
+        ).__bramblesApp;
+        if (winApp) {
+          winApp.setSunAzimuth = (deg: number) => this.setSunAzimuth(deg);
+          winApp.getSunAzimuth = () => this.getSunAzimuth();
+        }
+      });
+    }
 
     this.updateLightingForTarget();
     this.renderOnce();
@@ -316,6 +359,30 @@ export class BramblesSceneOrchestrator {
     }
   }
 
+  public setSunAzimuth(deg: number): void {
+    if (!Number.isFinite(deg)) return;
+    let wrapped = ((((deg + 180) % 360) + 360) % 360) - 180;
+    if (wrapped === -180 && deg > 0) {
+      wrapped = 180;
+    }
+    this.sunAzimuthDeg = wrapped;
+    this.updateSunVectors();
+    this.renderOnce();
+  }
+
+  public getSunAzimuth(): number {
+    return this.sunAzimuthDeg;
+  }
+
+  public setCelShading(enabled: boolean): void {
+    this.celShadingEnabled = enabled;
+    this.terrain.setCelShading(enabled);
+    this.buildings.setCelShading(enabled);
+    this.billboards.setCelShading(enabled);
+    this.overlays.setCelShading(enabled);
+    this.renderOnce();
+  }
+
   public setShadowsEnabled(enabled: boolean): void {
     this.shadowsEnabled = enabled;
     this.renderer.shadowMap.enabled = enabled;
@@ -359,6 +426,7 @@ export class BramblesSceneOrchestrator {
       triangles: this.lastTriangles,
       pitchDeg: Number(camState.pitchDeg.toFixed(1)),
       yawDeg: Number(THREE.MathUtils.radToDeg(camState.yawRad).toFixed(1)),
+      sunAzimuthDeg: Number(this.sunAzimuthDeg.toFixed(1)),
       projection: camState.projection,
       zoomPreset: camState.zoomPreset,
       span: Number(camState.span.toFixed(1)),
@@ -367,6 +435,7 @@ export class BramblesSceneOrchestrator {
       sneakWx: this.sneakWx,
       sneakWy: this.sneakWy,
       bookmarkIndex: this.currentBookmarkIndex,
+      celShadingEnabled: this.celShadingEnabled,
       shadowsEnabled: this.shadowsEnabled,
       raysVisible: this.raysVisible,
       sightRingsVisible: this.sightRingsVisible,
@@ -411,12 +480,24 @@ export class BramblesSceneOrchestrator {
 
   public dispose(): void {
     window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('keydown', this.onKeyDownBound);
     this.cameraCtrl.dispose();
     this.terrain.dispose();
     this.buildings.dispose();
     this.billboards.dispose();
     this.overlays.dispose();
     this.renderer.dispose();
+  }
+
+  private updateSunVectors(): void {
+    const elRad = THREE.MathUtils.degToRad(this.sunElevationDeg);
+    const azRad = THREE.MathUtils.degToRad(this.sunAzimuthDeg);
+    const cosEl = Math.cos(elRad);
+    // 0° = from South (+Z), -90° = from West (-X), +90° = from East (+X)
+    this.sunDir.set(cosEl * Math.sin(azRad), Math.sin(elRad), cosEl * Math.cos(azRad)).normalize();
+    this.lightRight.crossVectors(this.worldUpVec, this.sunDir).normalize();
+    this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
+    this.billboards.setSunDirection(this.sunDir);
   }
 
   private emitStats(): void {
@@ -533,7 +614,7 @@ export class BramblesSceneOrchestrator {
   private updateLightingForTarget(): void {
     const state = this.cameraCtrl.getState();
 
-    // 1. Tight 2048x2048 orthographic shadow frustum snapped to light-space texel grid
+    // 1. Tight 4096x4096 orthographic shadow frustum snapped to light-space texel grid
     if (this.shadowsEnabled) {
       const quantizedSpan = Math.ceil(state.span / 16) * 16;
       const halfExtent = THREE.MathUtils.clamp(quantizedSpan * 0.9, 30, 110);

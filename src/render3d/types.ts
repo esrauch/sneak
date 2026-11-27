@@ -208,6 +208,10 @@ export interface SpriteAtlasData {
   width: number;
   height: number;
   rgba: Uint8Array;
+  /** Parallel normal map (same width x height & 2px gutters, NoColorSpace):
+   *  RGB = unit normal (nx, ny, nz) * 0.5 + 0.5 in yaw-local space (+X right, +Y world-up, +Z viewer-out);
+   *  A = 255 for cel-lit interior gouache pixels, A = 0 for dark sepia INK outline/pupil pixels! */
+  normalRgba: Uint8Array;
   sprites: Record<string, SpriteEntry>;
   getTreeSprite(size: number, variant: number): SpriteEntry;
   getThicketCrownSprite(variant: number): SpriteEntry;

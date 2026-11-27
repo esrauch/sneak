@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCelStandardMaterial, setMaterialCelEnabled } from './celMaterial';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
@@ -10,6 +11,7 @@ import {
 
 export interface OverlaysHandle {
   group: THREE.Group;
+  setCelShading(enabled: boolean): void;
   setRaysVisible(visible: boolean): void;
   setDebugRingsVisible(visible: boolean): void;
   update(elapsedSec: number): void;
@@ -139,25 +141,25 @@ export function buildBramblesOverlays(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const ziplineRopeMat = new THREE.MeshStandardMaterial({
+  const ziplineRopeMat = createCelStandardMaterial({
     color: 0x9e7e56,
     roughness: 0.84,
     metalness: 0.12,
   });
-  const timberPostMat = new THREE.MeshStandardMaterial({
+  const timberPostMat = createCelStandardMaterial({
     color: 0x8c623c,
     roughness: 0.86,
     metalness: 0.04,
   });
-  const ironHardwareMat = new THREE.MeshStandardMaterial({
+  const ironHardwareMat = createCelStandardMaterial({
     color: 0x4b545e,
     roughness: 0.48,
     metalness: 0.52,
   });
   const postShadowMat = new THREE.MeshBasicMaterial({
-    color: 0x354b4e,
+    color: 0x2b3e58,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.22,
     depthWrite: false,
   });
   const owlRingMat = new THREE.MeshBasicMaterial({
@@ -452,6 +454,11 @@ export function buildBramblesOverlays(
 
   return {
     group,
+    setCelShading(enabled: boolean): void {
+      setMaterialCelEnabled(ziplineRopeMat, enabled);
+      setMaterialCelEnabled(timberPostMat, enabled);
+      setMaterialCelEnabled(ironHardwareMat, enabled);
+    },
     setRaysVisible(visible: boolean): void {
       raysGroup.visible = visible;
       ziplinesGroup.visible = visible;

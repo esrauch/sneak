@@ -1,14 +1,14 @@
 /**
- * Wind Waker / Phantom Hourglass / Spirit Tracks / Ocarina of Time 3D-inspired
- * RGB555 woodland palettes & regional BiomeOwner tints for The Brambles 3D renderer.
+ * Wind Waker-inspired flat gouache RGB555 woodland palettes & regional BiomeOwner
+ * tints for The Brambles 3D renderer.
  *
  * - Colours are 15-bit hardware RGB555 (`rgb555`, `hsl555`, `isRgb555`).
- * - Broad meadow, stone, and canopy surfaces stay high-key and airy (`L = 56%–85%`)
- *   with restrained gouache saturation (`S = 14%–45%`) and hue-shifted cool viridian
- *   or warm taupe shadows, reserving higher chroma (`S = 58%–70%`) strictly for small
- *   interactive focal points (sparks, braziers, berries, crests, crystals).
- * - `INK = hsl555(26, 22, 20)` provides a soft DS-Zelda sepia-umber outline (`L ~ 21%`)
- *   instead of harsh black.
+ * - Broad meadow, biscuit-sand path, travertine stone, and canopy surfaces stay
+ *   sunny, clean, and high-key (`L = 55%–85%`) with restrained gouache saturation
+ *   (`S = 14%–46%`) and hue-shifted viridian or warm-taupe shadows, reserving higher
+ *   chroma (`S = 58%–70%`) for interactive focal accents and Great Sea cerulean water.
+ * - `INK = hsl555(24, 24, 17)` provides a deep warm espresso-sepia outline (`L ~ 18%`)
+ *   instead of harsh pitch-black.
  */
 import type { BiomeOwner } from '../types';
 
@@ -92,8 +92,8 @@ export function isRgb555(c: Rgb): boolean {
   return r === c[0] && g === c[1] && b === c[2];
 }
 
-/** Warm DS-Zelda sepia-umber / deep walnut-slate outline (`L ~ 21%`, never harsh black). */
-export const INK: Rgb = hsl555(26, 22, 20);
+/** Deep warm espresso-sepia Wind Waker ink outline (`L ~ 17.6%`, never harsh black). */
+export const INK: Rgb = hsl555(24, 24, 17);
 export const INK_RGB: Rgb = INK;
 
 export function cssRgb(c: Rgb): string {
@@ -131,7 +131,7 @@ export const OBJ_PALETTES: Record<ObjPaletteId, ObjPalette> = {
     hsl555(33, 40, 70), // 3: warm sunlit fawn fur
     hsl555(28, 32, 48), // 4: cinnamon-brown shade & fuse cord
     hsl555(42, 30, 90), // 5: warm cream belly
-    INK, // 6: sepia-umber ink outline
+    INK, // 6: espresso-sepia ink outline
   ],
   powder: [
     hsl555(46, 35, 95), // 1: sunlit cream-white spark & specular
@@ -151,8 +151,8 @@ export const OBJ_PALETTES: Record<ObjPaletteId, ObjPalette> = {
   ],
   green: [
     hsl555(48, 35, 94), // 1: sunlit glint
-    hsl555(88, 43, 71), // 2: sunlit golden-sage tip
-    hsl555(118, 37, 50), // 3: woodland clover leaf
+    hsl555(88, 44, 71), // 2: sunlit golden-sage tip
+    hsl555(118, 38, 50), // 3: woodland clover leaf
     hsl555(150, 32, 33), // 4: cool viridian canopy moss
     hsl555(8, 62, 55), // 5: warm berry / eye focal accent
     INK, // 6: ink outline
@@ -166,18 +166,18 @@ export const OBJ_PALETTES: Record<ObjPaletteId, ObjPalette> = {
     INK, // 6: ink outline
   ],
   spectral: [
-    hsl555(186, 30, 94), // 1: sky-ivory mirror glint
+    hsl555(186, 30, 95), // 1: sky-ivory mirror glint
     hsl555(44, 66, 74), // 2: warm lantern gold
     hsl555(190, 56, 74), // 3: airy lagoon-aqua crystal
-    hsl555(202, 54, 55), // 4: Wind Waker cerulean
-    hsl555(214, 42, 35), // 5: deep sea-azure shade
+    hsl555(202, 58, 55), // 4: Wind Waker cerulean
+    hsl555(214, 44, 35), // 5: deep sea-azure shade
     INK, // 6: ink outline
   ],
   villager: [
     hsl555(44, 30, 94), // 1: warm ivory dial / steel glint
     hsl555(43, 64, 66), // 2: polished sunlit brass
-    hsl555(37, 40, 74), // 3: sun-bleached hemp / cedar highlight
-    hsl555(29, 38, 49), // 4: warm honeyed-oak timber
+    hsl555(37, 42, 74), // 3: sun-bleached hemp / cedar highlight
+    hsl555(29, 38, 50), // 4: warm honeyed-oak timber
     hsl555(25, 30, 32), // 5: cinnamon-walnut shade
     INK, // 6: ink outline
   ],
@@ -190,9 +190,9 @@ export const OBJ_PALETTES: Record<ObjPaletteId, ObjPalette> = {
     INK, // 6: ink outline
   ],
   oak: [
-    hsl555(88, 43, 71), // 1: sunlit golden-sage oak crown
-    hsl555(120, 36, 50), // 2: mid woodland canopy leaf
-    hsl555(152, 32, 32), // 3: cool blue-spruce / viridian shade
+    hsl555(88, 44, 71), // 1: sunlit golden-sage oak crown
+    hsl555(120, 38, 50), // 2: mid woodland canopy leaf
+    hsl555(152, 33, 32), // 3: cool blue-spruce / viridian shade
     hsl555(32, 38, 54), // 4: sunlit honeyed oak bark
     hsl555(25, 28, 32), // 5: gnarly walnut root shadow
     INK, // 6: ink outline
@@ -277,112 +277,111 @@ function makeOwnerBgPalettes(
     floor,
     wall,
     foliage,
-    // Wind Waker / Phantom Hourglass luminous cerulean-aqua water & creamy sky-ivory foam
+    // Wind Waker Great Sea cerulean water & crisp sky-ivory wave-lace foam
     water: [
       grassBase,
-      hsl555(185, 28, 92), // 1: creamy sky-ivory foam & ripple crest
-      hsl555(201, 56, 58), // 2: bright cerulean pond/river body
-      hsl555(208, 48, 41), // 3: rich cerulean wake shade
+      hsl555(186, 28, 95), // 1: crisp sky-ivory wave-lace foam
+      hsl555(202, 60, 56), // 2: vivid Great Sea cerulean body
+      hsl555(208, 52, 40), // 3: deep cerulean-cobalt shelf
     ],
     shallow: [
-      hsl555(41, 36, 76), // 0: sun-bleached sandy gravel bank
-      hsl555(185, 28, 92), // 1: creamy sky-ivory ripple glint
-      hsl555(190, 50, 71), // 2: airy lagoon-aqua shallows
-      hsl555(198, 44, 52), // 3: soft cerulean-aqua pebble shade
+      hsl555(41, 38, 77), // 0: creamy sunlit biscuit-sand bank
+      hsl555(186, 28, 95), // 1: crisp sky-ivory wave glint
+      hsl555(189, 54, 70), // 2: luminous Outset lagoon-turquoise shallows
+      hsl555(197, 46, 52), // 3: clean aqua-cerulean shelf rim
     ],
-    // Honeyed cedar & cinnamon-walnut timber (soft walnut seam, never harsh black)
+    // Warm Wind Waker cedar, golden straw & walnut spiral grain
     wood: [
       grassBase,
-      hsl555(36, 38, 69), // 1: sunlit honeyed-cedar / dry straw highlight
-      hsl555(29, 35, 50), // 2: warm cinnamon-cedar plank body
-      hsl555(25, 28, 32), // 3: soft walnut seam & timber shadow
+      hsl555(41, 44, 72), // 1: sunlit golden-straw / honeyed cedar
+      hsl555(30, 37, 52), // 2: warm cedar plank body
+      hsl555(25, 30, 33), // 3: walnut spiral grain & timber seam
     ],
-    // Spirit Tracks / Wind Waker pastel wildflowers with soft sage leaf stems (no black blobs!)
+    // Flat pastel Wind Waker 3-petal wildflowers with clean viridian stems
     red: [
       grassBase,
-      hsl555(12, 54, 84), // 1: airy coral-blossom outer petal
-      hsl555(8, 48, 74), // 2: gentle rose-coral petal heart
-      grassShade, // 3: soft viridian-sage stem/calyx
+      hsl555(12, 56, 84), // 1: coral-blossom flat petal
+      hsl555(38, 62, 74), // 2: warm sunny pollen heart
+      grassShade, // 3: clean viridian-sage stem
     ],
     blue: [
       grassBase,
-      hsl555(214, 48, 84), // 1: soft sky-periwinkle outer petal
-      hsl555(220, 44, 74), // 2: breezy periwinkle-blue petal heart
-      grassShade, // 3: soft viridian-sage stem/calyx
+      hsl555(212, 50, 85), // 1: sky-periwinkle flat petal
+      hsl555(44, 60, 78), // 2: creamy buttercup pollen heart
+      grassShade, // 3: clean viridian-sage stem
     ],
     steel: [
       grassBase,
-      hsl555(210, 18, 80), // 1: sun-washed silver-steel bevel
-      hsl555(215, 16, 57), // 2: weathered slate-steel body
-      hsl555(218, 18, 36), // 3: soft slate-iron joint
+      hsl555(210, 18, 81), // 1: sun-washed silver-steel bevel
+      hsl555(215, 17, 58), // 2: flat slate-steel body
+      hsl555(218, 19, 36), // 3: clean slate-iron groove
     ],
-    // OoT 3D / Windfall sun-washed travertine cobbles with soft warm-taupe mortar
+    // Windfall Island broad rounded flagstones: 2 flat travertine shades + soft warm-taupe mortar
     cobble: [
-      hsl555(42, 22, 82), // 0: sunlit travertine cobble crown
+      hsl555(42, 22, 80), // 0: flat sunlit travertine flagstone A
       grassBase, // 1: outer biome grass border for 47-state blob
-      hsl555(39, 18, 67), // 2: warm dressed limestone cobble body
-      hsl555(34, 15, 45), // 3: soft warm taupe mortar course (never black!)
+      hsl555(39, 19, 70), // 2: flat warm limestone flagstone B
+      hsl555(34, 15, 45), // 3: clean 2px soft warm-taupe mortar channel
     ],
     plaza: [
-      hsl555(43, 22, 85), // 0: sunlit dressed travertine bevel
-      hsl555(41, 18, 72), // 1: warm sanctuary flagstone face
-      hsl555(38, 15, 57), // 2: weathered limestone bevel shade
-      hsl555(35, 14, 44), // 3: soft warm taupe ashlar joint
+      hsl555(43, 22, 84), // 0: sunlit sanctuary travertine highlight
+      hsl555(41, 19, 75), // 1: flat dressed sanctuary flagstone A
+      hsl555(39, 16, 66), // 2: flat warm sanctuary flagstone B
+      hsl555(35, 14, 45), // 3: clean soft warm-taupe mortar channel
     ],
     canal: [
-      hsl555(46, 16, 76), // 0: dry stone highlight
-      hsl555(160, 12, 58), // 1: carved aqueduct limestone bed
-      hsl555(170, 15, 44), // 2: damp mossy stone channel
-      hsl555(184, 16, 32), // 3: soft wet sluice seam
+      hsl555(45, 16, 77), // 0: dry limestone coping highlight
+      hsl555(164, 13, 59), // 1: flat carved aqueduct limestone bed
+      hsl555(172, 15, 45), // 2: damp mossy channel block
+      hsl555(184, 17, 32), // 3: clean wet sluice joint
     ],
     pit: [
-      hsl555(228, 14, 42), // 0: faint abyssal rock rim
-      hsl555(234, 15, 31), // 1: dark shaft stone
-      hsl555(240, 15, 24), // 2: deep ravine shadow
-      INK, // 3: sepia-slate abyssal void
+      hsl555(226, 15, 42), // 0: abyssal rock rim
+      hsl555(232, 16, 31), // 1: deep shaft stone
+      hsl555(238, 16, 23), // 2: ravine shadow stratum
+      INK, // 3: espresso-slate abyssal void
     ],
   };
 }
 
 /**
- * Regional 4-colour tile palettes keyed by `BiomeOwner`, following the bright,
- * hue-shifted Wind Waker / Spirit Tracks / OoT-3D painterly HSL pattern:
- * - `brambles`: sun-warmed spring olive-clover meadow & honeyed travertine
- * - `garden`: airy courtyard clover-sage & pale ivory limestone
- * - `quarry`: highland straw-olive grass & weathered Windfall slate-limestone
- * - `shore`: sunny coastal island lawn, Mercay sand paths & warm sandstone
+ * Regional 4-colour flat gouache tile palettes keyed by `BiomeOwner`:
+ * - `brambles`: Outset / Forest Haven sunlit spring meadow & creamy biscuit-sand path
+ * - `garden`: lush courtyard clover-emerald lawn & pale ivory-biscuit walk
+ * - `quarry`: Windfall / Dragon Roost highland olive-meadow & warm sandstone path
+ * - `shore`: breezy Outset coastal lawn & sun-washed Mercay beach sand
  */
 export const BG_PALETTES: Record<BiomeOwner, Record<BgPaletteId, BgPalette>> = {
   brambles: makeOwnerBgPalettes(
-    // 0: golden-chartreuse tip, 1: spring olive-meadow, 2: warm oatmeal path, 3: viridian-sage crease
-    [hsl555(82, 42, 75), hsl555(100, 38, 60), hsl555(38, 35, 72), hsl555(132, 30, 42)],
-    // 0: sunlit limestone brow, 1: warm travertine face, 2: soft taupe shadow, 3: warm umber crevice
-    [hsl555(42, 23, 80), hsl555(40, 19, 64), hsl555(36, 16, 48), hsl555(30, 16, 35)],
-    // 0: meadow ground, 1: sunlit crown, 2: woodland mid leaf, 3: cool blue-spruce canopy shade
-    [hsl555(100, 38, 60), hsl555(90, 42, 69), hsl555(120, 36, 50), hsl555(152, 32, 32)],
+    // 0: sunlit brushstroke grass arc, 1: flat Outset meadow green, 2: biscuit-sand path, 3: turf rim
+    [hsl555(80, 44, 75), hsl555(101, 41, 59), hsl555(39, 38, 75), hsl555(132, 31, 42)],
+    // 0: sunlit limestone brow, 1: flat warm travertine, 2: warm earth/taupe shade, 3: chiseled seam
+    [hsl555(42, 24, 81), hsl555(40, 20, 65), hsl555(36, 17, 49), hsl555(30, 17, 35)],
+    // 0: meadow ground, 1: sunlit leaf tip, 2: flat woodland frond, 3: deep viridian moss
+    [hsl555(101, 41, 59), hsl555(88, 44, 70), hsl555(120, 38, 50), hsl555(152, 33, 32)],
   ),
   garden: makeOwnerBgPalettes(
-    // Airy courtyard clover-sage meadow & pale biscuit walk
-    [hsl555(86, 42, 77), hsl555(112, 38, 61), hsl555(40, 32, 75), hsl555(140, 31, 43)],
-    // Pale dressed courtyard ashlar
-    [hsl555(45, 20, 84), hsl555(43, 16, 67), hsl555(39, 14, 50), hsl555(34, 14, 37)],
-    // Trimmed sunlit garden hedge foliage
-    [hsl555(112, 38, 61), hsl555(96, 42, 71), hsl555(128, 37, 51), hsl555(158, 32, 33)],
+    // Lush courtyard clover-emerald meadow & pale ivory-biscuit walk
+    [hsl555(84, 44, 77), hsl555(112, 40, 60), hsl555(41, 35, 78), hsl555(140, 32, 43)],
+    // Pale dressed sanctuary ashlar
+    [hsl555(44, 21, 85), hsl555(42, 17, 68), hsl555(38, 15, 51), hsl555(33, 15, 37)],
+    // Trimmed sunlit garden foliage
+    [hsl555(112, 40, 60), hsl555(94, 44, 71), hsl555(128, 38, 51), hsl555(158, 33, 33)],
   ),
   quarry: makeOwnerBgPalettes(
-    // Highland straw-olive grass & weathered gravel path
-    [hsl555(78, 39, 73), hsl555(96, 33, 58), hsl555(36, 30, 70), hsl555(128, 26, 40)],
+    // Highland olive-meadow & warm weathered sandstone-sand path
+    [hsl555(78, 41, 73), hsl555(95, 35, 57), hsl555(37, 34, 72), hsl555(126, 28, 40)],
     // Cool weathered Windfall slate-limestone
-    [hsl555(44, 14, 78), hsl555(42, 12, 61), hsl555(215, 12, 46), hsl555(220, 14, 34)],
+    [hsl555(43, 16, 79), hsl555(41, 14, 62), hsl555(214, 13, 47), hsl555(218, 15, 34)],
     // Hardy highland scrub-pine foliage
-    [hsl555(96, 33, 58), hsl555(86, 38, 67), hsl555(116, 32, 47), hsl555(150, 29, 30)],
+    [hsl555(95, 35, 57), hsl555(85, 39, 67), hsl555(116, 34, 47), hsl555(150, 30, 30)],
   ),
   shore: makeOwnerBgPalettes(
-    // Breezy island reed-lawn & sunny coastal sand path
-    [hsl555(84, 45, 78), hsl555(104, 41, 64), hsl555(42, 38, 77), hsl555(136, 32, 44)],
+    // Breezy coastal island lawn & sunny Mercay beach sand path
+    [hsl555(82, 46, 78), hsl555(105, 43, 63), hsl555(43, 40, 79), hsl555(136, 33, 44)],
     // Sun-bleached coastal sandstone
-    [hsl555(41, 24, 83), hsl555(39, 22, 66), hsl555(35, 18, 49), hsl555(28, 17, 36)],
+    [hsl555(41, 25, 83), hsl555(39, 22, 67), hsl555(35, 18, 50), hsl555(29, 17, 36)],
     // Coastal willow & sea-reed foliage
-    [hsl555(104, 41, 64), hsl555(92, 44, 72), hsl555(124, 38, 53), hsl555(162, 34, 34)],
+    [hsl555(105, 43, 63), hsl555(91, 45, 72), hsl555(124, 39, 53), hsl555(160, 35, 34)],
   ),
 };

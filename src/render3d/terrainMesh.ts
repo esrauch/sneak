@@ -1,5 +1,14 @@
 import * as THREE from 'three';
 import {
+  applyCelShaderPatch,
+  buildCelCreaseLines,
+  type CelShaderPatchTarget,
+  type CelUniforms,
+  createCelCreaseMaterial,
+  createCelStandardMaterial,
+  setMaterialCelEnabled,
+} from './celMaterial';
+import {
   type BiomeOwner,
   type BramblesHeightfield,
   type BramblesMapData,
@@ -12,6 +21,7 @@ import {
 
 export interface TerrainMeshHandle {
   group: THREE.Group;
+  setCelShading(enabled: boolean): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
@@ -20,9 +30,158 @@ const CHUNK_SIZE = 32;
 const OUT_OF_BOUNDS_LOW_Y = -1.5;
 const SKIRT_EPS = 0.005;
 const WATER_FPS = 3.2;
-const SHORE_FOAM_WIDTH = 0.068;
+const SHORE_FOAM_WIDTH = 0.11;
 const SHORE_FOAM_INSET = 0.003;
 const SHORE_FOAM_Y_OFFSET = 0.005;
+
+export interface WaterCelUniforms extends CelUniforms {
+  uWaterTime: { value: number };
+}
+
+const WATER_CEL_PARS_FRAGMENT = /* glsl */ `
+uniform float uWaterTime;
+varying float vIsShallow;
+varying vec3 vWaterWorldPos;
+varying vec3 vWaterWorldNormal;
+
+vec2 wwWaterHash22( vec2 p ) {
+	vec3 p3 = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) );
+	p3 += dot( p3, p3.yzx + 33.33 );
+	return fract( ( p3.xx + p3.yz ) * p3.zy );
+}
+
+float wwVoronoiEdge( vec2 x, float timePhase ) {
+	vec2 ip = floor( x );
+	vec2 fp = fract( x );
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for ( int dz = -1; dz <= 1; dz ++ ) {
+		for ( int dx = -1; dx <= 1; dx ++ ) {
+			vec2 g = vec2( float( dx ), float( dz ) );
+			vec2 rnd = wwWaterHash22( ip + g );
+			vec2 o = 0.5 + 0.38 * sin( timePhase + 6.2831853 * rnd );
+			vec2 r = g + o - fp;
+			float d = dot( r, r );
+			if ( d < d1 ) {
+				d2 = d1;
+				d1 = d;
+			} else if ( d < d2 ) {
+				d2 = d;
+			}
+		}
+	}
+	return sqrt( d2 ) - sqrt( d1 );
+}
+
+float wwGyroidWave( vec2 q ) {
+	return ( cos( q.x ) + cos( -0.5 * q.x + 0.8660254 * q.y ) + cos( -0.5 * q.x - 0.8660254 * q.y ) ) * 0.3333333;
+}
+
+vec3 evaluateWindWakerWaterLinear() {
+	// Great Sea cerulean deep water vs Outset Island luminous lagoon-aqua shallows
+	const vec3 deepSrgb = vec3( 0.16, 0.55, 0.86 );
+	const vec3 shallowSrgb = vec3( 0.30, 0.76, 0.84 );
+	const vec3 foamSrgb = vec3( 0.95, 0.99, 0.99 );
+	vec3 deepLin = pow( deepSrgb, vec3( 2.2 ) );
+	vec3 shallowLin = pow( shallowSrgb, vec3( 2.2 ) );
+	vec3 foamLin = pow( foamSrgb, vec3( 2.2 ) );
+
+	float shallowMix = clamp( vIsShallow, 0.0, 1.0 );
+	vec3 baseCol = mix( deepLin, shallowLin, shallowMix );
+
+	if ( abs( vWaterWorldNormal.y ) < 0.5 ) {
+		// Vertical / sloped waterfall cascades: crisp downward Wind Waker foam ribbons
+		float lateral = vWaterWorldPos.x + vWaterWorldPos.z;
+		float rush = vWaterWorldPos.y * 5.8 + uWaterTime * 4.6;
+		float stripeField = sin( lateral * 9.5 + sin( rush * 0.85 ) * 0.9 ) * 0.5 + 0.5;
+		float frothField = sin( rush * 2.2 + cos( lateral * 6.0 ) * 1.4 ) * 0.5 + 0.5;
+		float wfVal = stripeField * 0.65 + frothField * 0.35;
+		float wfAa = clamp( fwidth( wfVal ), 0.015, 0.12 );
+		float wfFoam = smoothstep( 0.54 - wfAa, 0.54 + wfAa, wfVal );
+		return mix( shallowLin, foamLin, wfFoam );
+	}
+
+	// Horizontal water: 2 interfering cellular Voronoi + hex-gyroid wave fields
+	vec2 p = vWaterWorldPos.xz;
+	vec2 swellWarp = vec2(
+		sin( p.y * 0.75 + uWaterTime * 0.45 ),
+		cos( p.x * 0.72 - uWaterTime * 0.40 )
+	) * 0.18;
+
+	float edgeA = wwVoronoiEdge(
+		( p + swellWarp ) * 0.56 + vec2( uWaterTime * 0.075, uWaterTime * 0.048 ),
+		uWaterTime * 0.72
+	);
+	float edgeB = wwVoronoiEdge(
+		( p - swellWarp * 0.7 ) * 0.92 + vec2( -uWaterTime * 0.062, uWaterTime * 0.082 ),
+		-uWaterTime * 0.58 + 1.7
+	);
+	float gyroid = wwGyroidWave( p * 1.65 + vec2( uWaterTime * 0.24, -uWaterTime * 0.19 ) );
+
+	float primaryWidth = 0.058 + 0.014 * gyroid;
+	float aaA = clamp( fwidth( edgeA ), 0.005, 0.035 );
+	float laceA = 1.0 - smoothstep( primaryWidth - aaA, primaryWidth + aaA, edgeA );
+
+	// Secondary delicate cross-web cusps where both wave lattices crest together
+	float cuspField = edgeA * 0.55 + edgeB * 0.45;
+	float aaC = clamp( fwidth( cuspField ), 0.005, 0.035 );
+	float laceB = 1.0 - smoothstep( 0.042 - aaC, 0.042 + aaC, cuspField );
+
+	float foamMask = max( laceA, laceB * 0.85 );
+	return mix( baseCol, foamLin, foamMask );
+}
+`;
+
+export function applyWaterCelShaderPatch(
+  shader: CelShaderPatchTarget,
+  waterUniforms: WaterCelUniforms,
+): void {
+  applyCelShaderPatch(shader, waterUniforms);
+  shader.uniforms.uWaterTime = waterUniforms.uWaterTime;
+
+  const vertCommonAnchor = '#include <common>';
+  const vertBeginAnchor = '#include <begin_vertex>';
+  const fragCommonAnchor = '#include <common>';
+  const fragMapAnchor = '#include <map_fragment>';
+
+  if (
+    !shader.vertexShader.includes(vertCommonAnchor) ||
+    !shader.vertexShader.includes(vertBeginAnchor) ||
+    !shader.fragmentShader.includes(fragCommonAnchor) ||
+    !shader.fragmentShader.includes(fragMapAnchor)
+  ) {
+    throw new Error(
+      'Water MeshStandardMaterial shader missing expected Three.js r174 #include anchors',
+    );
+  }
+
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      vertCommonAnchor,
+      `${vertCommonAnchor}
+attribute float aIsShallow;
+varying float vIsShallow;
+varying vec3 vWaterWorldPos;
+varying vec3 vWaterWorldNormal;`,
+    )
+    .replace(
+      vertBeginAnchor,
+      `${vertBeginAnchor}
+	vIsShallow = aIsShallow;
+	vWaterWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+	vWaterWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`,
+    );
+
+  shader.fragmentShader = shader.fragmentShader
+    .replace(fragCommonAnchor, `${fragCommonAnchor}\n${WATER_CEL_PARS_FRAGMENT}`)
+    .replace(
+      fragMapAnchor,
+      `${fragMapAnchor}
+	if ( uCelEnabled > 0.5 ) {
+		diffuseColor.rgb = evaluateWindWakerWaterLinear();
+	}`,
+    );
+}
 
 interface CornerHeights {
   nw: number;
@@ -40,6 +199,7 @@ interface ChunkBuffers {
 interface WaterBuffers {
   positions: number[];
   normals: number[];
+  isShallow: number[];
   uvFrames: [number[], number[], number[]];
   foamPositions: number[];
   foamNormals: number[];
@@ -593,9 +753,11 @@ function pushWaterQuad(
   ny: number,
   nz: number,
 ): void {
+  const shallowVal = waterKind === 'shallow' ? 1.0 : 0.0;
   wbuf.positions.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, x0, y0, z0, x2, y2, z2, x3, y3, z3);
   for (let i = 0; i < 6; i++) {
     wbuf.normals.push(nx, ny, nz);
+    wbuf.isShallow.push(shallowVal);
   }
   for (let frame = 0; frame < 3; frame++) {
     const uv = atlas.resolveWaterUv(waterKind, frame);
@@ -629,7 +791,7 @@ export function buildBramblesTerrainGroup(
   terrainTex.flipY = false;
   terrainTex.needsUpdate = true;
 
-  const terrainMat = new THREE.MeshStandardMaterial({
+  const terrainMat = createCelStandardMaterial({
     map: terrainTex,
     roughness: 0.92,
     metalness: 0.02,
@@ -638,7 +800,7 @@ export function buildBramblesTerrainGroup(
   const waterMat = new THREE.MeshStandardMaterial({
     map: terrainTex,
     transparent: true,
-    opacity: 0.91,
+    opacity: 0.94,
     roughness: 0.32,
     metalness: 0.04,
     side: THREE.DoubleSide,
@@ -646,11 +808,27 @@ export function buildBramblesTerrainGroup(
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
+  const waterUniforms: WaterCelUniforms = {
+    uCelEnabled: { value: 1.0 },
+    uSunIntensity: { value: 1.62 },
+    uWaterTime: { value: 0.0 },
+  };
+  (waterMat.userData as { celUniforms?: CelUniforms }).celUniforms = waterUniforms;
+  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v2';
+  waterMat.onBeforeCompile = (shader) => {
+    applyWaterCelShaderPatch(shader, waterUniforms);
+  };
+
+  const terrainCreaseMat = createCelCreaseMaterial({
+    color: 0x2d2019,
+    opacity: 0.64,
+    viewDepthBias: 0.008,
+  });
 
   const shoreFoamMat = new THREE.MeshBasicMaterial({
-    color: 0xf4fbf8,
+    color: 0xf7fcfb,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.92,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -717,9 +895,12 @@ export function buildBramblesTerrainGroup(
   const chunksX = Math.ceil(gridW / CHUNK_SIZE);
   const chunksY = Math.ceil(gridH / CHUNK_SIZE);
   const chunkGeometries: THREE.BufferGeometry[] = [];
+  const creaseGeometries: THREE.BufferGeometry[] = [];
+  const creaseLinesList: THREE.LineSegments[] = [];
   const waterBuf: WaterBuffers = {
     positions: [],
     normals: [],
+    isShallow: [],
     uvFrames: [[], [], []],
     foamPositions: [],
     foamNormals: [],
@@ -1031,6 +1212,21 @@ export function buildBramblesTerrainGroup(
       chunkMesh.castShadow = true;
       chunkMesh.receiveShadow = true;
       chunkMesh.frustumCulled = true;
+
+      const creaseLines = buildCelCreaseLines(geo, 32, {
+        material: terrainCreaseMat,
+        yOffset: 0.0015,
+        includeGroundedWallBases: true,
+      });
+      creaseLines.name = `TerrainCreases_${cx}_${cy}`;
+      creaseGeometries.push(creaseLines.geometry);
+      const creasePos = creaseLines.geometry.getAttribute('position');
+      if (creasePos && creasePos.count > 0) {
+        creaseLines.frustumCulled = true;
+        chunkMesh.add(creaseLines);
+        creaseLinesList.push(creaseLines);
+      }
+
       group.add(chunkMesh);
     }
   }
@@ -1039,6 +1235,7 @@ export function buildBramblesTerrainGroup(
   const waterGeo = new THREE.BufferGeometry();
   waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(waterBuf.positions, 3));
   waterGeo.setAttribute('normal', new THREE.Float32BufferAttribute(waterBuf.normals, 3));
+  waterGeo.setAttribute('aIsShallow', new THREE.Float32BufferAttribute(waterBuf.isShallow, 1));
 
   const uvFrames: [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute] = [
     new THREE.Float32BufferAttribute(waterBuf.uvFrames[0], 2),
@@ -1078,8 +1275,19 @@ export function buildBramblesTerrainGroup(
 
   return {
     group,
+    setCelShading(enabled: boolean): void {
+      setMaterialCelEnabled(terrainMat, enabled);
+      setMaterialCelEnabled(waterMat, enabled);
+      for (let i = 0; i < creaseLinesList.length; i++) {
+        const lines = creaseLinesList[i];
+        if (lines) {
+          lines.visible = enabled;
+        }
+      }
+    },
     update(elapsedSec: number): void {
       const clampedSec = elapsedSec > 0 ? elapsedSec : 0;
+      waterUniforms.uWaterTime.value = clampedSec;
       const nextFrame = Math.floor(clampedSec * WATER_FPS) % 3;
       if (nextFrame !== currentWaterFrame) {
         currentWaterFrame = nextFrame;
@@ -1088,16 +1296,20 @@ export function buildBramblesTerrainGroup(
           waterGeo.setAttribute('uv', nextUv);
         }
       }
-      shoreFoamMat.opacity = 0.76 + 0.08 * Math.sin(clampedSec * WATER_FPS * Math.PI);
+      shoreFoamMat.opacity = 0.92 + 0.05 * Math.sin(clampedSec * WATER_FPS * Math.PI);
     },
     dispose(): void {
       for (let i = 0; i < chunkGeometries.length; i++) {
         chunkGeometries[i]?.dispose();
       }
+      for (let i = 0; i < creaseGeometries.length; i++) {
+        creaseGeometries[i]?.dispose();
+      }
       waterGeo.dispose();
       shoreFoamGeo.dispose();
       terrainMat.dispose();
       waterMat.dispose();
+      terrainCreaseMat.dispose();
       shoreFoamMat.dispose();
       terrainTex.dispose();
     },

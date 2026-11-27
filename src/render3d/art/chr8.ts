@@ -1,14 +1,16 @@
 /**
- * 8x8 quarter-tile (`CHR8`) composer and 47-state seamless 8-neighbour blob autotile resolver.
+ * Quarter-tile (`8×8` or `16×16` `SubTile`) composer and 47-state seamless 8-neighbour
+ * blob autotile resolver for flat-gouache `32×32` Wind Waker terrain tiles.
  *
- * Adapted from `microbomber/src/render/chr8.ts`: every 16x16 tile is composed from four 8x8
- * quadrants `[TL, TR, BL, BR]`, with horizontal/vertical flip symmetry (`fH`, `fV`, `fHV`)
- * so all 47 canonical 8-neighbour blob shapes join seamlessly without duplicate art.
+ * Every tile is composed from four equal quadrants `[TL, TR, BL, BR]` (`16×16` each for
+ * `32×32` tiles), with horizontal/vertical flip symmetry (`fH`, `fV`, `fHV`) so all 47
+ * canonical 8-neighbour blob shapes join seamlessly without duplicate art.
  */
 import type { NeighbourMask8 } from '../types';
 import type { BgPaletteId } from './palette';
 
 export type Chr8 = readonly [string, string, string, string, string, string, string, string];
+export type SubTile = readonly string[];
 
 export interface BgTile {
   quads: readonly [BgPaletteId, BgPaletteId, BgPaletteId, BgPaletteId];
@@ -17,36 +19,38 @@ export interface BgTile {
 
 export type NeighbourMask = NeighbourMask8;
 
-export function fH(q: Chr8): Chr8 {
-  return q.map((r) => [...r].reverse().join('')) as unknown as Chr8;
+export function fH<T extends SubTile>(q: T): T {
+  return q.map((r) => [...r].reverse().join('')) as unknown as T;
 }
 
-export function fV(q: Chr8): Chr8 {
-  return [...q].reverse() as unknown as Chr8;
+export function fV<T extends SubTile>(q: T): T {
+  return [...q].reverse() as unknown as T;
 }
 
-export function fHV(q: Chr8): Chr8 {
+export function fHV<T extends SubTile>(q: T): T {
   return fV(fH(q));
 }
 
 export function composeBg(
-  quarters: readonly [Chr8, Chr8, Chr8, Chr8],
+  quarters: readonly [SubTile, SubTile, SubTile, SubTile],
   quads: BgTile['quads'],
 ): BgTile {
   const [tl, tr, bl, br] = quarters;
+  const hTop = tl.length;
+  const hBot = bl.length;
   const rows: string[] = [];
-  for (let y = 0; y < 8; y++) {
-    rows.push(`${tl[y]}${tr[y]}`);
+  for (let y = 0; y < hTop; y++) {
+    rows.push(`${tl[y] ?? ''}${tr[y] ?? ''}`);
   }
-  for (let y = 0; y < 8; y++) {
-    rows.push(`${bl[y]}${br[y]}`);
+  for (let y = 0; y < hBot; y++) {
+    rows.push(`${bl[y] ?? ''}${br[y] ?? ''}`);
   }
   return { quads, rows };
 }
 
 /**
- * Five 8x8 subtiles defined for the North-West quadrant (top-left) generate all 47
- * 8-neighbour blob shapes via quadrant mirroring:
+ * Five `16×16` (or `8×8`) subtiles defined for the North-West quadrant (top-left)
+ * generate all 47 8-neighbour blob shapes via quadrant mirroring:
  * - `full`:    both orthogonal neighbours + diagonal match
  * - `edgeH`:   North differs, West matches (horizontal top rim)
  * - `edgeV`:   West differs, North matches (vertical left rim)
@@ -55,20 +59,20 @@ export function composeBg(
  */
 export interface BlobKit {
   pal: BgPaletteId;
-  full: Chr8;
-  edgeH: Chr8;
-  edgeV: Chr8;
-  outerNW: Chr8;
-  innerNW: Chr8;
-  fullS?: Chr8;
-  edgeVS?: Chr8;
-  edgeS?: Chr8;
-  outerSW?: Chr8;
-  innerSW?: Chr8;
+  full: SubTile;
+  edgeH: SubTile;
+  edgeV: SubTile;
+  outerNW: SubTile;
+  innerNW: SubTile;
+  fullS?: SubTile;
+  edgeVS?: SubTile;
+  edgeS?: SubTile;
+  outerSW?: SubTile;
+  innerSW?: SubTile;
 }
 
 export function resolveBlobTile(kit: BlobKit, nb: NeighbourMask8): BgTile {
-  const tl: Chr8 =
+  const tl: SubTile =
     !nb.n && !nb.w
       ? kit.outerNW
       : !nb.n && nb.w
@@ -79,7 +83,7 @@ export function resolveBlobTile(kit: BlobKit, nb: NeighbourMask8): BgTile {
             ? kit.innerNW
             : kit.full;
 
-  const tr: Chr8 =
+  const tr: SubTile =
     !nb.n && !nb.e
       ? fH(kit.outerNW)
       : !nb.n && nb.e
@@ -96,7 +100,7 @@ export function resolveBlobTile(kit: BlobKit, nb: NeighbourMask8): BgTile {
   const outerSW = kit.outerSW ?? fV(kit.outerNW);
   const innerSW = kit.innerSW ?? fV(kit.innerNW);
 
-  const bl: Chr8 =
+  const bl: SubTile =
     !nb.s && !nb.w
       ? outerSW
       : !nb.s && nb.w
@@ -107,7 +111,7 @@ export function resolveBlobTile(kit: BlobKit, nb: NeighbourMask8): BgTile {
             ? innerSW
             : fullS;
 
-  const br: Chr8 =
+  const br: SubTile =
     !nb.s && !nb.e
       ? fH(outerSW)
       : !nb.s && nb.e

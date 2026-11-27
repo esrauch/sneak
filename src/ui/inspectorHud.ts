@@ -109,7 +109,7 @@ const HUD_STYLES = `
   color: #ded6bf;
 }
 .brambles-slider-wrap input[type="range"] {
-  width: 78px;
+  width: 72px;
   accent-color: #d8ab4e;
   cursor: pointer;
   margin: 0;
@@ -117,6 +117,12 @@ const HUD_STYLES = `
 .brambles-pitch-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-width: 28px;
+  text-align: right;
+  color: #f5dea0;
+}
+.brambles-sun-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  min-width: 34px;
   text-align: right;
   color: #f5dea0;
 }
@@ -152,6 +158,9 @@ export class InspectorHud {
   private readonly perspOrthoBtn: HTMLButtonElement;
   private readonly pitchSlider: HTMLInputElement;
   private readonly pitchValEl: HTMLSpanElement;
+  private readonly sunSlider: HTMLInputElement;
+  private readonly sunValEl: HTMLSpanElement;
+  private readonly celBtn: HTMLButtonElement;
   private readonly shadowsBtn: HTMLButtonElement;
   private readonly raysBtn: HTMLButtonElement;
   private readonly ringsBtn: HTMLButtonElement;
@@ -179,7 +188,7 @@ export class InspectorHud {
     titleEl.textContent = '1. The Brambles — 60° Diorama';
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
-    subEl.textContent = 'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North';
+    subEl.textContent = 'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · C Cel';
     titleGroup.append(titleEl, subEl);
 
     const controlsRow = document.createElement('div');
@@ -232,11 +241,37 @@ export class InspectorHud {
       this.orchestrator.setPitch(60, false, true);
     });
     sliderWrap.append(sliderLabel, this.pitchSlider, this.pitchValEl);
-    controlsRow.append(sliderWrap, reset60Btn);
+
+    // Sun azimuth slider -180° to +180° right beside Pitch
+    const sunWrap = document.createElement('label');
+    sunWrap.className = 'brambles-slider-wrap';
+    sunWrap.title = 'Sweep 36° raking sun azimuth (-180°..+180°)';
+    const sunLabel = document.createElement('span');
+    sunLabel.textContent = 'Sun';
+    this.sunSlider = document.createElement('input');
+    this.sunSlider.type = 'range';
+    this.sunSlider.min = '-180';
+    this.sunSlider.max = '180';
+    this.sunSlider.step = '1';
+    this.sunSlider.value = '-58';
+    this.sunValEl = document.createElement('span');
+    this.sunValEl.className = 'brambles-sun-val';
+    this.sunValEl.textContent = '-58°';
+    this.sunSlider.addEventListener('input', () => {
+      const deg = Number(this.sunSlider.value);
+      this.orchestrator.setSunAzimuth(deg);
+    });
+    sunWrap.append(sunLabel, this.sunSlider, this.sunValEl);
+
+    controlsRow.append(sliderWrap, reset60Btn, sunWrap);
 
     controlsRow.appendChild(this.makeSep());
 
-    // Layer toggles: [Shadows], [Rays], [Sight Rings], [Hide HUD (H)]
+    // Layer toggles: [Cel (C)], [Shadows], [Rays], [Sight Rings], [Hide HUD (H)]
+    this.celBtn = this.makePill('Cel (C)', () => {
+      this.orchestrator.setCelShading(!this.orchestrator.getStats().celShadingEnabled);
+    });
+    this.celBtn.title = 'Toggle Unified Wind Waker 3D + Billboard + Water Cel Style (C)';
     this.shadowsBtn = this.makePill('Shadows', () => {
       this.orchestrator.setShadowsEnabled(!this.orchestrator.getStats().shadowsEnabled);
     });
@@ -250,7 +285,7 @@ export class InspectorHud {
       this.setVisible(false);
     });
 
-    controlsRow.append(this.shadowsBtn, this.raysBtn, this.ringsBtn, hideBtn);
+    controlsRow.append(this.celBtn, this.shadowsBtn, this.raysBtn, this.ringsBtn, hideBtn);
 
     this.statsEl = document.createElement('div');
     this.statsEl.className = 'brambles-hud-stats';
@@ -280,7 +315,7 @@ export class InspectorHud {
 
     const hintEl = document.createElement('span');
     hintEl.className = 'brambles-hint';
-    hintEl.textContent = 'Press H to toggle HUD';
+    hintEl.textContent = 'Press C for Cel · Sweep Sun slider · H to toggle HUD';
     bottomBar.appendChild(hintEl);
 
     this.root.append(topBar, bottomBar);
@@ -347,6 +382,11 @@ export class InspectorHud {
     this.pitchSlider.value = String(stats.pitchDeg);
     this.pitchValEl.textContent = `${Math.round(stats.pitchDeg)}°`;
 
+    const sunDeg = Math.round(stats.sunAzimuthDeg);
+    this.sunSlider.value = String(sunDeg);
+    this.sunValEl.textContent = `${sunDeg}°`;
+
+    this.celBtn.classList.toggle('is-active', stats.celShadingEnabled);
     this.shadowsBtn.classList.toggle('is-active', stats.shadowsEnabled);
     this.raysBtn.classList.toggle('is-active', stats.raysVisible);
     this.ringsBtn.classList.toggle('is-active', stats.sightRingsVisible);
