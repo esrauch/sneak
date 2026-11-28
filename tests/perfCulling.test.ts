@@ -17,6 +17,7 @@ import {
   type TileSchema,
   worldToLocal,
 } from '../src/render3d/types';
+import { mapThumbstickDeflection, snapEightWayAngle } from '../src/ui/touchControls';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCHEMA_PATH = path.join(ROOT_DIR, 'data/schemas/tiles.json');
@@ -190,8 +191,8 @@ function evaluateSceneAtCameraView(params: {
   camera.updateMatrixWorld(true);
 
   // Match BramblesSceneOrchestrator.updateLightingForTarget() window culling & zoom LOD
-  const rawHalfH = span * 0.58 + 12;
-  const rawHalfW = span * aspect * 0.55 + 12;
+  const rawHalfH = span * 0.58 + 5;
+  const rawHalfW = span * aspect * 0.55 + 5;
   const absCosY = Math.abs(Math.cos(yawRad));
   const absSinY = Math.abs(Math.sin(yawRad));
   const halfW = rawHalfW * absCosY + rawHalfH * absSinY;
@@ -276,8 +277,11 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
 
     expect(ctrl.camera).toBeInstanceOf(THREE.OrthographicCamera);
     expect(CAMERA_PITCH_DEG).toBe(60);
+    expect(ctrl.getMode()).toBe('follow');
+    expect(stubDom.style.cursor).toBe('default');
 
     const initState = ctrl.getState();
+    expect(initState.mode).toBe('follow');
     expect(initState.pitchDeg).toBe(60);
     expect(initState.span).toBe(ZOOM_PRESET_SPANS['1x']);
     expect(ctrl.camera.top - ctrl.camera.bottom).toBeCloseTo(
@@ -313,6 +317,162 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
     expect(ctrl.getState().pitchDeg).toBe(60);
 
     ctrl.dispose();
+  });
+
+  it('tracks setFollowTarget in follow mode, detaches to freecam past 6px drag slop, and eases back on setMode("follow")', () => {
+    const domListeners = new Map<string, (ev: unknown) => void>();
+    const winListeners = new Map<string, Array<(ev: unknown) => void>>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+
+    const fakeWindow = {
+      innerHeight: 800,
+      addEventListener: (type: string, cb: (ev: unknown) => void) => {
+        const arr = winListeners.get(type) ?? [];
+        arr.push(cb);
+        winListeners.set(type, arr);
+      },
+      removeEventListener: (type: string, cb: (ev: unknown) => void) => {
+        const arr = winListeners.get(type);
+        if (!arr) return;
+        const idx = arr.indexOf(cb);
+        if (idx >= 0) arr.splice(idx, 1);
+      },
+    };
+    (globalThis as { window?: unknown }).window = fakeWindow;
+
+    const emitWin = (type: string, ev: unknown): void => {
+      const arr = winListeners.get(type) ?? [];
+      for (let i = 0; i < arr.length; i++) {
+        arr[i]!(ev);
+      }
+    };
+
+    try {
+      const stubDom = {
+        clientHeight: 800,
+        style: { cursor: '' },
+        addEventListener: (type: string, cb: (ev: unknown) => void) => {
+          domListeners.set(type, cb);
+        },
+        removeEventListener: (type: string) => {
+          domListeners.delete(type);
+        },
+      } as unknown as HTMLElement;
+
+      const ctrl = new Camera60Controller(map, heightfield, stubDom);
+      expect(ctrl.getMode()).toBe('follow');
+
+      // 1. Snap follow target & verify smooth tracking toward a nearby Sneak step
+      ctrl.setFollowTarget(90.5, 118.5, 0.35, true);
+      expect(ctrl.getState().targetLx).toBeCloseTo(90.5, 5);
+      expect(ctrl.getState().targetLz).toBeCloseTo(118.5, 5);
+
+      ctrl.setFollowTarget(94.5, 120.5, 0.65, false);
+      ctrl.update(1 / 60);
+      const afterOneTick = ctrl.getState();
+      expect(afterOneTick.targetLx).toBeGreaterThan(90.5);
+      expect(afterOneTick.targetLx).toBeLessThan(94.5);
+
+      // WASD is suppressed while in 'follow' mode
+      emitWin('keydown', {
+        code: 'KeyW',
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        repeat: false,
+        target: null,
+        preventDefault: () => undefined,
+      });
+      for (let step = 0; step < 45; step++) {
+        ctrl.update(1 / 60);
+      }
+      emitWin('keyup', { code: 'KeyW' });
+      expect(ctrl.getState().targetLx).toBeCloseTo(94.5, 2);
+      expect(ctrl.getState().targetLz).toBeCloseTo(120.5, 2);
+      expect(ctrl.getState().targetY).toBeCloseTo(0.65, 2);
+
+      // 2. Casual click / sub-6px jitter does NOT detach from 'follow'
+      const pointerDown = domListeners.get('pointerdown');
+      expect(pointerDown).toBeDefined();
+      pointerDown!({ button: 0, pointerId: 1, clientX: 200, clientY: 200 });
+      emitWin('pointermove', { pointerId: 1, clientX: 203, clientY: 203 }); // ~4.24px < 6px
+      expect(ctrl.getMode()).toBe('follow');
+      expect(stubDom.style.cursor).toBe('default');
+      emitWin('pointerup', { pointerId: 1 });
+      expect(ctrl.getMode()).toBe('follow');
+
+      // 3. Dragging >= 6px detaches to 'freecam' and pans the inspector camera
+      pointerDown!({ button: 0, pointerId: 2, clientX: 200, clientY: 200 });
+      emitWin('pointermove', { pointerId: 2, clientX: 280, clientY: 200 }); // 80px >= 6px
+      expect(ctrl.getMode()).toBe('freecam');
+      expect(ctrl.getState().mode).toBe('freecam');
+      expect(stubDom.style.cursor).toBe('grabbing');
+      expect(ctrl.getState().targetLx).toBeLessThan(94.5);
+      emitWin('pointerup', { pointerId: 2 });
+      expect(stubDom.style.cursor).toBe('grab');
+
+      // 4. WASD pans freely in 'freecam' while Sneak's follow target stays parked at (94.5, 120.5)
+      const beforePanLz = ctrl.getState().targetLz;
+      emitWin('keydown', {
+        code: 'KeyW',
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        repeat: false,
+        target: null,
+        preventDefault: () => undefined,
+      });
+      for (let step = 0; step < 12; step++) {
+        ctrl.update(1 / 60);
+      }
+      emitWin('keyup', { code: 'KeyW' });
+      const pannedState = ctrl.getState();
+      expect(pannedState.targetLz).toBeLessThan(beforePanLz - 2);
+
+      // 5. setMode('follow') smoothly eases back across 0.30s onto (followLx, followLz)
+      ctrl.setMode('follow');
+      expect(ctrl.getMode()).toBe('follow');
+      expect(stubDom.style.cursor).toBe('default');
+      ctrl.update(0.15);
+      const midEase = ctrl.getState();
+      expect(midEase.targetLz).toBeGreaterThan(pannedState.targetLz);
+      expect(midEase.targetLz).toBeLessThan(120.5);
+
+      for (let step = 0; step < 20; step++) {
+        ctrl.update(1 / 60);
+      }
+      expect(ctrl.getState().targetLx).toBeCloseTo(94.5, 2);
+      expect(ctrl.getState().targetLz).toBeCloseTo(120.5, 2);
+
+      ctrl.dispose();
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
+
+  it('maps 360° virtual thumbstick deflection across dead/turn/walk zones and 8-way snap cones', () => {
+    // Dead zone (< 0.22)
+    expect(mapThumbstickDeflection(0.1, -0.1)).toEqual({ right: 0, forward: 0 });
+
+    // Turn-in-place zone (0.22 <= m < 0.44) -> magnitude 0.30, up-screen dy < 0 -> forward > 0
+    const turnUp = mapThumbstickDeflection(0, -0.32);
+    expect(turnUp.right).toBe(0);
+    expect(turnUp.forward).toBeCloseTo(0.3, 5);
+
+    // Walk ramp at FULL (m >= 0.78) -> magnitude 1.0
+    const fullEast = mapThumbstickDeflection(0.85, 0);
+    expect(fullEast.right).toBeCloseTo(1, 5);
+    expect(fullEast.forward).toBe(0);
+
+    // Mid walk ramp (m = 0.61 -> halfway between 0.44 and 0.78 -> 0.42 + 0.5 * 0.58 = 0.71)
+    const midSouth = mapThumbstickDeflection(0, 0.61);
+    expect(midSouth.right).toBe(0);
+    expect(midSouth.forward).toBeCloseTo(-0.71, 5);
+
+    // ±10° snap cone locks near-diagonal deflection cleanly onto π/4
+    const snapped = snapEightWayAngle(Math.PI / 4 + THREE.MathUtils.degToRad(6));
+    expect(snapped.angle).toBeCloseTo(Math.PI / 4, 6);
+    expect(snapped.lockedIndex).toBe(1);
   });
 
   it('replaces 12-tri CircleGeometry contact shadows with 2-tri procedural PlaneGeometry quads', () => {

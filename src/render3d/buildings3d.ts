@@ -2923,6 +2923,8 @@ export function buildBramblesBuildings(
       staticMesh.castShadow = true;
       staticMesh.receiveShadow = true;
       staticMesh.frustumCulled = true;
+      staticMesh.matrixAutoUpdate = false;
+      staticMesh.updateMatrix();
       group.add(staticMesh);
       sectorMeshes.push({ mesh: staticMesh, sx, sy, vertCount: sbuf.positions.length / 3 });
 
@@ -2937,6 +2939,8 @@ export function buildBramblesBuildings(
       if (creaseVertCount > 0) {
         buildingCreases.name = `BramblesBuildingsCreaseLines_${sx}_${sy}`;
         buildingCreases.frustumCulled = true;
+        buildingCreases.matrixAutoUpdate = false;
+        buildingCreases.updateMatrix();
         group.add(buildingCreases);
         creaseLinesList.push(buildingCreases);
         sectorCreases.push({ lines: buildingCreases, sx, sy, vertCount: creaseVertCount });

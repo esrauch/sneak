@@ -1006,6 +1006,8 @@ export function createBramblesWeatherSystem(heightfield: BramblesHeightfield): W
   rainMesh.receiveShadow = false;
   rainMesh.renderOrder = 4;
   rainMesh.visible = false;
+  rainMesh.matrixAutoUpdate = false;
+  rainMesh.updateMatrix();
   group.add(rainMesh);
 
   // 2. 1-Draw-Call GPU Ground & Water Cel Splash Rings (280 x 2-tri flat quads = 560 tris)
@@ -1054,6 +1056,8 @@ export function createBramblesWeatherSystem(heightfield: BramblesHeightfield): W
   splashMesh.receiveShadow = false;
   splashMesh.renderOrder = 3;
   splashMesh.visible = false;
+  splashMesh.matrixAutoUpdate = false;
+  splashMesh.updateMatrix();
   group.add(splashMesh);
 
   // 3. 48-Tri Jagged Forked 3D Cel Lightning Bolt (Core + Additive Electric-Blue Halo in 1 Mesh)
@@ -1125,6 +1129,8 @@ export function createBramblesWeatherSystem(heightfield: BramblesHeightfield): W
   snowMesh.receiveShadow = false;
   snowMesh.renderOrder = 4;
   snowMesh.visible = false;
+  snowMesh.matrixAutoUpdate = false;
+  snowMesh.updateMatrix();
   group.add(snowMesh);
 
   // 5. 1-Draw-Call GPU Ground-Skimming Blizzard Wind Curl Ribbons (240 x 2-tri wisps = 480 tris)
@@ -1176,6 +1182,8 @@ export function createBramblesWeatherSystem(heightfield: BramblesHeightfield): W
   snowSwirlMesh.receiveShadow = false;
   snowSwirlMesh.renderOrder = 3;
   snowSwirlMesh.visible = false;
+  snowSwirlMesh.matrixAutoUpdate = false;
+  snowSwirlMesh.updateMatrix();
   group.add(snowSwirlMesh);
 
   let mode: WeatherMode = 'clear';

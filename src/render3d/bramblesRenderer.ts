@@ -1,18 +1,26 @@
 import * as THREE from 'three';
+import { TouchControls } from '../ui/touchControls';
 import { buildSpriteAtlas } from './art/sprites60';
 import { buildTerrainAtlas } from './art/terrainTiles';
 import { type BillboardsHandle, buildBramblesBillboards } from './billboards';
 import { type Buildings3DHandle, buildBramblesBuildings } from './buildings3d';
-import { Camera60Controller, type Camera60State, type ZoomPreset } from './camera60';
+import {
+  type CameraControlMode,
+  Camera60Controller,
+  type Camera60State,
+  type ZoomPreset,
+} from './camera60';
 import { type DayNightSample, evaluateDayNightCycle, formatTimeOfDay } from './dayNight';
 import { loadBramblesData } from './mapLoader';
 import { type OverlaysHandle, buildBramblesOverlays } from './overlays';
+import { Player3DController, type Player3DInput } from './player3d';
 import { solveBramblesHeightfield } from './terrainHeight';
 import { type TerrainMeshHandle, buildBramblesTerrainGroup } from './terrainMesh';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
   type MapMarker,
+  type SneakPose,
   type TileSchema,
   worldToLocal,
 } from './types';
@@ -23,6 +31,8 @@ import {
   createBramblesWeatherSystem,
 } from './weather';
 
+export type { CameraControlMode } from './camera60';
+export type { Player3DInput } from './player3d';
 export type { WeatherMode } from './weather';
 
 export interface BookmarkSpec {
@@ -49,6 +59,7 @@ export interface BramblesRenderStats {
   fps: number;
   drawCalls: number;
   triangles: number;
+  cameraMode: CameraControlMode;
   pitchDeg: number;
   yawDeg: number;
   sunAzimuthDeg: number;
@@ -68,6 +79,7 @@ export interface BramblesRenderStats {
   targetWy: number;
   sneakWx: number;
   sneakWy: number;
+  sneakY: number;
   bookmarkIndex: number;
   celShadingEnabled: boolean;
   shadowsEnabled: boolean;
@@ -76,11 +88,31 @@ export interface BramblesRenderStats {
   hudVisible: boolean;
 }
 
-const SHADOW_MAP_SIZE = 2048;
+const SHADOW_MAP_SIZE_DESKTOP = 2048;
+const SHADOW_MAP_SIZE_MOBILE = 1024;
+const SHADOW_SNAP_TEXELS = 16;
 const POINT_LIGHT_POOL_SIZE = 4;
-const BILLBOARD_BUCKET_SIZE = 32;
+const BILLBOARD_BUCKET_SIZE = 16;
 const INITIAL_TIME_OF_DAY_HOURS = 15.2;
 const DEFAULT_DAY_NIGHT_CYCLE_SECONDS = 64;
+
+const PLAYER_MOVE_CODES = new Set<string>([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
+
+function getTargetTagName(target: EventTarget | null): string {
+  if (!target || typeof target !== 'object' || !('tagName' in target)) {
+    return '';
+  }
+  return String((target as { tagName?: unknown }).tagName ?? '').toUpperCase();
+}
 
 export class BramblesSceneOrchestrator {
   public readonly renderer: THREE.WebGLRenderer;
@@ -94,6 +126,8 @@ export class BramblesSceneOrchestrator {
   public readonly billboards: BillboardsHandle;
   public readonly overlays: OverlaysHandle;
   public readonly weather: WeatherSystemHandle;
+  public readonly player: Player3DController;
+  public readonly touchControls: TouchControls;
 
   private readonly container: HTMLElement;
   private readonly skyBgColor = new THREE.Color(0x3b5447);
@@ -116,8 +150,12 @@ export class BramblesSceneOrchestrator {
   private readonly buildingFootprintCoords = new Set<string>();
   private readonly bigLandmarkByCoord = new Map<string, MapMarker>();
 
-  private sneakWx = 90;
-  private sneakWy = 564;
+  private readonly playerKeysDown = new Set<string>();
+  private kbRollLatched = false;
+
+  private sneakWx = 90.5;
+  private sneakWy = 564.5;
+  private sneakY = 0;
   private currentBookmarkIndex = 0;
   private timeOfDayHours = INITIAL_TIME_OF_DAY_HOURS;
   private dayNightPlaying = true;
@@ -142,6 +180,7 @@ export class BramblesSceneOrchestrator {
   private viewportWidth = 1280;
   private viewportHeight = 800;
 
+  private readonly shadowMapSize: number;
   private shadowForceDirty = true;
   private lastShadowSnapX = Number.NaN;
   private lastShadowSnapY = Number.NaN;
@@ -151,11 +190,18 @@ export class BramblesSceneOrchestrator {
   private lastShadowQuantizedAzimuth = Number.NaN;
   private lastShadowActiveBody: 'sun' | 'moon' = 'sun';
   private lastShadowBillboardWindowKey = '';
+  private lastNotifiedCamMode: CameraControlMode = 'follow';
+  private lastNotifiedZoomPreset: ZoomPreset | null = '1x';
+  private lastPointLightLx = Number.NaN;
+  private lastPointLightLz = Number.NaN;
+  private lastPointLightGlowScale = Number.NaN;
 
   private onToggleHudCallback: (() => void) | null = null;
   private onStateUpdateCallback: ((stats: BramblesRenderStats) => void) | null = null;
   private readonly onResizeBound: () => void;
   private readonly onKeyDownBound: (ev: KeyboardEvent) => void;
+  private readonly onKeyUpBound: (ev: KeyboardEvent) => void;
+  private readonly onBlurBound: () => void;
 
   public constructor(container: HTMLElement, schema: TileSchema, map: BramblesMapData) {
     this.container = container;
@@ -212,22 +258,31 @@ export class BramblesSceneOrchestrator {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1.05;
-    this.renderer.domElement.style.cursor = 'grab';
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = this.skyBgColor;
+    this.scene.matrixAutoUpdate = false;
+    this.scene.updateMatrix();
 
     // Wind Waker / OoT 3D daylight & moonlight (compensated for Three.js r174 1/PI Lambertian BRDF)
     this.hemiLight = new THREE.HemisphereLight(0xe6f4ff, 0xdcd2be, 1.65);
+    this.hemiLight.matrixAutoUpdate = false;
+    this.hemiLight.updateMatrix();
     this.scene.add(this.hemiLight);
 
     this.ambientLight = new THREE.AmbientLight(0xfffaf0, 0.78);
+    this.ambientLight.matrixAutoUpdate = false;
+    this.ambientLight.updateMatrix();
     this.scene.add(this.ambientLight);
+
+    const maxInitDim = Math.max(initW, initH);
+    this.shadowMapSize =
+      maxInitDim > 0 && maxInitDim <= 1024 ? SHADOW_MAP_SIZE_MOBILE : SHADOW_MAP_SIZE_DESKTOP;
 
     this.sunLight = new THREE.DirectionalLight(0xfff8e8, 1.62);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    this.sunLight.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
     this.sunLight.shadow.bias = -0.0004;
     this.sunLight.shadow.normalBias = 0.02;
     this.scene.add(this.sunLight);
@@ -244,6 +299,8 @@ export class BramblesSceneOrchestrator {
     );
     this.overlays = buildBramblesOverlays(map, this.heightfield);
     this.weather = createBramblesWeatherSystem(this.heightfield);
+    this.player = new Player3DController(map, schema, this.heightfield, 90, 564);
+    this.touchControls = new TouchControls(container);
 
     this.terrain.setCelShading(this.celShadingEnabled);
     this.buildings.setCelShading(this.celShadingEnabled);
@@ -252,11 +309,23 @@ export class BramblesSceneOrchestrator {
     this.overlays.setRaysVisible(this.raysVisible);
     this.overlays.setDebugRingsVisible(this.sightRingsVisible);
 
+    this.terrain.group.matrixAutoUpdate = false;
+    this.terrain.group.updateMatrix();
+    this.buildings.group.matrixAutoUpdate = false;
+    this.buildings.group.updateMatrix();
+    this.billboards.group.matrixAutoUpdate = false;
+    this.billboards.group.updateMatrix();
+    this.overlays.group.matrixAutoUpdate = false;
+    this.overlays.group.updateMatrix();
+    this.weather.group.matrixAutoUpdate = false;
+    this.weather.group.updateMatrix();
+
     this.scene.add(this.terrain.group);
     this.scene.add(this.buildings.group);
     this.scene.add(this.billboards.group);
     this.scene.add(this.overlays.group);
     this.scene.add(this.weather.group);
+    this.scene.updateMatrixWorld(true);
 
     // Pool of 4 PointLights dynamically assigned near camera target
     for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
@@ -272,8 +341,18 @@ export class BramblesSceneOrchestrator {
         this.billboards.setCameraYaw(yawRad);
         this.shadowForceDirty = true;
       },
-      onStateChange: (_state: Camera60State) => {
-        this.emitStats();
+      onStateChange: (state: Camera60State) => {
+        const discreteChanged =
+          state.mode !== this.lastNotifiedCamMode ||
+          state.zoomPreset !== this.lastNotifiedZoomPreset;
+        if (state.mode !== this.lastNotifiedCamMode) {
+          this.touchControls.setVisibility(this.hudVisible && state.mode === 'follow');
+        }
+        if (discreteChanged) {
+          this.lastNotifiedCamMode = state.mode;
+          this.lastNotifiedZoomPreset = state.zoomPreset;
+          this.emitStats();
+        }
       },
       onToggleHud: () => {
         this.onToggleHudCallback?.();
@@ -283,6 +362,11 @@ export class BramblesSceneOrchestrator {
       },
     });
     this.cameraCtrl.setViewportSize(initW, initH);
+
+    // Sync initial Sneak pose at (90, 564) cleanly in front of ▲1 The Old Oak Watchtower
+    const initPose = this.player.getPose();
+    this.applySneakPose(initPose);
+    this.cameraCtrl.setFollowTarget(initPose.lx, initPose.lz, initPose.groundY, true);
 
     const initCamState = this.cameraCtrl.getState();
     const initBaseSample = evaluateDayNightCycle(this.timeOfDayHours);
@@ -297,47 +381,18 @@ export class BramblesSceneOrchestrator {
     this.currentSample = this.currentWeatherState.effectiveDayNight;
     this.syncWeatherAndLighting(0, true);
 
-    // Ensure initial Sneak position at (90, 564) cleanly in front of ▲1 The Old Oak Watchtower
-    this.sneakWx = 90;
-    this.sneakWy = 564;
-    this.billboards.setSneakWorldPos(this.sneakWx, this.sneakWy);
-
     this.onResizeBound = () => this.handleResize();
-    this.onKeyDownBound = (ev: KeyboardEvent) => {
-      if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.repeat) return;
-      const target = ev.target;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
-      ) {
-        return;
-      }
-      if (ev.code === 'KeyC' || ev.key === 'c' || ev.key === 'C') {
-        ev.preventDefault();
-        this.setCelShading(!this.celShadingEnabled);
-      } else if (ev.code === 'KeyT' || ev.key === 't' || ev.key === 'T') {
-        ev.preventDefault();
-        this.setDayNightPlaying(!this.dayNightPlaying);
-      } else if (ev.code === 'KeyX' || ev.key === 'x' || ev.key === 'X') {
-        ev.preventDefault();
-        this.setWeather(this.getWeather() === 'storm' ? 'clear' : 'storm', false);
-      } else if (ev.code === 'KeyB' || ev.key === 'b' || ev.key === 'B') {
-        ev.preventDefault();
-        this.setWeather(this.getWeather() === 'snow' ? 'clear' : 'snow', false);
-      } else if (ev.code === 'KeyL' || ev.key === 'l' || ev.key === 'L') {
-        ev.preventDefault();
-        this.triggerLightning();
-      } else if (
-        (ev.code === 'Space' || ev.key === ' ') &&
-        !(target instanceof HTMLButtonElement)
-      ) {
-        ev.preventDefault();
-        this.setDayNightPlaying(!this.dayNightPlaying);
-      }
+    this.onKeyDownBound = (ev: KeyboardEvent) => this.handleKeyDown(ev);
+    this.onKeyUpBound = (ev: KeyboardEvent) => this.handleKeyUp(ev);
+    this.onBlurBound = () => {
+      this.playerKeysDown.clear();
+      this.kbRollLatched = false;
     };
+
     window.addEventListener('resize', this.onResizeBound);
     window.addEventListener('keydown', this.onKeyDownBound);
+    window.addEventListener('keyup', this.onKeyUpBound);
+    window.addEventListener('blur', this.onBlurBound);
 
     if (typeof window !== 'undefined') {
       queueMicrotask(() => {
@@ -353,6 +408,9 @@ export class BramblesSceneOrchestrator {
               setWeather?: (mode: WeatherMode, instant?: boolean) => void;
               getWeather?: () => WeatherMode;
               triggerLightning?: () => void;
+              setCameraMode?: (mode: CameraControlMode) => void;
+              getCameraMode?: () => CameraControlMode;
+              stepPlayer?: (dtSec: number, input?: Partial<Player3DInput>) => SneakPose;
             };
           }
         ).__bramblesApp;
@@ -367,6 +425,14 @@ export class BramblesSceneOrchestrator {
             this.setWeather(mode, instant);
           winApp.getWeather = () => this.getWeather();
           winApp.triggerLightning = () => this.triggerLightning();
+          winApp.setCameraMode = (mode: CameraControlMode) => this.setCameraMode(mode);
+          winApp.getCameraMode = () => this.getCameraMode();
+          winApp.stepPlayer = (dtSec: number, input?: Partial<Player3DInput>) => {
+            const pose = this.stepPlayer(dtSec, input);
+            this.cameraCtrl.update(dtSec);
+            this.renderOnce();
+            return pose;
+          };
         }
       });
     }
@@ -392,20 +458,65 @@ export class BramblesSceneOrchestrator {
     this.emitStats();
   }
 
+  public setCameraMode(mode: CameraControlMode): void {
+    this.cameraCtrl.setMode(mode);
+    if (mode === 'freecam') {
+      this.kbRollLatched = false;
+      this.touchControls.consumeRollPress();
+    }
+    this.touchControls.setVisibility(this.hudVisible && mode === 'follow');
+    this.renderOnce();
+  }
+
+  public getCameraMode(): CameraControlMode {
+    return this.cameraCtrl.getMode();
+  }
+
+  public stepPlayer(dtSec: number, input: Partial<Player3DInput> = {}): SneakPose {
+    const camState = this.cameraCtrl.getState();
+    const fullInput: Player3DInput = {
+      right: input.right ?? 0,
+      forward: input.forward ?? 0,
+      rollPressed: input.rollPressed ?? false,
+      cameraYawRad: input.cameraYawRad ?? camState.yawRad,
+    };
+
+    const prevWx = this.sneakWx;
+    const prevWy = this.sneakWy;
+    const prevY = this.sneakY;
+
+    const pose = this.player.step(dtSec, fullInput);
+    this.applySneakPose(pose);
+    this.cameraCtrl.setFollowTarget(pose.lx, pose.lz, pose.groundY, false);
+
+    if (
+      Math.abs(this.sneakWx - prevWx) > 1e-4 ||
+      Math.abs(this.sneakWy - prevWy) > 1e-4 ||
+      Math.abs(this.sneakY - prevY) > 1e-4
+    ) {
+      this.shadowForceDirty = true;
+    }
+
+    return pose;
+  }
+
   public flyToBookmark(index: number, instant = false): BookmarkSpec | null {
     if (index < 0 || index >= BRAMBLES_BOOKMARKS.length) return null;
     const bm = BRAMBLES_BOOKMARKS[index];
     this.currentBookmarkIndex = index;
 
     const sneakPos = this.findNearestWalkableForBookmark(bm);
-    this.sneakWx = sneakPos.wx;
-    this.sneakWy = sneakPos.wy;
-    this.billboards.setSneakWorldPos(this.sneakWx, this.sneakWy);
+    const pose = this.player.teleportToWorld(sneakPos.wx, sneakPos.wy);
+    this.applySneakPose(pose);
     this.shadowForceDirty = true;
+
+    this.cameraCtrl.setFollowTarget(pose.lx, pose.lz, pose.groundY, instant);
+    this.cameraCtrl.setMode('follow');
+    this.touchControls.setVisibility(this.hudVisible);
 
     const currentSpan = this.cameraCtrl.getState().span;
     const targetPreset: ZoomPreset | undefined = currentSpan > 80 ? '1x' : undefined;
-    this.cameraCtrl.flyToWorld(bm.wx, bm.wy, targetPreset, instant);
+    this.cameraCtrl.flyToWorld(this.sneakWx, this.sneakWy, targetPreset, instant);
 
     if (instant) {
       this.renderOnce();
@@ -537,6 +648,7 @@ export class BramblesSceneOrchestrator {
 
   public setHudVisibleFlag(visible: boolean): void {
     this.hudVisible = visible;
+    this.touchControls.setVisibility(visible && this.cameraCtrl.getMode() === 'follow');
     this.emitStats();
   }
 
@@ -548,6 +660,7 @@ export class BramblesSceneOrchestrator {
       fps: Math.round(this.fps),
       drawCalls: this.lastDrawCalls,
       triangles: this.lastTriangles,
+      cameraMode: camState.mode,
       pitchDeg: Number(camState.pitchDeg.toFixed(1)),
       yawDeg: Number(THREE.MathUtils.radToDeg(camState.yawRad).toFixed(1)),
       sunAzimuthDeg: Number(this.sunAzimuthDeg.toFixed(1)),
@@ -567,6 +680,7 @@ export class BramblesSceneOrchestrator {
       targetWy: Number(camState.targetWy.toFixed(1)),
       sneakWx: this.sneakWx,
       sneakWy: this.sneakWy,
+      sneakY: this.sneakY,
       bookmarkIndex: this.currentBookmarkIndex,
       celShadingEnabled: this.celShadingEnabled,
       shadowsEnabled: this.shadowsEnabled,
@@ -582,6 +696,10 @@ export class BramblesSceneOrchestrator {
       this.timeOfDayHours =
         (((this.timeOfDayHours + (dtSec * 24) / this.dayNightCycleSeconds) % 24) + 24) % 24;
     }
+
+    const playerInput = this.buildFramePlayerInput();
+    this.stepPlayer(dtSec, playerInput);
+
     this.cameraCtrl.update(dtSec);
     this.syncWeatherAndLighting(dtSec, false);
     this.terrain.update(this.elapsedSec);
@@ -620,6 +738,9 @@ export class BramblesSceneOrchestrator {
   public dispose(): void {
     window.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('keydown', this.onKeyDownBound);
+    window.removeEventListener('keyup', this.onKeyUpBound);
+    window.removeEventListener('blur', this.onBlurBound);
+    this.touchControls.dispose();
     this.cameraCtrl.dispose();
     this.terrain.dispose();
     this.buildings.dispose();
@@ -627,6 +748,122 @@ export class BramblesSceneOrchestrator {
     this.overlays.dispose();
     this.weather.dispose();
     this.renderer.dispose();
+  }
+
+  private applySneakPose(pose: SneakPose): void {
+    this.billboards.setSneakPose(pose);
+    this.sneakWx = this.map.window.wx0 + pose.lx;
+    this.sneakWy = this.map.window.wy0 + pose.lz;
+    this.sneakY = pose.groundY + pose.airY;
+  }
+
+  private buildFramePlayerInput(): Player3DInput {
+    const camState = this.cameraCtrl.getState();
+    if (camState.mode !== 'follow') {
+      this.kbRollLatched = false;
+      this.touchControls.consumeRollPress();
+      return {
+        right: 0,
+        forward: 0,
+        rollPressed: false,
+        cameraYawRad: camState.yawRad,
+      };
+    }
+
+    let kbRight = 0;
+    let kbForward = 0;
+    if (this.playerKeysDown.has('KeyD') || this.playerKeysDown.has('ArrowRight')) kbRight += 1;
+    if (this.playerKeysDown.has('KeyA') || this.playerKeysDown.has('ArrowLeft')) kbRight -= 1;
+    if (this.playerKeysDown.has('KeyW') || this.playerKeysDown.has('ArrowUp')) kbForward += 1;
+    if (this.playerKeysDown.has('KeyS') || this.playerKeysDown.has('ArrowDown')) kbForward -= 1;
+
+    const kbLen = Math.hypot(kbRight, kbForward);
+    if (kbLen > 1) {
+      kbRight /= kbLen;
+      kbForward /= kbLen;
+    }
+    const normKbLen = Math.min(1, kbLen);
+
+    const touchIn = this.touchControls.getInput();
+    const touchLen = Math.hypot(touchIn.right, touchIn.forward);
+    let right = touchLen > normKbLen ? touchIn.right : kbRight;
+    let forward = touchLen > normKbLen ? touchIn.forward : kbForward;
+    const combinedLen = Math.hypot(right, forward);
+    if (combinedLen > 1) {
+      right /= combinedLen;
+      forward /= combinedLen;
+    }
+
+    const rollPressed = this.kbRollLatched || touchIn.consumeRollPress();
+    this.kbRollLatched = false;
+
+    return {
+      right,
+      forward,
+      rollPressed,
+      cameraYawRad: camState.yawRad,
+    };
+  }
+
+  private handleKeyDown(ev: KeyboardEvent): void {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    const tag = getTargetTagName(ev.target);
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return;
+    }
+
+    if (
+      ev.code === 'ArrowUp' ||
+      ev.code === 'ArrowDown' ||
+      ev.code === 'ArrowLeft' ||
+      ev.code === 'ArrowRight'
+    ) {
+      ev.preventDefault();
+    }
+
+    if (PLAYER_MOVE_CODES.has(ev.code)) {
+      this.playerKeysDown.add(ev.code);
+    }
+
+    const isSpace = ev.code === 'Space' || ev.key === ' ';
+    if (isSpace && tag !== 'BUTTON') {
+      ev.preventDefault();
+      if (!ev.repeat) {
+        this.kbRollLatched = true;
+      }
+      return;
+    }
+
+    if (!ev.repeat && (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight' || ev.code === 'KeyJ')) {
+      this.kbRollLatched = true;
+      return;
+    }
+
+    if (ev.repeat) return;
+
+    if (ev.code === 'KeyF' || ev.key === 'f' || ev.key === 'F') {
+      ev.preventDefault();
+      this.setCameraMode(this.getCameraMode() === 'follow' ? 'freecam' : 'follow');
+    } else if (ev.code === 'KeyC' || ev.key === 'c' || ev.key === 'C') {
+      ev.preventDefault();
+      this.setCelShading(!this.celShadingEnabled);
+    } else if (ev.code === 'KeyT' || ev.key === 't' || ev.key === 'T') {
+      ev.preventDefault();
+      this.setDayNightPlaying(!this.dayNightPlaying);
+    } else if (ev.code === 'KeyX' || ev.key === 'x' || ev.key === 'X') {
+      ev.preventDefault();
+      this.setWeather(this.getWeather() === 'storm' ? 'clear' : 'storm', false);
+    } else if (ev.code === 'KeyB' || ev.key === 'b' || ev.key === 'B') {
+      ev.preventDefault();
+      this.setWeather(this.getWeather() === 'snow' ? 'clear' : 'snow', false);
+    } else if (ev.code === 'KeyL' || ev.key === 'l' || ev.key === 'L') {
+      ev.preventDefault();
+      this.triggerLightning();
+    }
+  }
+
+  private handleKeyUp(ev: KeyboardEvent): void {
+    this.playerKeysDown.delete(ev.code);
   }
 
   private computeTargetPixelRatio(): number {
@@ -745,7 +982,6 @@ export class BramblesSceneOrchestrator {
     } else if (
       lightningTransitioned ||
       exactShadow ||
-      !this.dayNightPlaying ||
       shadowAzDeg !== this.lastShadowQuantizedAzimuth ||
       baseSample.activeBody !== this.lastShadowActiveBody
     ) {
@@ -883,8 +1119,8 @@ export class BramblesSceneOrchestrator {
 
     // 1. Cull instanced billboards & contact shadows + terrain crease LOD to visible 60° ortho camera ground rect
     const aspect = Math.max(0.4, this.viewportWidth / Math.max(1, this.viewportHeight));
-    const rawHalfH = state.span * 0.58 + 12;
-    const rawHalfW = state.span * aspect * 0.55 + 12;
+    const rawHalfH = state.span * 0.58 + 5;
+    const rawHalfW = state.span * aspect * 0.55 + 5;
     const absCosY = Math.abs(Math.cos(state.yawRad));
     const absSinY = Math.abs(Math.sin(state.yawRad));
     const halfW = rawHalfW * absCosY + rawHalfH * absSinY;
@@ -909,16 +1145,20 @@ export class BramblesSceneOrchestrator {
     const lodTier = state.span > 150 ? 2 : state.span > 80 ? 1 : 0;
     const billboardWindowKey = `${bx0},${bx1},${by0},${by1},${lodTier}`;
 
-    // 2. Tight 2048x2048 on-demand orthographic shadow frustum snapped to light-space texel grid
+    // 2. Tight on-demand orthographic shadow frustum snapped to a coarse 16-texel light-space grid
     if (this.shadowsEnabled) {
-      const shadowHalfExtent = Math.round(THREE.MathUtils.clamp(state.span * 0.85 + 10, 28, 155));
-      const texelWorldSize = (shadowHalfExtent * 2) / SHADOW_MAP_SIZE;
+      const baseHalfExtent = Math.round(THREE.MathUtils.clamp(state.span * 0.85 + 10, 28, 155));
+      const baseTexelWorldSize = (baseHalfExtent * 2) / this.shadowMapSize;
+      const snapPad = Math.ceil(baseTexelWorldSize * SHADOW_SNAP_TEXELS);
+      const shadowHalfExtent = Math.min(160, baseHalfExtent + snapPad);
+      const texelWorldSize = (shadowHalfExtent * 2) / this.shadowMapSize;
+      const snapWorldStep = texelWorldSize * SHADOW_SNAP_TEXELS;
+      const depthSnapStep = Math.max(1, snapWorldStep);
 
       this.rawTargetVec.set(state.targetLx, state.targetY, state.targetLz);
-      const u =
-        Math.round(this.rawTargetVec.dot(this.lightRight) / texelWorldSize) * texelWorldSize;
-      const v = Math.round(this.rawTargetVec.dot(this.lightUp) / texelWorldSize) * texelWorldSize;
-      const w = Math.round(this.rawTargetVec.dot(this.sunDir) * 2) * 0.5;
+      const u = Math.round(this.rawTargetVec.dot(this.lightRight) / snapWorldStep) * snapWorldStep;
+      const v = Math.round(this.rawTargetVec.dot(this.lightUp) / snapWorldStep) * snapWorldStep;
+      const w = Math.round(this.rawTargetVec.dot(this.sunDir) / depthSnapStep) * depthSnapStep;
 
       this.snappedShadowTarget
         .set(0, 0, 0)
@@ -973,6 +1213,19 @@ export class BramblesSceneOrchestrator {
     }
 
     // 3. Assign pool of 4 PointLights to the closest pointLightPositions near camera target
+    const glowScale = this.currentSample.pointGlowScale;
+    const pointLightMoved =
+      Math.abs(state.targetLx - this.lastPointLightLx) > 0.15 ||
+      Math.abs(state.targetLz - this.lastPointLightLz) > 0.15 ||
+      Math.abs(glowScale - this.lastPointLightGlowScale) > 1e-3 ||
+      Number.isNaN(this.lastPointLightLx);
+    if (!pointLightMoved) {
+      return;
+    }
+    this.lastPointLightLx = state.targetLx;
+    this.lastPointLightLz = state.targetLz;
+    this.lastPointLightGlowScale = glowScale;
+
     const candidates = this.billboards.pointLightPositions;
     this.topLightIndices.fill(-1);
     this.topLightDistSq.fill(Number.POSITIVE_INFINITY);

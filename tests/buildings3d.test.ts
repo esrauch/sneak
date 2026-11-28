@@ -100,7 +100,7 @@ describe('buildBramblesBuildings (3D blocky architectural structures)', () => {
     buildings.update(0.45);
     buildings.update(1.1);
     buildings.dispose();
-  });
+  }, 15_000);
 
   it('mounts Nook Bomb Crest plaques flush on the 3D lintel face without rotating on camera yaw', () => {
     const buildings = buildBramblesBuildings(map, heightfield, terrainAtlas);

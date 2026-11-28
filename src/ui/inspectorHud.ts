@@ -197,6 +197,7 @@ export class InspectorHud {
   private readonly root: HTMLDivElement;
   private readonly styleEl: HTMLStyleElement;
   private readonly statsEl: HTMLDivElement;
+  private readonly cameraModeBtn: HTMLButtonElement;
   private readonly bookmarkBtns: HTMLButtonElement[] = [];
   private readonly zoomBtns = new Map<ZoomPreset, HTMLButtonElement>();
   private readonly dayNightPlayBtn: HTMLButtonElement;
@@ -236,11 +237,21 @@ export class InspectorHud {
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
     subEl.textContent =
-      'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · X Storm · B Snow · L Bolt · C Cel';
+      'WASD Move · Space Roll · F Free-Cam · Drag Inspect · Q/E Peek · T Cycle · X/B Weather';
     titleGroup.append(titleEl, subEl);
 
     const controlsRow = document.createElement('div');
     controlsRow.className = 'brambles-hud-controls';
+
+    // Follow vs Free-Cam toggle pill
+    this.cameraModeBtn = this.makePill('🎯 Follow (F)', () => {
+      const nextMode = this.orchestrator.getCameraMode() === 'follow' ? 'freecam' : 'follow';
+      this.orchestrator.setCameraMode(nextMode);
+    });
+    this.cameraModeBtn.title = 'Toggle Sneak Follow Camera vs Inspector Free-Cam (F)';
+    controlsRow.appendChild(this.cameraModeBtn);
+
+    controlsRow.appendChild(this.makeSep());
 
     // Zoom pills: 1x, 0.5x, 0.25x, Overview
     const zoomDefs: Array<{ preset: ZoomPreset; label: string }> = [
@@ -402,7 +413,7 @@ export class InspectorHud {
     const hintEl = document.createElement('span');
     hintEl.className = 'brambles-hint';
     hintEl.textContent =
-      'Press T for Day-Night · X for Storm · B for Snow · L for Lightning · C for Cel · H to toggle HUD';
+      'WASD Move · Space Roll · F Free-Cam · Drag Inspect · Q/E Peek · T Cycle · X/B Weather · H HUD';
     bottomBar.appendChild(hintEl);
 
     this.root.append(topBar, bottomBar);
@@ -417,6 +428,9 @@ export class InspectorHud {
   public setVisible(visible: boolean): void {
     this.visible = visible;
     this.root.classList.toggle('is-hidden', !visible);
+    this.orchestrator.touchControls.setVisibility(
+      visible && this.orchestrator.getCameraMode() === 'follow',
+    );
     this.orchestrator.setHudVisibleFlag(visible);
   }
 
@@ -434,7 +448,12 @@ export class InspectorHud {
     btn.type = 'button';
     btn.className = 'brambles-pill';
     btn.textContent = label;
-    btn.addEventListener('click', onClick);
+    btn.addEventListener('click', (ev) => {
+      onClick();
+      if (ev.detail > 0) {
+        btn.blur();
+      }
+    });
     return btn;
   }
 
@@ -448,6 +467,11 @@ export class InspectorHud {
     this.statsEl.textContent =
       `${stats.fps} FPS · ${stats.drawCalls} Calls · ` +
       `${stats.triangles.toLocaleString()} Tris · (${Math.round(stats.targetWx)}, ${Math.round(stats.targetWy)})`;
+
+    const isFollow = stats.cameraMode === 'follow';
+    this.cameraModeBtn.textContent = isFollow ? '🎯 Follow (F)' : '🎥 Free-Cam (F)';
+    this.cameraModeBtn.classList.toggle('is-active', isFollow);
+    this.orchestrator.touchControls.setVisibility(this.visible && isFollow);
 
     for (let i = 0; i < this.bookmarkBtns.length; i++) {
       this.bookmarkBtns[i].classList.toggle('is-active', i === stats.bookmarkIndex);

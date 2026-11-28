@@ -3,15 +3,21 @@ import {
   type BookmarkSpec,
   type BramblesRenderStats,
   BramblesSceneOrchestrator,
+  type CameraControlMode,
+  type Player3DInput,
   type WeatherMode,
 } from './render3d/bramblesRenderer';
 import { type ZoomPreset } from './render3d/camera60';
+import { type SneakPose } from './render3d/types';
 import { InspectorHud } from './ui/inspectorHud';
 
 export interface BramblesWindowApi {
   readonly bookmarks: readonly BookmarkSpec[];
   jumpToBookmark(idx: number): BookmarkSpec | null;
   setZoom(z: ZoomPreset | 'overview' | number): void;
+  setCameraMode(mode: CameraControlMode): void;
+  getCameraMode(): CameraControlMode;
+  stepPlayer(dtSec: number, input?: Partial<Player3DInput>): SneakPose;
   setTimeOfDay(hours: number): void;
   getTimeOfDay(): number;
   setDayNightPlaying(playing: boolean): void;
@@ -57,6 +63,14 @@ async function boot(): Promise<void> {
       bookmarks: BRAMBLES_BOOKMARKS,
       jumpToBookmark: (idx: number) => orchestrator.flyToBookmark(idx, true),
       setZoom: (z: ZoomPreset | 'overview' | number) => orchestrator.setZoom(z, true),
+      setCameraMode: (mode: CameraControlMode) => orchestrator.setCameraMode(mode),
+      getCameraMode: () => orchestrator.getCameraMode(),
+      stepPlayer: (dtSec: number, input?: Partial<Player3DInput>) => {
+        const pose = orchestrator.stepPlayer(dtSec, input);
+        orchestrator.cameraCtrl.update(dtSec);
+        orchestrator.renderOnce();
+        return pose;
+      },
       setTimeOfDay: (hours: number) => orchestrator.setTimeOfDay(hours),
       getTimeOfDay: () => orchestrator.getTimeOfDay(),
       setDayNightPlaying: (playing: boolean) => orchestrator.setDayNightPlaying(playing),

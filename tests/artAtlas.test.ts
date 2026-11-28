@@ -555,7 +555,7 @@ describe('buildSpriteAtlas()', () => {
     const sneak = atlas.getSneakSprite();
     expect(sneak.frames[0].pxW).toBeGreaterThanOrEqual(24);
     expect(sneak.frames[0].pxH).toBeGreaterThanOrEqual(24);
-    expect(sneak.worldW).toBe(1.15);
+    expect(sneak.worldW).toBe(1.25);
     expect(sneak.worldH).toBe(1.25);
     expect(uvDigest(atlas.rgba, atlas.width, atlas.height, sneak.frames[0])).not.toBe(
       uvDigest(atlas.rgba, atlas.width, atlas.height, sneak.frames[1]),

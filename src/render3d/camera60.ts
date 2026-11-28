@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { type BramblesHeightfield, type BramblesMapData, worldToLocal } from './types';
 
 export type ZoomPreset = '1x' | '0.5x' | '0.25x' | 'map';
+export type CameraControlMode = 'follow' | 'freecam';
 
 export const CAMERA_PITCH_DEG = 60;
 
@@ -21,7 +22,15 @@ const MAX_SPAN = 320;
 const MAX_YAW_RAD = THREE.MathUtils.degToRad(30);
 const FLY_DURATION_SEC = 0.35;
 
+const FOLLOW_LAMBDA = 14;
+const FOLLOW_SNAP_MIN_DIST = 0.002;
+const FOLLOW_SNAP_MAX_DIST = 60;
+const FOLLOW_REATTACH_DURATION_SEC = 0.3;
+const FOLLOW_REATTACH_MIN_DIST = 1.5;
+const TAP_SLOP_PX = 6;
+
 export interface Camera60State {
+  mode: CameraControlMode;
   targetLx: number;
   targetLz: number;
   targetY: number;
@@ -49,10 +58,19 @@ interface FlyTransition {
   toLz: number;
   fromSpan: number;
   toSpan: number;
+  trackFollowTarget: boolean;
 }
 
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function isFormFieldTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object' || !('tagName' in target)) {
+    return false;
+  }
+  const tag = String((target as { tagName?: unknown }).tagName ?? '').toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
 function closestZoomPreset(span: number): ZoomPreset | null {
@@ -76,10 +94,15 @@ export class Camera60Controller {
   private readonly callbacks: Camera60Callbacks;
 
   private aspect = 16 / 9;
+  private mode: CameraControlMode = 'follow';
 
   private targetLx: number;
   private targetLz: number;
   private targetY = 0;
+
+  private followLx: number;
+  private followLz: number;
+  private followGroundY = 0;
 
   private yawRad = 0;
   private desiredYawRad = 0;
@@ -91,8 +114,11 @@ export class Camera60Controller {
   private fly: FlyTransition | null = null;
 
   private readonly keysDown = new Set<string>();
+  private pointerDown = false;
   private dragging = false;
   private activePointerId = -1;
+  private pointerDownX = 0;
+  private pointerDownY = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
 
@@ -122,6 +148,11 @@ export class Camera60Controller {
     this.targetLz = this.clampLz(initLocal.ly + 0.5);
     this.targetY = this.sampleTargetY(this.targetLx, this.targetLz);
 
+    this.followLx = this.targetLx;
+    this.followLz = this.targetLz;
+    this.followGroundY = this.targetY;
+    this.setCursor('default');
+
     this.onKeyDownBound = (ev) => this.handleKeyDown(ev);
     this.onKeyUpBound = (ev) => this.handleKeyUp(ev);
     this.onBlurBound = () => this.keysDown.clear();
@@ -146,8 +177,69 @@ export class Camera60Controller {
     this.syncCameraTransforms();
   }
 
+  public getMode(): CameraControlMode {
+    return this.mode;
+  }
+
+  public setMode(mode: CameraControlMode): void {
+    if (mode === 'freecam') {
+      const changed = this.mode !== 'freecam';
+      this.mode = 'freecam';
+      this.fly = null;
+      this.setCursor(this.dragging ? 'grabbing' : 'grab');
+      if (changed) {
+        this.notifyState();
+      }
+      return;
+    }
+
+    const changed = this.mode !== 'follow';
+    this.mode = 'follow';
+    this.pointerDown = false;
+    this.dragging = false;
+    this.activePointerId = -1;
+    this.setCursor('default');
+
+    const dist = Math.hypot(this.followLx - this.targetLx, this.followLz - this.targetLz);
+    if (dist > FOLLOW_REATTACH_MIN_DIST) {
+      this.fly = {
+        elapsed: 0,
+        duration: FOLLOW_REATTACH_DURATION_SEC,
+        fromLx: this.targetLx,
+        fromLz: this.targetLz,
+        toLx: this.followLx,
+        toLz: this.followLz,
+        fromSpan: this.span,
+        toSpan: this.desiredSpan,
+        trackFollowTarget: true,
+      };
+    } else {
+      this.fly = null;
+    }
+
+    if (changed || this.fly !== null) {
+      this.notifyState();
+    }
+  }
+
+  public setFollowTarget(lx: number, lz: number, groundY: number, snap = false): void {
+    this.followLx = this.clampLx(lx);
+    this.followLz = this.clampLz(lz);
+    this.followGroundY = Math.max(-0.2, groundY);
+
+    if (snap && this.mode === 'follow') {
+      this.fly = null;
+      this.targetLx = this.followLx;
+      this.targetLz = this.followLz;
+      this.targetY = this.followGroundY;
+      this.syncCameraTransforms();
+      this.notifyState();
+    }
+  }
+
   public getState(): Camera60State {
     return {
+      mode: this.mode,
       targetLx: this.targetLx,
       targetLz: this.targetLz,
       targetY: this.targetY,
@@ -218,7 +310,11 @@ export class Camera60Controller {
       this.targetLz = toLz;
       this.span = toSpan;
       this.desiredSpan = toSpan;
-      this.targetY = this.sampleTargetY(toLx, toLz);
+      this.targetY =
+        this.mode === 'follow' &&
+        Math.hypot(toLx - this.followLx, toLz - this.followLz) < FOLLOW_SNAP_MIN_DIST
+          ? this.followGroundY
+          : this.sampleTargetY(toLx, toLz);
       this.syncCameraTransforms();
       this.notifyState();
       return;
@@ -233,6 +329,7 @@ export class Camera60Controller {
       toLz,
       fromSpan: this.span,
       toSpan,
+      trackFollowTarget: false,
     };
     this.notifyState();
   }
@@ -242,8 +339,12 @@ export class Camera60Controller {
     let moved = false;
     let yawChanged = false;
 
-    // 1. Eased 350ms fly-to animation
+    // 1. Eased fly-to animation (350ms bookmark fly or 300ms follow reattach)
     if (this.fly !== null) {
+      if (this.fly.trackFollowTarget && this.mode === 'follow') {
+        this.fly.toLx = this.followLx;
+        this.fly.toLz = this.followLz;
+      }
       this.fly.elapsed += dt;
       const rawT = Math.min(1, this.fly.elapsed / this.fly.duration);
       const e = easeInOutCubic(rawT);
@@ -269,30 +370,61 @@ export class Camera60Controller {
       }
     }
 
-    // 2. WASD / Arrow panning in camera-yaw ground basis
-    let moveRight = 0;
-    let moveForward = 0;
-    if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) moveForward += 1;
-    if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) moveForward -= 1;
-    if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) moveRight += 1;
-    if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveRight -= 1;
+    // 2. Follow tracking vs Free-Cam WASD / Arrow panning
+    if (this.mode === 'follow') {
+      if (this.fly === null) {
+        const dx = this.followLx - this.targetLx;
+        const dz = this.followLz - this.targetLz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > FOLLOW_SNAP_MAX_DIST) {
+          this.targetLx = this.followLx;
+          this.targetLz = this.followLz;
+          this.targetY = this.followGroundY;
+          moved = true;
+        } else if (dist > 0) {
+          if (dist < FOLLOW_SNAP_MIN_DIST) {
+            this.targetLx = this.followLx;
+            this.targetLz = this.followLz;
+          } else {
+            const blend = 1 - Math.exp(-FOLLOW_LAMBDA * dt);
+            this.targetLx += dx * blend;
+            this.targetLz += dz * blend;
+            if (
+              Math.hypot(this.followLx - this.targetLx, this.followLz - this.targetLz) <
+              FOLLOW_SNAP_MIN_DIST
+            ) {
+              this.targetLx = this.followLx;
+              this.targetLz = this.followLz;
+            }
+          }
+          moved = true;
+        }
+      }
+    } else {
+      let moveRight = 0;
+      let moveForward = 0;
+      if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) moveForward += 1;
+      if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) moveForward -= 1;
+      if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) moveRight += 1;
+      if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveRight -= 1;
 
-    if (moveRight !== 0 || moveForward !== 0) {
-      this.fly = null;
-      const len = Math.hypot(moveRight, moveForward);
-      const nr = moveRight / len;
-      const nf = moveForward / len;
-      const speed = Math.max(14, this.span * 0.9) * dt;
+      if (moveRight !== 0 || moveForward !== 0) {
+        this.fly = null;
+        const len = Math.hypot(moveRight, moveForward);
+        const nr = moveRight / len;
+        const nf = moveForward / len;
+        const speed = Math.max(14, this.span * 0.9) * dt;
 
-      const sinY = Math.sin(this.yawRad);
-      const cosY = Math.cos(this.yawRad);
-      // Forward (North when yaw=0) is (-sinY, -cosY); Right (East when yaw=0) is (cosY, -sinY)
-      const dx = (nr * cosY - nf * sinY) * speed;
-      const dz = (-nr * sinY - nf * cosY) * speed;
+        const sinY = Math.sin(this.yawRad);
+        const cosY = Math.cos(this.yawRad);
+        // Forward (North when yaw=0) is (-sinY, -cosY); Right (East when yaw=0) is (cosY, -sinY)
+        const dx = (nr * cosY - nf * sinY) * speed;
+        const dz = (-nr * sinY - nf * cosY) * speed;
 
-      this.targetLx = this.clampLx(this.targetLx + dx);
-      this.targetLz = this.clampLz(this.targetLz + dz);
-      moved = true;
+        this.targetLx = this.clampLx(this.targetLx + dx);
+        this.targetLz = this.clampLz(this.targetLz + dz);
+        moved = true;
+      }
     }
 
     // 3. Q / E yaw peek (±30°) + smooth yaw damping
@@ -319,12 +451,19 @@ export class Camera60Controller {
       yawChanged = true;
     }
 
-    // Smooth ground height tracking so panning across cliffs doesn't pop vertically
-    const desiredY = this.sampleTargetY(this.targetLx, this.targetLz);
+    // 4. Smooth ground height tracking
+    const desiredY =
+      this.mode === 'follow' && this.fly === null
+        ? this.followGroundY
+        : this.sampleTargetY(this.targetLx, this.targetLz);
     const yDiff = desiredY - this.targetY;
     if (Math.abs(yDiff) > 1e-3) {
-      const blend = 1 - Math.exp(-12 * dt);
+      const yLambda = this.mode === 'follow' ? FOLLOW_LAMBDA : 12;
+      const blend = 1 - Math.exp(-yLambda * dt);
       this.targetY += yDiff * blend;
+      if (Math.abs(desiredY - this.targetY) < 1e-3) {
+        this.targetY = desiredY;
+      }
       moved = true;
     }
 
@@ -349,6 +488,12 @@ export class Camera60Controller {
     if (typeof this.domElement.removeEventListener === 'function') {
       this.domElement.removeEventListener('wheel', this.onWheelBound);
       this.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
+    }
+  }
+
+  private setCursor(cursor: string): void {
+    if (this.domElement.style) {
+      this.domElement.style.cursor = cursor;
     }
   }
 
@@ -397,12 +542,7 @@ export class Camera60Controller {
 
   private handleKeyDown(ev: KeyboardEvent): void {
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-    const target = ev.target;
-    if (
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      target instanceof HTMLSelectElement
-    ) {
+    if (isFormFieldTarget(ev.target)) {
       if (ev.code === 'KeyH') {
         this.callbacks.onToggleHud?.();
       }
@@ -462,12 +602,22 @@ export class Camera60Controller {
 
   private handlePointerDown(ev: PointerEvent): void {
     if (ev.button !== 0 && ev.button !== 1 && ev.button !== 2) return;
-    this.dragging = true;
+    this.pointerDown = true;
     this.activePointerId = ev.pointerId;
+    this.pointerDownX = ev.clientX;
+    this.pointerDownY = ev.clientY;
     this.lastPointerX = ev.clientX;
     this.lastPointerY = ev.clientY;
-    this.fly = null;
-    this.domElement.style.cursor = 'grabbing';
+
+    if (this.mode === 'freecam') {
+      this.dragging = true;
+      this.fly = null;
+      this.setCursor('grabbing');
+    } else {
+      this.dragging = false;
+      this.setCursor('default');
+    }
+
     try {
       this.domElement.setPointerCapture(ev.pointerId);
     } catch {
@@ -476,13 +626,35 @@ export class Camera60Controller {
   }
 
   private handlePointerMove(ev: PointerEvent): void {
-    if (!this.dragging || ev.pointerId !== this.activePointerId) return;
+    if (!this.pointerDown || ev.pointerId !== this.activePointerId) return;
+
+    let modeDetached = false;
+    if (!this.dragging) {
+      const totalDx = ev.clientX - this.pointerDownX;
+      const totalDy = ev.clientY - this.pointerDownY;
+      const dragDist = Math.hypot(totalDx, totalDy);
+      if (dragDist < TAP_SLOP_PX) {
+        return;
+      }
+      this.mode = 'freecam';
+      this.dragging = true;
+      this.fly = null;
+      this.setCursor('grabbing');
+      this.lastPointerX = this.pointerDownX + (totalDx / dragDist) * TAP_SLOP_PX;
+      this.lastPointerY = this.pointerDownY + (totalDy / dragDist) * TAP_SLOP_PX;
+      modeDetached = true;
+    }
 
     const dxPx = ev.clientX - this.lastPointerX;
     const dyPx = ev.clientY - this.lastPointerY;
     this.lastPointerX = ev.clientX;
     this.lastPointerY = ev.clientY;
-    if (dxPx === 0 && dyPx === 0) return;
+    if (dxPx === 0 && dyPx === 0) {
+      if (modeDetached) {
+        this.notifyState();
+      }
+      return;
+    }
 
     const fallbackH = typeof window !== 'undefined' ? window.innerHeight : 800;
     const viewH = Math.max(1, this.domElement.clientHeight || fallbackH);
@@ -507,10 +679,11 @@ export class Camera60Controller {
   }
 
   private handlePointerUp(ev: PointerEvent): void {
-    if (!this.dragging || ev.pointerId !== this.activePointerId) return;
+    if (!this.pointerDown || ev.pointerId !== this.activePointerId) return;
+    this.pointerDown = false;
     this.dragging = false;
     this.activePointerId = -1;
-    this.domElement.style.cursor = 'grab';
+    this.setCursor(this.mode === 'freecam' ? 'grab' : 'default');
     try {
       if (this.domElement.hasPointerCapture(ev.pointerId)) {
         this.domElement.releasePointerCapture(ev.pointerId);

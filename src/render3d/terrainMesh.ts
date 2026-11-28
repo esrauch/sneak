@@ -245,7 +245,7 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 	float openWaterFade = smoothstep( 3.5, 6.8, vShoreDist );
 
 	vec3 pondCol = baseCol;
-	if ( riverMix < 0.999 ) {
+	if ( riverMix < 0.999 && openWaterFade > 0.001 ) {
 		vec2 swellWarp = vec2(
 			sin( p.y * 0.62 + uWaterTime * 0.38 ),
 			cos( p.x * 0.58 - uWaterTime * 0.34 )
@@ -2491,6 +2491,8 @@ export function buildBramblesTerrainGroup(
       chunkMesh.castShadow = true;
       chunkMesh.receiveShadow = true;
       chunkMesh.frustumCulled = true;
+      chunkMesh.matrixAutoUpdate = false;
+      chunkMesh.updateMatrix();
 
       const creaseSrcGeo = new THREE.BufferGeometry();
       creaseSrcGeo.setAttribute(
@@ -2508,6 +2510,8 @@ export function buildBramblesTerrainGroup(
       const creasePos = creaseLines.geometry.getAttribute('position');
       if (creasePos && creasePos.count > 0) {
         creaseLines.frustumCulled = true;
+        creaseLines.matrixAutoUpdate = false;
+        creaseLines.updateMatrix();
         chunkMesh.add(creaseLines);
         creaseLinesList.push(creaseLines);
       }
@@ -2554,6 +2558,8 @@ export function buildBramblesTerrainGroup(
       waterMesh.castShadow = false;
       waterMesh.receiveShadow = true;
       waterMesh.frustumCulled = true;
+      waterMesh.matrixAutoUpdate = false;
+      waterMesh.updateMatrix();
       group.add(waterMesh);
       waterSectors.push({ geo: waterGeo, uvFrames });
     }

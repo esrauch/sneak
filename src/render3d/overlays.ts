@@ -32,6 +32,108 @@ const ZIPLINE_CURVE_POINTS = 12;
 const ZIPLINE_START_ATTACH_H = 1.45;
 const ZIPLINE_END_ATTACH_H = 1.15;
 const RING_SEGMENTS = 64;
+const OVERLAY_SECTOR_SIZE = 64;
+
+interface MergedOverlayBucket {
+  positions: number[];
+  normals: number[];
+}
+
+const tmpPos = new THREE.Vector3();
+const tmpNorm = new THREE.Vector3();
+const tmpNormalMat = new THREE.Matrix3();
+const tmpMatrix = new THREE.Matrix4();
+const tmpScaleOne = new THREE.Vector3(1, 1, 1);
+const tmpQuat = new THREE.Quaternion();
+const tmpEuler = new THREE.Euler();
+
+function getOrCreateOverlayBucket(
+  map: Map<string, MergedOverlayBucket>,
+  x: number,
+  z: number,
+): MergedOverlayBucket {
+  const sx = Math.floor(x / OVERLAY_SECTOR_SIZE);
+  const sz = Math.floor(z / OVERLAY_SECTOR_SIZE);
+  const key = `${sx}_${sz}`;
+  let bucket = map.get(key);
+  if (!bucket) {
+    bucket = { positions: [], normals: [] };
+    map.set(key, bucket);
+  }
+  return bucket;
+}
+
+function appendTransformedGeometry(
+  bucket: MergedOverlayBucket,
+  geo: THREE.BufferGeometry,
+  matrix: THREE.Matrix4,
+): void {
+  const posAttr = geo.getAttribute('position');
+  if (!posAttr) {
+    return;
+  }
+  const normAttr = geo.getAttribute('normal');
+  const indexAttr = geo.getIndex();
+  tmpNormalMat.getNormalMatrix(matrix);
+
+  const pushVertex = (idx: number): void => {
+    tmpPos.fromBufferAttribute(posAttr, idx).applyMatrix4(matrix);
+    bucket.positions.push(tmpPos.x, tmpPos.y, tmpPos.z);
+    if (normAttr) {
+      tmpNorm.fromBufferAttribute(normAttr, idx).applyMatrix3(tmpNormalMat).normalize();
+      bucket.normals.push(tmpNorm.x, tmpNorm.y, tmpNorm.z);
+    } else {
+      bucket.normals.push(0, 1, 0);
+    }
+  };
+
+  if (indexAttr) {
+    for (let i = 0; i < indexAttr.count; i++) {
+      pushVertex(indexAttr.getX(i));
+    }
+  } else {
+    for (let i = 0; i < posAttr.count; i++) {
+      pushVertex(i);
+    }
+  }
+}
+
+function finalizeOverlayBuckets(
+  buckets: Map<string, MergedOverlayBucket>,
+  parent: THREE.Group,
+  material: THREE.Material,
+  geometries: THREE.BufferGeometry[],
+  options: {
+    namePrefix: string;
+    castShadow: boolean;
+    receiveShadow: boolean;
+    renderOrder?: number;
+  },
+): void {
+  for (const [sectorKey, bucket] of buckets) {
+    if (bucket.positions.length === 0) {
+      continue;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.normals, 3));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    geometries.push(geo);
+
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.name = `${options.namePrefix}_${sectorKey}`;
+    mesh.castShadow = options.castShadow;
+    mesh.receiveShadow = options.receiveShadow;
+    mesh.frustumCulled = true;
+    if (options.renderOrder !== undefined) {
+      mesh.renderOrder = options.renderOrder;
+    }
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    parent.add(mesh);
+  }
+}
 
 function clampGrid(val: number, maxExclusive: number): number {
   if (val < 0) {
@@ -121,16 +223,22 @@ export function buildBramblesOverlays(
   const raysGroup = new THREE.Group();
   raysGroup.name = 'BramblesRaysGroup';
   raysGroup.visible = true;
+  raysGroup.matrixAutoUpdate = false;
+  raysGroup.updateMatrix();
   group.add(raysGroup);
 
   const ziplinesGroup = new THREE.Group();
   ziplinesGroup.name = 'BramblesZiplinesGroup';
   ziplinesGroup.visible = true;
+  ziplinesGroup.matrixAutoUpdate = false;
+  ziplinesGroup.updateMatrix();
   group.add(ziplinesGroup);
 
   const debugRingsGroup = new THREE.Group();
   debugRingsGroup.name = 'BramblesDebugRingsGroup';
   debugRingsGroup.visible = false;
+  debugRingsGroup.matrixAutoUpdate = false;
+  debugRingsGroup.updateMatrix();
   group.add(debugRingsGroup);
 
   const geometries: THREE.BufferGeometry[] = [];
@@ -228,6 +336,15 @@ export function buildBramblesOverlays(
   const placedJointKeys = new Set<string>();
   const placedZiplinePostKeys = new Set<string>();
 
+  // Per-64x64-sector merged overlay buckets so all posts, hardware, ropes & lasers batch cleanly
+  const laserCoreBuckets = new Map<string, MergedOverlayBucket>();
+  const laserHaloBuckets = new Map<string, MergedOverlayBucket>();
+  const ziplineShadowBuckets = new Map<string, MergedOverlayBucket>();
+  const ziplineTimberBuckets = new Map<string, MergedOverlayBucket>();
+  const ziplineIronBuckets = new Map<string, MergedOverlayBucket>();
+  const ziplineRopeBuckets = new Map<string, MergedOverlayBucket>();
+  const identityMat = new THREE.Matrix4();
+
   const emitZiplinePost = (
     lx: number,
     ly: number,
@@ -249,52 +366,59 @@ export function buildBramblesOverlays(
       const topY = groundY - postSink + bodyH;
 
       // Grounded contact shadow disc
-      const shadowDisc = new THREE.Mesh(postShadowGeo, postShadowMat);
-      shadowDisc.position.set(x, groundY + 0.015, z);
-      shadowDisc.castShadow = false;
-      shadowDisc.receiveShadow = false;
-      ziplinesGroup.add(shadowDisc);
+      tmpMatrix.makeTranslation(x, groundY + 0.015, z);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineShadowBuckets, x, z),
+        postShadowGeo,
+        tmpMatrix,
+      );
 
       // Base iron/stone collar plinth
-      const plinth = new THREE.Mesh(postPlinthGeo, ironHardwareMat);
-      plinth.position.set(x, groundY + 0.06, z);
-      plinth.castShadow = true;
-      plinth.receiveShadow = true;
-      ziplinesGroup.add(plinth);
+      tmpMatrix.makeTranslation(x, groundY + 0.06, z);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineIronBuckets, x, z),
+        postPlinthGeo,
+        tmpMatrix,
+      );
 
       // Sturdy timber post planted on groundY
-      const postMesh = new THREE.Mesh(bodyGeo, timberPostMat);
-      postMesh.position.set(x, groundY - postSink + bodyH * 0.5, z);
-      postMesh.castShadow = true;
-      postMesh.receiveShadow = true;
-      ziplinesGroup.add(postMesh);
+      tmpMatrix.makeTranslation(x, groundY - postSink + bodyH * 0.5, z);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineTimberBuckets, x, z),
+        bodyGeo,
+        tmpMatrix,
+      );
 
       // Weatherproof conical timber cap
-      const capMesh = new THREE.Mesh(postCapGeo, timberPostMat);
-      capMesh.position.set(x, topY + 0.06, z);
-      capMesh.castShadow = true;
-      capMesh.receiveShadow = true;
-      ziplinesGroup.add(capMesh);
+      tmpMatrix.makeTranslation(x, topY + 0.06, z);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineTimberBuckets, x, z),
+        postCapGeo,
+        tmpMatrix,
+      );
 
       // Dark iron band at rope attachment height
-      const collarMesh = new THREE.Mesh(ironCollarGeo, ironHardwareMat);
-      collarMesh.position.set(x, attachY, z);
-      collarMesh.castShadow = true;
-      collarMesh.receiveShadow = true;
-      ziplinesGroup.add(collarMesh);
+      tmpMatrix.makeTranslation(x, attachY, z);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineIronBuckets, x, z),
+        ironCollarGeo,
+        tmpMatrix,
+      );
     }
 
     // Directional dark-iron pulley hitch ring facing along the cable span
     const ringOffset = 0.11;
     const attachX = x + dirX * ringOffset;
     const attachZ = z + dirZ * ringOffset;
-    const ringMesh = new THREE.Mesh(pulleyRingGeo, ironHardwareMat);
-    ringMesh.position.set(attachX, attachY, attachZ);
-    // Orient torus in the vertical plane containing (dirX, dirZ) so the cable threads the eye
-    ringMesh.rotation.y = Math.atan2(-dirZ, dirX);
-    ringMesh.castShadow = true;
-    ringMesh.receiveShadow = true;
-    ziplinesGroup.add(ringMesh);
+    tmpEuler.set(0, Math.atan2(-dirZ, dirX), 0);
+    tmpQuat.setFromEuler(tmpEuler);
+    tmpPos.set(attachX, attachY, attachZ);
+    tmpMatrix.compose(tmpPos, tmpQuat, tmpScaleOne);
+    appendTransformedGeometry(
+      getOrCreateOverlayBucket(ziplineIronBuckets, attachX, attachZ),
+      pulleyRingGeo,
+      tmpMatrix,
+    );
 
     return { attachX, attachY, attachZ };
   };
@@ -346,22 +470,20 @@ export function buildBramblesOverlays(
         1,
         false,
       );
-      geometries.push(coreGeo, haloGeo);
 
-      const coreMesh = new THREE.Mesh(coreGeo, laserCoreMat);
-      coreMesh.position.copy(mid);
-      coreMesh.quaternion.copy(quat);
-      coreMesh.castShadow = false;
-      coreMesh.receiveShadow = false;
-      raysGroup.add(coreMesh);
-
-      const haloMesh = new THREE.Mesh(haloGeo, laserHaloMat);
-      haloMesh.position.copy(mid);
-      haloMesh.quaternion.copy(quat);
-      haloMesh.castShadow = false;
-      haloMesh.receiveShadow = false;
-      haloMesh.renderOrder = 2;
-      raysGroup.add(haloMesh);
+      tmpMatrix.compose(mid, quat, tmpScaleOne);
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(laserCoreBuckets, mid.x, mid.z),
+        coreGeo,
+        tmpMatrix,
+      );
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(laserHaloBuckets, mid.x, mid.z),
+        haloGeo,
+        tmpMatrix,
+      );
+      coreGeo.dispose();
+      haloGeo.dispose();
 
       // Endpoint sunbeam nodes so right-angle mirror relays join seamlessly
       const endpoints: readonly [THREE.Vector3, THREE.Vector3] = [start, end];
@@ -373,14 +495,17 @@ export function buildBramblesOverlays(
         const key = `${pt.x.toFixed(2)},${pt.y.toFixed(2)},${pt.z.toFixed(2)}`;
         if (!placedJointKeys.has(key)) {
           placedJointKeys.add(key);
-          const jCore = new THREE.Mesh(jointCoreGeo, laserCoreMat);
-          jCore.position.copy(pt);
-          raysGroup.add(jCore);
-
-          const jHalo = new THREE.Mesh(jointHaloGeo, laserHaloMat);
-          jHalo.position.copy(pt);
-          jHalo.renderOrder = 2;
-          raysGroup.add(jHalo);
+          tmpMatrix.makeTranslation(pt.x, pt.y, pt.z);
+          appendTransformedGeometry(
+            getOrCreateOverlayBucket(laserCoreBuckets, pt.x, pt.z),
+            jointCoreGeo,
+            tmpMatrix,
+          );
+          appendTransformedGeometry(
+            getOrCreateOverlayBucket(laserHaloBuckets, pt.x, pt.z),
+            jointHaloGeo,
+            tmpMatrix,
+          );
         }
       }
     } else if (ray.kind === 'zipline') {
@@ -415,14 +540,61 @@ export function buildBramblesOverlays(
 
       const curve = new THREE.CatmullRomCurve3(curvePts);
       const tubeGeo = new THREE.TubeGeometry(curve, 28, ZIPLINE_RADIUS, 7, false);
-      geometries.push(tubeGeo);
-
-      const ropeMesh = new THREE.Mesh(tubeGeo, ziplineRopeMat);
-      ropeMesh.castShadow = true;
-      ropeMesh.receiveShadow = true;
-      ziplinesGroup.add(ropeMesh);
+      const midX = (startAnchor.attachX + endAnchor.attachX) * 0.5;
+      const midZ = (startAnchor.attachZ + endAnchor.attachZ) * 0.5;
+      appendTransformedGeometry(
+        getOrCreateOverlayBucket(ziplineRopeBuckets, midX, midZ),
+        tubeGeo,
+        identityMat,
+      );
+      tubeGeo.dispose();
     }
   }
+
+  // Finalize per-sector merged laser & zipline meshes (cuts ~10-16 draw calls at 1x down to ~3-4)
+  finalizeOverlayBuckets(laserCoreBuckets, raysGroup, laserCoreMat, geometries, {
+    namePrefix: 'BramblesLaserCore',
+    castShadow: false,
+    receiveShadow: false,
+  });
+  finalizeOverlayBuckets(laserHaloBuckets, raysGroup, laserHaloMat, geometries, {
+    namePrefix: 'BramblesLaserHalo',
+    castShadow: false,
+    receiveShadow: false,
+    renderOrder: 2,
+  });
+  finalizeOverlayBuckets(ziplineShadowBuckets, ziplinesGroup, postShadowMat, geometries, {
+    namePrefix: 'BramblesZiplinePostShadows',
+    castShadow: false,
+    receiveShadow: false,
+  });
+  finalizeOverlayBuckets(ziplineTimberBuckets, ziplinesGroup, timberPostMat, geometries, {
+    namePrefix: 'BramblesZiplinePosts',
+    castShadow: true,
+    receiveShadow: true,
+  });
+  finalizeOverlayBuckets(ziplineIronBuckets, ziplinesGroup, ironHardwareMat, geometries, {
+    namePrefix: 'BramblesZiplineHardware',
+    castShadow: true,
+    receiveShadow: true,
+  });
+  finalizeOverlayBuckets(ziplineRopeBuckets, ziplinesGroup, ziplineRopeMat, geometries, {
+    namePrefix: 'BramblesZiplineRopes',
+    castShadow: true,
+    receiveShadow: true,
+  });
+
+  // Dispose prototype template geometries now that all vertices are baked into merged sector meshes
+  jointCoreGeo.dispose();
+  jointHaloGeo.dispose();
+  startPostGeo.dispose();
+  endPostGeo.dispose();
+  postPlinthGeo.dispose();
+  postCapGeo.dispose();
+  ironCollarGeo.dispose();
+  pulleyRingGeo.dispose();
+  postShadowGeo.dispose();
+  geometries.splice(0, 9);
 
   // 2. Toggleable Warden Sight/Sound Rings (default visible = false)
   for (let i = 0; i < map.markers.length; i++) {
@@ -457,6 +629,8 @@ export function buildBramblesOverlays(
     ringMesh.castShadow = false;
     ringMesh.receiveShadow = false;
     ringMesh.renderOrder = 1;
+    ringMesh.matrixAutoUpdate = false;
+    ringMesh.updateMatrix();
     debugRingsGroup.add(ringMesh);
   }
 

@@ -10,6 +10,8 @@ import type { DayNightSample } from './dayNight';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
+  type SneakPose,
+  type SneakSpriteKey,
   type SpriteAtlasData,
   type SpriteEntry,
   type UvRect,
@@ -39,6 +41,7 @@ export interface BillboardsHandle {
   }>;
   setCameraYaw(yawRad: number): void;
   setSneakWorldPos(wx: number, wy: number): void;
+  setSneakPose(pose: SneakPose): void;
   setCelShading(enabled: boolean): void;
   setSunDirection(sunDir: THREE.Vector3): void;
   setDayNightSample(sample: DayNightSample): void;
@@ -167,7 +170,7 @@ interface DynamicBillboardBatchBuffers {
   animFrame1Rects: Float32Array;
 }
 
-const BUCKET_SIZE = 32;
+const BUCKET_SIZE = 16;
 
 const BILLBOARD_CEL_PARS_INJECTION = /* glsl */ `
 uniform sampler2D uNormalMap;
@@ -183,6 +186,8 @@ uniform float uSnowCover;
 uniform float uIsFlora;
 uniform float uYawFollow;
 varying vec2 vBbQuadUv;
+varying float vUvFlipX;
+varying float vWindMask;
 int celLightKind = 0;
 vec3 celDirUnshadowedColor = vec3( 1.0 );
 float celDirHandled = 0.0;
@@ -201,7 +206,7 @@ vec2 billboardSampleUv() {
 }
 
 vec3 applyBillboardSnowAlbedo( const in vec3 baseColor ) {
-	if ( uCelEnabled < 0.5 || uSnowCover <= 0.005 ) {
+	if ( uCelEnabled < 0.5 || uSnowCover <= 0.005 || vWindMask < 0.5 ) {
 		return baseColor;
 	}
 	if ( uYawFollow < 0.5 && uIsFlora < 0.5 ) {
@@ -212,6 +217,7 @@ vec3 applyBillboardSnowAlbedo( const in vec3 baseColor ) {
 		return baseColor;
 	}
 	vec3 localN = normalize( nSample.xyz * 2.0 - 1.0 );
+	localN.x *= vUvFlipX;
 	float cover = clamp( uSnowCover, 0.0, 1.0 );
 	float snowMask = 0.0;
 	if ( uIsFlora > 0.5 ) {
@@ -245,6 +251,7 @@ void RE_Direct_BramblesBillboardCel(
 
 	vec4 nSample = texture2D( uNormalMap, billboardSampleUv() );
 	vec3 localN = normalize( nSample.xyz * 2.0 - 1.0 );
+	localN.x *= vUvFlipX;
 	float effYaw = uCameraYaw * uYawFollow;
 	float cY = cos( effYaw );
 	float sY = sin( effYaw );
@@ -432,7 +439,7 @@ function applyBillboardDepthUvPatch(
     shader.vertexShader = shader.vertexShader
       .replace(
         uvParsAnchor,
-        `${uvParsAnchor}\nattribute vec4 aUvRect;\nuniform float uWindTime;\nuniform float uWindStrength;`,
+        `${uvParsAnchor}\nattribute vec4 aUvRect;\n#ifdef USE_INSTANCING\nattribute float aWindMask;\n#endif\nuniform float uWindTime;\nuniform float uWindStrength;`,
       )
       .replace(
         uvVertAnchor,
@@ -443,11 +450,14 @@ function applyBillboardDepthUvPatch(
         `${beginVertAnchor}
 #ifdef USE_INSTANCING
   vec2 bbWindOriginXZ = vec2( instanceMatrix[ 3 ].x, instanceMatrix[ 3 ].z );
+  float bbWindMask = aWindMask;
 #else
   vec2 bbWindOriginXZ = vec2( modelMatrix[ 3 ].x, modelMatrix[ 3 ].z );
+  float bbWindMask = 1.0;
 #endif
   float hFrac = clamp( position.y, 0.0, 1.0 );
   float bend = hFrac * hFrac;
+  bend *= bbWindMask;
   transformed.x += bend * uWindStrength * (
     sin( uWindTime * 3.4 + bbWindOriginXZ.x * 0.55 + bbWindOriginXZ.y * 0.42 ) +
     0.45 * sin( uWindTime * 6.7 + bbWindOriginXZ.x * 1.1 ) +
@@ -535,22 +545,26 @@ export function applyBillboardCelShaderPatch(
   shader.vertexShader = shader.vertexShader
     .replace(
       uvParsAnchor,
-      `${uvParsAnchor}\nattribute vec4 aUvRect;\nvarying vec2 vBbQuadUv;\nuniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindSwayMask;`,
+      `${uvParsAnchor}\nattribute vec4 aUvRect;\n#ifdef USE_INSTANCING\nattribute float aWindMask;\n#endif\nvarying vec2 vBbQuadUv;\nvarying float vUvFlipX;\nvarying float vWindMask;\nuniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindSwayMask;`,
     )
     .replace(
       uvVertAnchor,
-      `${uvVertAnchor}\n  vBbQuadUv = uv;\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+      `${uvVertAnchor}\n  vBbQuadUv = uv;\n  vUvFlipX = aUvRect.z < -0.00001 ? -1.0 : 1.0;\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
     )
     .replace(
       beginVertAnchor,
       `${beginVertAnchor}
 #ifdef USE_INSTANCING
   vec2 bbWindOriginXZ = vec2( instanceMatrix[ 3 ].x, instanceMatrix[ 3 ].z );
+  float bbWindMask = aWindMask;
 #else
   vec2 bbWindOriginXZ = vec2( modelMatrix[ 3 ].x, modelMatrix[ 3 ].z );
+  float bbWindMask = 1.0;
 #endif
+  vWindMask = bbWindMask;
   float hFrac = clamp( position.y, 0.0, 1.0 );
   float bend = hFrac * hFrac * uWindSwayMask;
+  bend *= bbWindMask;
   transformed.x += bend * uWindStrength * (
     sin( uWindTime * 3.4 + bbWindOriginXZ.x * 0.55 + bbWindOriginXZ.y * 0.42 ) +
     0.45 * sin( uWindTime * 6.7 + bbWindOriginXZ.x * 1.1 ) +
@@ -761,7 +775,8 @@ function createDynamicBillboardBatch(
   castShadow: boolean,
 ): DynamicBillboardBatchBuffers {
   const heroCount = heroItem !== null ? 1 : 0;
-  const heroAnimCount = heroItem !== null && heroItem.animated ? 1 : 0;
+  // Hero slot 0 is exclusively driven by `setSneakPose()`, never clobbered by 3 Hz static anim parity.
+  const heroAnimCount = 0;
 
   let staticTotal = 0;
   let staticAnimTotal = 0;
@@ -778,6 +793,14 @@ function createDynamicBillboardBatch(
   const uvAttr = new THREE.InstancedBufferAttribute(uvArray, 4);
   uvAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aUvRect', uvAttr);
+
+  const windMaskArray = new Float32Array(totalCap);
+  windMaskArray.fill(1.0);
+  if (heroCount > 0) {
+    windMaskArray[0] = 0.0;
+  }
+  const windMaskAttr = new THREE.InstancedBufferAttribute(windMaskArray, 1);
+  geo.setAttribute('aWindMask', windMaskAttr);
 
   const mesh = new THREE.InstancedMesh(geo, material, totalCap);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -817,20 +840,6 @@ function createDynamicBillboardBatch(
     uvArray[1] = f0.v0;
     uvArray[2] = f0.u1 - f0.u0;
     uvArray[3] = f0.v1 - f0.v0;
-
-    if (heroItem.animated) {
-      const f1 = heroItem.frame1;
-      animIndices[0] = 0;
-      animFrame0Rects[0] = f0.u0;
-      animFrame0Rects[1] = f0.v0;
-      animFrame0Rects[2] = f0.u1 - f0.u0;
-      animFrame0Rects[3] = f0.v1 - f0.v0;
-
-      animFrame1Rects[0] = f1.u0;
-      animFrame1Rects[1] = f1.v0;
-      animFrame1Rects[2] = f1.u1 - f1.u0;
-      animFrame1Rects[3] = f1.v1 - f1.v0;
-    }
   }
 
   return {
@@ -962,13 +971,18 @@ function buildStaticLintelPlaqueBatch(
   anim: StaticAnimatedBatch;
 } {
   const count = plaques.length;
+  const plaqueCap = Math.max(1, count);
   const geo = createCenterPivotedPlaqueGeometry();
-  const uvArray = new Float32Array(Math.max(1, count) * 4);
+  const uvArray = new Float32Array(plaqueCap * 4);
   const uvAttr = new THREE.InstancedBufferAttribute(uvArray, 4);
   uvAttr.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aUvRect', uvAttr);
 
-  const mesh = new THREE.InstancedMesh(geo, material, Math.max(1, count));
+  const windMaskArray = new Float32Array(plaqueCap);
+  windMaskArray.fill(1.0);
+  geo.setAttribute('aWindMask', new THREE.InstancedBufferAttribute(windMaskArray, 1));
+
+  const mesh = new THREE.InstancedMesh(geo, material, plaqueCap);
   mesh.count = count;
   mesh.name = 'nookLintelPlaques';
   mesh.castShadow = false;
@@ -1193,19 +1207,19 @@ export function buildBramblesBillboards(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: true },
-    'brambles-billboard-cel-shadow-v5',
+    'brambles-billboard-cel-shadow-v6',
   );
   const floraStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: true, yawFollow: true },
-    'brambles-billboard-cel-flora-v5',
+    'brambles-billboard-cel-flora-v6',
   );
   const plaqueStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: false },
-    'brambles-billboard-cel-plaque-v5',
+    'brambles-billboard-cel-plaque-v6',
   );
 
   const shadowDepthMat = new THREE.MeshDepthMaterial({
@@ -1220,7 +1234,7 @@ export function buildBramblesBillboards(
       uWindTime: sharedCelUniforms.uWindTime,
       uWindStrength: sharedCelUniforms.uWindStrength,
     },
-    'brambles-billboard-depth-v2',
+    'brambles-billboard-depth-v3',
   );
 
   const plaqueDepthMat = new THREE.MeshDepthMaterial({
@@ -1235,7 +1249,7 @@ export function buildBramblesBillboards(
       uWindTime: sharedCelUniforms.uWindTime,
       uWindStrength: { value: 0.0 },
     },
-    'brambles-billboard-plaque-depth-v2',
+    'brambles-billboard-plaque-depth-v3',
   );
 
   const w = heightfield.width;
@@ -1637,6 +1651,15 @@ export function buildBramblesBillboards(
     discOut[15] = 1;
   }
 
+  discMesh.matrixAutoUpdate = false;
+  discMesh.updateMatrix();
+  shadowBatch.mesh.matrixAutoUpdate = false;
+  shadowBatch.mesh.updateMatrix();
+  floraBatch.mesh.matrixAutoUpdate = false;
+  floraBatch.mesh.updateMatrix();
+  plaqueBatch.mesh.matrixAutoUpdate = false;
+  plaqueBatch.mesh.updateMatrix();
+
   group.add(discMesh);
   group.add(shadowBatch.mesh);
   group.add(floraBatch.mesh);
@@ -1658,15 +1681,32 @@ export function buildBramblesBillboards(
     const indices = batch.animIndices;
     const src = frameParity === 0 ? batch.animFrame0Rects : batch.animFrame1Rects;
     const dst = batch.uvAttr.array as Float32Array;
+    // Coalesce nearby animated instances (gap <= 8) into compact bufferSubData update ranges
+    let runStart = -1;
+    let runEnd = -1;
     for (let i = 0; i < animCount; i++) {
-      const instIdx = indices[i] * 4;
+      const idx = indices[i];
+      const instIdx = idx * 4;
       const srcIdx = i * 4;
       dst[instIdx] = src[srcIdx];
       dst[instIdx + 1] = src[srcIdx + 1];
       dst[instIdx + 2] = src[srcIdx + 2];
       dst[instIdx + 3] = src[srcIdx + 3];
+
+      if (runStart < 0) {
+        runStart = idx;
+        runEnd = idx + 1;
+      } else if (idx <= runEnd + 8) {
+        runEnd = idx + 1;
+      } else {
+        batch.uvAttr.addUpdateRange(runStart * 4, (runEnd - runStart) * 4);
+        runStart = idx;
+        runEnd = idx + 1;
+      }
     }
-    batch.uvAttr.addUpdateRange(0, batch.mesh.count * 4);
+    if (runStart >= 0) {
+      batch.uvAttr.addUpdateRange(runStart * 4, (runEnd - runStart) * 4);
+    }
     batch.uvAttr.needsUpdate = true;
   };
 
@@ -1817,6 +1857,143 @@ export function buildBramblesBillboards(
     26,
   );
 
+  const resolveSneakSpriteKey = (pose: SneakPose): SneakSpriteKey => {
+    if (pose.anim === 'roll') {
+      return 'sneak_roll';
+    }
+    if (pose.anim === 'hop' || pose.anim === 'run') {
+      const secondHalf = pose.frame >= 2;
+      if (pose.facing === 'n') {
+        return secondHalf ? 'sneak_n_run_b' : 'sneak_n_run';
+      }
+      if (pose.facing === 's') {
+        return secondHalf ? 'sneak_s_run_b' : 'sneak_s_run';
+      }
+      return secondHalf ? 'sneak_e_run_b' : 'sneak_e_run';
+    }
+    return pose.facing === 'n'
+      ? 'sneak_n_idle'
+      : pose.facing === 's'
+        ? 'sneak_s_idle'
+        : 'sneak_e_idle';
+  };
+
+  const setSneakPose = (pose: SneakPose): void => {
+    const spriteKey = resolveSneakSpriteKey(pose);
+    const entry =
+      typeof atlas.getSneakAnimSprite === 'function'
+        ? atlas.getSneakAnimSprite(spriteKey)
+        : sneakEntry;
+    const flipX = pose.facing === 'w';
+    const frameIdx = (pose.frame & 1) as 0 | 1;
+    const rect = entry.frames[frameIdx];
+
+    const targetBatch = sneakEntry.castsShadow ? shadowBatch : floraBatch;
+    const uvArr = targetBatch.uvAttr.array as Float32Array;
+    const nextU0 = Math.fround(flipX ? rect.u1 : rect.u0);
+    const nextV0 = Math.fround(rect.v0);
+    const nextUw = Math.fround(flipX ? -(rect.u1 - rect.u0) : rect.u1 - rect.u0);
+    const nextVh = Math.fround(rect.v1 - rect.v0);
+    if (uvArr[0] !== nextU0 || uvArr[1] !== nextV0 || uvArr[2] !== nextUw || uvArr[3] !== nextVh) {
+      uvArr[0] = nextU0;
+      uvArr[1] = nextV0;
+      uvArr[2] = nextUw;
+      uvArr[3] = nextVh;
+      targetBatch.uvAttr.addUpdateRange(0, 4);
+      targetBatch.uvAttr.needsUpdate = true;
+    }
+
+    const bx0 = pose.lx;
+    const by0 = pose.groundY + pose.airY;
+    const bz0 = pose.lz;
+    const sx0 = entry.worldW * pose.squashX;
+    const sy0 = entry.worldH * pose.squashY;
+
+    targetBatch.baseX[0] = bx0;
+    targetBatch.baseY[0] = by0;
+    targetBatch.baseZ[0] = bz0;
+    targetBatch.scaleX[0] = sx0;
+    targetBatch.scaleY[0] = sy0;
+
+    const qx = quat.x;
+    const qy = quat.y;
+    const qz = quat.z;
+    const qw = quat.w;
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wxQ = qw * x2;
+    const wyQ = qw * y2;
+    const wzQ = qw * z2;
+
+    const r00 = 1 - (yy + zz);
+    const r10 = xy + wzQ;
+    const r20 = xz - wyQ;
+    const r01 = xy - wzQ;
+    const r11 = 1 - (xx + zz);
+    const r21 = yz + wxQ;
+    const r02 = xz + wyQ;
+    const r12 = yz - wxQ;
+    const r22 = 1 - (xx + yy);
+
+    const lo = targetBatch.lateralOffset[0];
+    const uo = targetBatch.planeUpOffset[0];
+    const fo = targetBatch.forwardOffset[0];
+    const out = targetBatch.mesh.instanceMatrix.array;
+    out[0] = r00 * sx0;
+    out[1] = r10 * sx0;
+    out[2] = r20 * sx0;
+    out[3] = 0;
+    out[4] = r01 * sy0;
+    out[5] = r11 * sy0;
+    out[6] = r21 * sy0;
+    out[7] = 0;
+    out[8] = r02;
+    out[9] = r12;
+    out[10] = r22;
+    out[11] = 0;
+    out[12] = bx0 + r00 * lo + r01 * uo + r02 * fo;
+    out[13] = by0 + r10 * lo + r11 * uo + r12 * fo;
+    out[14] = bz0 + r20 * lo + r21 * uo + r22 * fo;
+    out[15] = 1;
+    targetBatch.mesh.instanceMatrix.addUpdateRange(0, 16);
+    targetBatch.mesh.instanceMatrix.needsUpdate = true;
+
+    if (sneakHasDisc) {
+      const isSideGallop =
+        (pose.anim === 'run' || pose.anim === 'hop') &&
+        (pose.facing === 'e' || pose.facing === 'w');
+      const baseShadowR = entry.shadowRadius * (isSideGallop ? 1.32 : 1.0);
+      const scaledRadius = baseShadowR / (1 + Math.max(0, pose.airY) * 1.15);
+      discOut[0] = scaledRadius;
+      discOut[1] = 0;
+      discOut[2] = 0;
+      discOut[3] = 0;
+      discOut[4] = 0;
+      discOut[5] = 1;
+      discOut[6] = 0;
+      discOut[7] = 0;
+      discOut[8] = 0;
+      discOut[9] = 0;
+      discOut[10] = scaledRadius;
+      discOut[11] = 0;
+      discOut[12] = pose.lx;
+      discOut[13] = pose.groundY + 0.015;
+      discOut[14] = pose.lz;
+      discOut[15] = 1;
+      if (discMesh.count > 0) {
+        discMesh.instanceMatrix.addUpdateRange(0, 16);
+        discMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  };
+
   const setSneakWorldPos = (wx: number, wy: number): void => {
     const local = worldToLocal(map.window, wx, wy);
     const isIntX = Math.abs(local.lx - Math.round(local.lx)) < 1e-4;
@@ -1828,26 +2005,17 @@ export function buildBramblesBillboards(
     const tileLy = Math.max(0, Math.min(Math.max(0, h - 1), Math.floor(pz)));
     const groundY = w > 0 && h > 0 ? surfaceYAt(tileLx, tileLy) : 0;
 
-    const targetBatch = sneakEntry.castsShadow ? shadowBatch : floraBatch;
-    targetBatch.baseX[0] = px;
-    targetBatch.baseY[0] = groundY;
-    targetBatch.baseZ[0] = pz;
-
-    targetBatch.mesh.instanceMatrix.array[12] = px;
-    targetBatch.mesh.instanceMatrix.array[13] = groundY;
-    targetBatch.mesh.instanceMatrix.array[14] = pz;
-    targetBatch.mesh.instanceMatrix.addUpdateRange(0, 16);
-    targetBatch.mesh.instanceMatrix.needsUpdate = true;
-
-    if (sneakHasDisc) {
-      discOut[12] = px;
-      discOut[13] = groundY + 0.015;
-      discOut[14] = pz;
-      if (discMesh.count > 0) {
-        discMesh.instanceMatrix.addUpdateRange(0, 16);
-        discMesh.instanceMatrix.needsUpdate = true;
-      }
-    }
+    setSneakPose({
+      lx: px,
+      lz: pz,
+      groundY,
+      airY: 0,
+      facing: 's',
+      anim: 'idle',
+      frame: 0,
+      squashX: 1,
+      squashY: 1,
+    });
   };
 
   let celEnabled = true;
@@ -1930,6 +2098,7 @@ export function buildBramblesBillboards(
     pointLightPositions,
     setCameraYaw,
     setSneakWorldPos,
+    setSneakPose,
     setCelShading,
     setSunDirection,
     setDayNightSample,

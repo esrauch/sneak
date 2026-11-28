@@ -14,7 +14,7 @@
  *   packed as `RGB = round((n * 0.5 + 0.5) * 255)`, with `A = 255` on cel-lit gouache interior pixels
  *   and `A = 0` on dark `INK` outline / pupil pixels and live emissive spark/flame cores!
  */
-import type { MapMarker, SpriteAtlasData, SpriteEntry, UvRect } from '../types';
+import type { MapMarker, SneakSpriteKey, SpriteAtlasData, SpriteEntry, UvRect } from '../types';
 import { INK, OBJ_PALETTES, type ObjPaletteId, type Rgb, hsl555 } from './palette';
 
 const GUTTER_PX = 2;
@@ -539,77 +539,714 @@ class PixelPainter {
 }
 
 // ============================================================================
-// 1. Hero Sprite: Sneak (36x36, 60° view, flat gouache leaf-hood cloak & 2-frame spark)
+// 1. Hero Sprites: Sneak — Upressed 48x48 Wind Waker HD port of microbomber's
+//    hand-pixelled mouse (Scale3x + corner smoothing + native 1px cel ink +
+//    smooth 48x48 3D dome normals; upright idle + 4-frame quadruped gallop + roll)
 // ============================================================================
 
-function buildSneakFrames(): [PixelBuf, PixelBuf] {
-  const w = 36;
-  const h = 36;
-  const make = (alt: boolean): PixelBuf => {
-    const p = new PixelPainter(w, h);
-    const cx = 17;
+const MICROBOMBER_MOUSE_PALETTE: Record<string, readonly [number, number, number]> = {
+  '1': C.goldHi, // live tail-tip spark
+  '2': C.pink, // pink ears, paws, nose
+  '3': C.fawn, // warm fawn fur
+  '4': C.woodMid, // brown shade & tail cord
+  '5': C.cream, // bright cream belly / white-hot spark
+  '6': C.ink, // crisp dark ink outline & eyes
+};
 
-    // Grounded soft peach-rose paws planted at y = 31..34 (ink outline lands on y = 35!)
-    p.ellipsoid(cx - 5.5, 33, 3.6, 2.0, C.pink, 0.25);
-    p.ellipsoid(cx + 5.5, 33, 3.6, 2.0, C.pink, 0.25);
-
-    // Fawn mouse legs & lower tunic hem
-    p.cylinderV(cx - 4.2, 26, 32, 2.4, 2.0, C.fawn, 0.08);
-    p.cylinderV(cx + 4.2, 26, 32, 2.4, 2.0, C.fawn, 0.08);
-
-    // Rounded woodland cloak cape & plump cream tunic torso
-    p.ellipsoid(cx, 22, 9.8, 7.6, C.leafMid, 0.14);
-    p.ellipsoid(cx, 23.5, 6.2, 6.2, C.cream, 0.16);
-
-    // Fawn paws / sleeves holding fuse-wand on right
-    p.ellipsoid(cx - 8.5, 22, 2.6, 2.4, C.fawn, 0.2);
-    p.ellipsoid(cx + 8.5, 21.5, 2.6, 2.4, C.fawn, 0.2);
-
-    // Diagonal honeyed-leather satchel strap & polished brass buckle
-    p.line(cx - 5, 17, cx + 5, 27, 1.35, C.woodMid, 'lit', 0.1, 0.25, 0.96);
-    p.beveledBox(cx - 1, 21, 3, 3, C.goldHi, 1);
-
-    // Big rounded mouse ears (fawn outer dome + flat peach inner cup)
-    p.ellipsoid(cx - 7.5, 6.5, 4.6, 4.6, C.fawn, 0.22);
-    p.ellipsoid(cx - 7.2, 7.0, 2.8, 2.8, C.pink, 0.15);
-    p.ellipsoid(cx + 7.5, 6.5, 4.6, 4.6, C.fawn, 0.22);
-    p.ellipsoid(cx + 7.2, 7.0, 2.8, 2.8, C.pink, 0.15);
-
-    // Sculpted Wind Waker leaf-hood crown & visor brow
-    p.foliageLobe(cx, 11.2, 8.8, 6.8, C.leafMid, cx, 10, 10, 0.4);
-    p.foliageLobe(cx, 8.2, 6.4, 3.2, C.limeHi, cx, 9, 9, 1.1);
-
-    // Warm fawn mouse cheeks & muzzle nestled inside hood
-    p.ellipsoid(cx, 13.8, 6.0, 4.6, C.fawn, 0.18);
-    p.ellipsoid(cx, 15.6, 3.4, 2.2, C.cream, 0.22);
-
-    // Crisp dark sepia-ink eyes (A = 0 so eyes stay dark & expressive in bright sun!) & pink nose
-    p.rect(cx - 3, 12, 2, 3, C.ink, 0, 0, 1, 0);
-    p.rect(cx + 2, 12, 2, 3, C.ink, 0, 0, 1, 0);
-    p.psetEmissive(cx - 3, 12, C.sparkWhite);
-    p.psetEmissive(cx + 2, 12, C.sparkWhite);
-    p.ellipsoid(cx + 0.3, 15.0, 1.5, 1.1, C.pinkShade, 0.35);
-
-    // Wooden fuse-stick held on right + 2-frame live golden-white spark (emissive A = 0!)
-    p.line(cx + 9, 22, cx + 13, 11, 1.1, C.woodMid, 'lit', 0.35, 0.25, 0.9);
-    const sx = cx + 13;
-    const sy = alt ? 9 : 10;
-    const sparkR = alt ? 3.2 : 2.5;
-    p.ellipsoid(sx, sy, sparkR, sparkR, alt ? C.orange : C.gold, 0.3, 0);
-    p.ellipsoid(sx, sy, sparkR - 1.0, sparkR - 1.0, C.goldHi, 0.3, 0);
-    p.psetEmissive(sx, sy, C.sparkWhite);
-    p.psetEmissive(sx - 2, sy, C.goldHi);
-    p.psetEmissive(sx + 2, sy, C.goldHi);
-    p.psetEmissive(sx, sy - 2, C.sparkWhite);
-    if (alt) {
-      p.psetEmissive(sx + 3, sy - 2, C.sparkWhite);
-      p.psetEmissive(sx - 2, sy - 3, C.goldHi);
-    }
-
-    p.outlineInk();
-    return p.toBuf();
+function scale3xGrid(src: string[][], w: number, h: number): string[][] {
+  const outW = w * 3;
+  const outH = h * 3;
+  const out: string[][] = Array.from({ length: outH }, () => new Array<string>(outW).fill('.'));
+  const at = (x: number, y: number): string => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return '.';
+    return src[y]?.[x] ?? '.';
   };
-  return [make(false), make(true)];
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const A = at(x - 1, y - 1);
+      const B = at(x, y - 1);
+      const C0 = at(x + 1, y - 1);
+      const D = at(x - 1, y);
+      const E = at(x, y);
+      const F = at(x + 1, y);
+      const G = at(x - 1, y + 1);
+      const H = at(x, y + 1);
+      const I = at(x + 1, y + 1);
+
+      let e0 = E;
+      let e1 = E;
+      let e2 = E;
+      let e3 = E;
+      const e4 = E;
+      let e5 = E;
+      let e6 = E;
+      let e7 = E;
+      let e8 = E;
+
+      if (B !== H && D !== F) {
+        e0 = D === B ? D : E;
+        e1 = (D === B && E !== C0) || (B === F && E !== A) ? B : E;
+        e2 = B === F ? F : E;
+        e3 = (D === B && E !== G) || (D === H && E !== A) ? D : E;
+        e5 = (B === F && E !== I) || (H === F && E !== C0) ? F : E;
+        e6 = D === H ? D : E;
+        e7 = (D === H && E !== I) || (H === F && E !== G) ? H : E;
+        e8 = H === F ? F : E;
+      }
+
+      const ox = x * 3;
+      const oy = y * 3;
+      const r0 = out[oy];
+      const r1 = out[oy + 1];
+      const r2 = out[oy + 2];
+      if (r0 && r1 && r2) {
+        r0[ox] = e0;
+        r0[ox + 1] = e1;
+        r0[ox + 2] = e2;
+        r1[ox] = e3;
+        r1[ox + 1] = e4;
+        r1[ox + 2] = e5;
+        r2[ox] = e6;
+        r2[ox + 1] = e7;
+        r2[ox + 2] = e8;
+      }
+    }
+  }
+
+  return out;
+}
+
+function rasterizeMicrobomberMouse(rows: readonly string[]): PixelBuf {
+  const srcW = 16;
+  const srcH = 16;
+  const outW = 48;
+  const outH = 48;
+
+  const rawAt = (x: number, y: number): string => {
+    if (x < 0 || y < 0 || x >= srcW || y >= srcH) return '.';
+    return rows[y]?.[x] ?? '.';
+  };
+
+  // Pass 1: Separate body interior colors from outer '6' outline, internal creases, eyes, and tail spark
+  const bodyGrid: string[][] = Array.from({ length: srcH }, () =>
+    new Array<string>(srcW).fill('.'),
+  );
+  const eyeCoords: Array<{ gx: number; gy: number }> = [];
+  const sparkCoords: Array<{ gx: number; gy: number; hot: boolean }> = [];
+  const creaseCoords: Array<{ gx: number; gy: number }> = [];
+
+  for (let gy = 0; gy < srcH; gy++) {
+    const bodyRow = bodyGrid[gy];
+    if (!bodyRow) continue;
+    for (let gx = 0; gx < srcW; gx++) {
+      const ch = rawAt(gx, gy);
+      if (ch === '.') {
+        continue;
+      }
+
+      const up = rawAt(gx, gy - 1);
+      const dn = rawAt(gx, gy + 1);
+      const lt = rawAt(gx - 1, gy);
+      const rt = rawAt(gx + 1, gy);
+
+      // Detect white-hot tail spark ('5' isolated from body fur '3'/'2')
+      if (ch === '1') {
+        sparkCoords.push({ gx, gy, hot: false });
+        continue;
+      }
+      if (ch === '5') {
+        const touchesBody =
+          up === '3' ||
+          dn === '3' ||
+          lt === '3' ||
+          rt === '3' ||
+          up === '2' ||
+          dn === '2' ||
+          lt === '2' ||
+          rt === '2';
+        if (!touchesBody) {
+          sparkCoords.push({ gx, gy, hot: true });
+          continue;
+        }
+      }
+
+      if (ch === '6') {
+        // Expressive eye pixel: '6' flanked by fawn fur '3' on left and right
+        if (lt === '3' && rt === '3') {
+          eyeCoords.push({ gx, gy });
+          bodyRow[gx] = '3';
+          continue;
+        }
+
+        const touchesAir = up === '.' || dn === '.' || lt === '.' || rt === '.';
+        if (!touchesAir) {
+          // Internal seam/crease (e.g. ear/head divider or tucked paw split)
+          creaseCoords.push({ gx, gy });
+        }
+
+        // Fill outline slot with nearest interior color only if adjacent to body interior
+        // (keeps exact 16x16 silhouette while letting Scale3x smooth curves before 1px outlineInk!)
+        const neigh = [
+          dn,
+          up,
+          lt,
+          rt,
+          rawAt(gx - 1, gy - 1),
+          rawAt(gx + 1, gy - 1),
+          rawAt(gx - 1, gy + 1),
+          rawAt(gx + 1, gy + 1),
+        ];
+        let fill = '.';
+        for (let i = 0; i < neigh.length; i++) {
+          const n = neigh[i] ?? '.';
+          if (n === '3' || n === '2' || n === '5' || n === '4') {
+            fill = n;
+            break;
+          }
+        }
+        // Only fill inner creases (not outer air-adjacent border pixels) so silhouette stays tight and cute!
+        bodyRow[gx] = touchesAir ? '.' : fill;
+        continue;
+      }
+
+      bodyRow[gx] = ch;
+    }
+  }
+
+  // Pass 2: AdvMAME Scale3x (16x16 -> 48x48) for crisp, smooth diagonal curves without staircase blocks
+  const scaled = scale3xGrid(bodyGrid, srcW, srcH);
+
+  // Pass 3: Single gentle 48x48 corner-rounding pass on the outer silhouette (eliminates remaining 3px steps)
+  const smooth: string[][] = scaled.map((r) => r.slice());
+  const sAt = (x: number, y: number): string => {
+    if (x < 0 || y < 0 || x >= outW || y >= outH) return '.';
+    return scaled[y]?.[x] ?? '.';
+  };
+  for (let y = 1; y < outH - 1; y++) {
+    const smoothRow = smooth[y];
+    if (!smoothRow) continue;
+    for (let x = 1; x < outW - 1; x++) {
+      const c = sAt(x, y);
+      const u = sAt(x, y - 1);
+      const d = sAt(x, y + 1);
+      const l = sAt(x - 1, y);
+      const r = sAt(x + 1, y);
+      if (c === '.') {
+        // Fill concave 90° air notch if two orthogonal neighbors are solid body
+        if (u !== '.' && l !== '.' && d === '.' && r === '.') smoothRow[x] = u;
+        else if (u !== '.' && r !== '.' && d === '.' && l === '.') smoothRow[x] = u;
+        else if (d !== '.' && l !== '.' && u === '.' && r === '.') smoothRow[x] = d;
+        else if (d !== '.' && r !== '.' && u === '.' && l === '.') smoothRow[x] = d;
+      } else {
+        // Shave sharp 1px protruding stair-corner only if surrounded by air on 2 adjacent sides + opposite
+        let airCount = 0;
+        if (u === '.') airCount++;
+        if (d === '.') airCount++;
+        if (l === '.') airCount++;
+        if (r === '.') airCount++;
+        if (airCount >= 3 && c !== '4') {
+          smoothRow[x] = '.';
+        }
+      }
+    }
+  }
+
+  // Shift down by 2px so feet + 1px ink outline plant right on y = 47 (ground contact!)
+  let maxSolidY = 0;
+  for (let y = 0; y < outH; y++) {
+    for (let x = 0; x < outW; x++) {
+      if ((smooth[y]?.[x] ?? '.') !== '.') {
+        maxSolidY = y;
+      }
+    }
+  }
+  const shiftY = Math.max(0, Math.min(3, outH - 2 - maxSolidY));
+
+  // Compute body centroid & extents in 48x48 space for smooth Wind Waker 3D dome normals
+  let minX = outW;
+  let maxX = -1;
+  let minY = outH;
+  let maxY = -1;
+  for (let y = 0; y < outH; y++) {
+    for (let x = 0; x < outW; x++) {
+      const ch = smooth[y]?.[x] ?? '.';
+      if (ch === '2' || ch === '3' || ch === '4' || ch === '5') {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const cx = minX <= maxX ? (minX + maxX) * 0.5 : 23.5;
+  const cy = minY <= maxY ? (minY + maxY) * 0.5 : 30.0;
+  const rx = Math.max(7, (maxX - minX) * 0.5 + 3);
+  const ry = Math.max(7, (maxY - minY) * 0.5 + 3);
+
+  const p = new PixelPainter(outW, outH);
+
+  // Paint smoothed 48x48 interior gouache + smooth 3D dome normals (A = 255)
+  for (let y = 0; y < outH; y++) {
+    const dy = y + shiftY;
+    if (dy < 0 || dy >= outH) continue;
+    for (let x = 0; x < outW; x++) {
+      const ch = smooth[y]?.[x] ?? '.';
+      if (ch === '.') continue;
+      const rgb = MICROBOMBER_MOUSE_PALETTE[ch];
+      if (!rgb) continue;
+
+      const u = Math.max(-1, Math.min(1, (x - cx) / rx));
+      const v = Math.max(-1, Math.min(1, (y - cy) / ry));
+      const nx = u * 0.72;
+      const ny = -v * 0.65 + 0.22;
+      const nz = Math.sqrt(Math.max(0.18, 1 - nx * nx - Math.min(0.8, ny * ny)));
+      p.pset(x, dy, rgb, nx, ny, nz);
+    }
+  }
+
+  // Paint thin 1px internal cel creases (ear/brow/paw separators) in crisp sepia ink (A = 0)
+  for (let i = 0; i < creaseCoords.length; i++) {
+    const cr = creaseCoords[i];
+    if (!cr) continue;
+    const cx0 = cr.gx * 3 + 1;
+    const cy0 = cr.gy * 3 + 1 + shiftY;
+    p.psetInk(cx0, cy0, C.ink);
+    // Connect horizontally if adjacent crease exists to keep lines continuous
+    if (rawAt(cr.gx + 1, cr.gy) === '6') {
+      p.psetInk(cx0 + 1, cy0, C.ink);
+      p.psetInk(cx0 + 2, cy0, C.ink);
+    }
+    if (rawAt(cr.gx, cr.gy + 1) === '6') {
+      p.psetInk(cx0, cy0 + 1, C.ink);
+      p.psetInk(cx0, cy0 + 2, C.ink);
+    }
+  }
+
+  // Paint crisp 2x3 expressive eyes with 1px white specular glint (A = 0)
+  for (let i = 0; i < eyeCoords.length; i++) {
+    const eye = eyeCoords[i];
+    if (!eye) continue;
+    const ex = eye.gx * 3 + 1;
+    const ey = eye.gy * 3 + shiftY;
+    p.rect(ex, ey, 2, 3, C.ink, 0, 0, 1, 0);
+    p.psetEmissive(ex, ey, C.sparkWhite);
+  }
+
+  // Native 1px crisp Wind Waker espresso-ink outer outline around the smooth 48x48 silhouette!
+  p.outlineInk();
+
+  // Paint crisp glowing tail-tip spark (diamond star, emissive A = 0) on top
+  for (let i = 0; i < sparkCoords.length; i++) {
+    const sp = sparkCoords[i];
+    if (!sp) continue;
+    const sx = sp.gx * 3 + 1;
+    const sy = sp.gy * 3 + 1 + shiftY;
+    const core = sp.hot ? C.sparkWhite : C.goldHi;
+    const halo = sp.hot ? C.goldHi : C.orange;
+    p.psetEmissive(sx, sy, core);
+    p.psetEmissive(sx - 1, sy, halo);
+    p.psetEmissive(sx + 1, sy, halo);
+    p.psetEmissive(sx, sy - 1, halo);
+    p.psetEmissive(sx, sy + 1, halo);
+  }
+
+  return p.toBuf();
+}
+
+function buildSneakSouthIdleFrames(): [PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '..66......66....',
+      '..626....626.1..',
+      '..6226666226.4..',
+      '...66333366..4..',
+      '...63333336..4..',
+      '...63633636.4...',
+      '....632236..4...',
+      '...63255236.4...',
+      '...635555364....',
+      '....6333364.....',
+      '...626..626.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '..66......66....',
+      '..626....626.5..',
+      '..6226666226.4..',
+      '...66333366..4..',
+      '...63333336..4..',
+      '...63433436.4...',
+      '....632236..4...',
+      '...63255236.4...',
+      '...635555364....',
+      '....6333364.....',
+      '...626..626.....',
+    ]),
+  ];
+}
+
+function buildSneakSouthGallopFrames(): [PixelBuf, PixelBuf, PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......1........',
+      '.......4........',
+      '.....664666.....',
+      '...6663333666...',
+      '...6263333626...',
+      '...6226666226...',
+      '....66333366....',
+      '....63633636....',
+      '.....632236.....',
+      '....626..66.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......5........',
+      '.......4........',
+      '.....664666.....',
+      '...6663333666...',
+      '...6263333626...',
+      '...6226666226...',
+      '....66333366....',
+      '....63633636....',
+      '.....632236.....',
+      '.....62..26.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......1........',
+      '.......4........',
+      '.....664666.....',
+      '...6663333666...',
+      '...6263333626...',
+      '...6226666226...',
+      '....66333366....',
+      '....63633636....',
+      '.....632236.....',
+      '.....66..626....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......1........',
+      '.......4........',
+      '.....664666.....',
+      '...6663333666...',
+      '...6263333626...',
+      '...6226666226...',
+      '....66333366....',
+      '....63633636....',
+      '.....632236.....',
+      '.....626626.....',
+    ]),
+  ];
+}
+
+function buildSneakNorthIdleFrames(): [PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '..66......66....',
+      '..626....626....',
+      '..6226666226....',
+      '...66333366.....',
+      '...63333336.1...',
+      '...63333336.4...',
+      '....633336..4...',
+      '...63333336.4...',
+      '...633333364....',
+      '....6333364.....',
+      '...626..626.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '..66......66....',
+      '..626....626....',
+      '..6226666226....',
+      '...66333366.....',
+      '...63333336.5...',
+      '...63333336.4...',
+      '....633336..4...',
+      '...63333336.4...',
+      '...633333364....',
+      '....6333364.....',
+      '...626..626.....',
+    ]),
+  ];
+}
+
+function buildSneakNorthGallopFrames(): [PixelBuf, PixelBuf, PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....66....66....',
+      '...6226..6226...',
+      '...6666666666...',
+      '....63333336....',
+      '...6333333336...',
+      '...6333133336...',
+      '...6333433336...',
+      '....63343336....',
+      '....626..66.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....66....66....',
+      '...6226..6226...',
+      '...6666666666...',
+      '....63333336....',
+      '...6333333336...',
+      '...6333533336...',
+      '...6333433336...',
+      '....66266266....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....66....66....',
+      '...6226..6226...',
+      '...6666666666...',
+      '....63333336....',
+      '...6333333336...',
+      '...6333133336...',
+      '...6333433336...',
+      '....63343336....',
+      '....66..626.....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....66....66....',
+      '...6226..6226...',
+      '...6666666666...',
+      '....63333336....',
+      '...6333333336...',
+      '...6333133336...',
+      '...6333433336...',
+      '....62666626....',
+    ]),
+  ];
+}
+
+function buildSneakEastIdleFrames(): [PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....666.........',
+      '...62226........',
+      '...6222666......',
+      '...66263336.....',
+      '....66333636....',
+      '....633333326...',
+      '.....6333366....',
+      '..1..633556.....',
+      '..4.6333526.....',
+      '...4633356......',
+      '.....62.26......',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '....666.........',
+      '...62226........',
+      '...6222666......',
+      '...66263336.....',
+      '....66333636....',
+      '....633333326...',
+      '.....6333366....',
+      '..5..633556.....',
+      '..4.6333526.....',
+      '...4633356......',
+      '.....62.26......',
+    ]),
+  ];
+}
+
+function buildSneakEastGallopFrames(): [PixelBuf, PixelBuf, PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.........66.....',
+      '........6226....',
+      '1...666662266...',
+      '4..63333333336..',
+      '.4633333333636..',
+      '..6333333333326.',
+      '..63555553366...',
+      '.626.....626....',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.........66.....',
+      '........6226....',
+      '1...666662266...',
+      '4..63333333336..',
+      '.4633333333636..',
+      '..6333333333326.',
+      '...635555366....',
+      '...6266626......',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.........66.....',
+      '........6226....',
+      '5...666662266...',
+      '4..63333333336..',
+      '.4633333333636..',
+      '..6333333333326.',
+      '..63555553366...',
+      '626.......626...',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.........66.....',
+      '........6226....',
+      '1...666662266...',
+      '4..63333333336..',
+      '.4633333333636..',
+      '..6333333333326.',
+      '...635555366....',
+      '....626626......',
+    ]),
+  ];
+}
+
+function buildSneakRollFrames(): [PixelBuf, PixelBuf] {
+  return [
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.....66.........',
+      '....6226666.....',
+      '....62633336....',
+      '....663333336...',
+      '...6333553336...',
+      '...6335553346...',
+      '...6333533346...',
+      '....63333346....',
+      '.....66666641...',
+    ]),
+    rasterizeMicrobomberMouse([
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '...14666666.....',
+      '....64333336....',
+      '...6433353336...',
+      '...6433555336...',
+      '...6333553336...',
+      '...633333366....',
+      '....63333626....',
+      '.....6666226....',
+      '.........66.....',
+    ]),
+  ];
 }
 
 // ============================================================================
@@ -1860,8 +2497,22 @@ export function buildSpriteAtlas(): SpriteAtlasData {
     specs.push({ id, frames, worldW, worldH, shadowRadius, castsShadow });
   };
 
-  // 1. Sneak hero
-  addSpec('sneak', buildSneakFrames(), 1.15, 1.25, 0.42, true);
+  // 1. Sneak hero (exact microbomber pixel-art mouse: upright idle + 4-frame quadruped gallop + roll)
+  const sneakSouthIdleFrames = buildSneakSouthIdleFrames();
+  const sneakSouthGallop = buildSneakSouthGallopFrames();
+  const sneakNorthGallop = buildSneakNorthGallopFrames();
+  const sneakEastGallop = buildSneakEastGallopFrames();
+  addSpec('sneak', sneakSouthIdleFrames, 1.25, 1.25, 0.42, true);
+  addSpec('sneak_s_idle', sneakSouthIdleFrames, 1.25, 1.25, 0.42, true);
+  addSpec('sneak_s_run', [sneakSouthGallop[0], sneakSouthGallop[1]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_s_run_b', [sneakSouthGallop[2], sneakSouthGallop[3]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_n_idle', buildSneakNorthIdleFrames(), 1.25, 1.25, 0.42, true);
+  addSpec('sneak_n_run', [sneakNorthGallop[0], sneakNorthGallop[1]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_n_run_b', [sneakNorthGallop[2], sneakNorthGallop[3]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_e_idle', buildSneakEastIdleFrames(), 1.25, 1.25, 0.42, true);
+  addSpec('sneak_e_run', [sneakEastGallop[0], sneakEastGallop[1]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_e_run_b', [sneakEastGallop[2], sneakEastGallop[3]], 1.25, 1.25, 0.42, true);
+  addSpec('sneak_roll', buildSneakRollFrames(), 1.25, 1.25, 0.42, true);
 
   // 2. Woodland trees (sizes 2, 3, 4 x variants 0, 1, 2)
   const treeDims: Record<number, { worldW: number; worldH: number; shadow: number }> = {
@@ -2057,6 +2708,9 @@ export function buildSpriteAtlas(): SpriteAtlasData {
 
   const getSneakSprite = (): SpriteEntry => sprites.sneak ?? fallbackEntry;
 
+  const getSneakAnimSprite = (key: SneakSpriteKey): SpriteEntry =>
+    sprites[key] ?? sprites.sneak_s_idle ?? fallbackEntry;
+
   const getTreeSprite = (size: number, variant: number): SpriteEntry => {
     const clampedSize = size >= 4 ? 4 : size === 3 ? 3 : 2;
     const v = ((Math.floor(variant) % 3) + 3) % 3;
@@ -2133,5 +2787,6 @@ export function buildSpriteAtlas(): SpriteAtlasData {
     getMarkerSprite,
     getBombCrestSprite,
     getSneakSprite,
+    getSneakAnimSprite,
   };
 }

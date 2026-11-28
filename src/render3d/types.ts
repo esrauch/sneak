@@ -196,6 +196,33 @@ export interface TerrainAtlasData {
   resolveBuildingUv(key: BuildingFaceKey): UvRect;
 }
 
+export type SneakFacing4 = 's' | 'n' | 'e' | 'w';
+export type SneakAnimKind = 'idle' | 'run' | 'roll' | 'hop';
+
+export type SneakSpriteKey =
+  | 'sneak_s_idle'
+  | 'sneak_s_run'
+  | 'sneak_s_run_b'
+  | 'sneak_n_idle'
+  | 'sneak_n_run'
+  | 'sneak_n_run_b'
+  | 'sneak_e_idle'
+  | 'sneak_e_run'
+  | 'sneak_e_run_b'
+  | 'sneak_roll';
+
+export interface SneakPose {
+  lx: number;
+  lz: number;
+  groundY: number;
+  airY: number;
+  facing: SneakFacing4;
+  anim: SneakAnimKind;
+  frame: 0 | 1 | 2 | 3;
+  squashX: number;
+  squashY: number;
+}
+
 export interface SpriteEntry {
   frames: readonly [UvRect, UvRect];
   worldW: number;
@@ -219,4 +246,5 @@ export interface SpriteAtlasData {
   getMarkerSprite(marker: MapMarker): SpriteEntry | null;
   getBombCrestSprite(bombType: string): SpriteEntry | null;
   getSneakSprite(): SpriteEntry;
+  getSneakAnimSprite(key: SneakSpriteKey): SpriteEntry;
 }
