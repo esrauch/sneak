@@ -146,12 +146,6 @@ const HUD_STYLES = `
 .brambles-slider-wrap input.brambles-time-slider {
   width: 82px;
 }
-.brambles-pitch-val {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  min-width: 28px;
-  text-align: right;
-  color: #f5dea0;
-}
 .brambles-time-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-width: 98px;
@@ -205,9 +199,6 @@ export class InspectorHud {
   private readonly statsEl: HTMLDivElement;
   private readonly bookmarkBtns: HTMLButtonElement[] = [];
   private readonly zoomBtns = new Map<ZoomPreset, HTMLButtonElement>();
-  private readonly perspOrthoBtn: HTMLButtonElement;
-  private readonly pitchSlider: HTMLInputElement;
-  private readonly pitchValEl: HTMLSpanElement;
   private readonly dayNightPlayBtn: HTMLButtonElement;
   private readonly timeSlider: HTMLInputElement;
   private readonly timeValEl: HTMLSpanElement;
@@ -241,7 +232,7 @@ export class InspectorHud {
     titleGroup.className = 'brambles-hud-title-group';
     const titleEl = document.createElement('span');
     titleEl.className = 'brambles-hud-title';
-    titleEl.textContent = '1. The Brambles — 60° Diorama';
+    titleEl.textContent = '1. The Brambles — 60° Ortho Diorama';
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
     subEl.textContent =
@@ -269,37 +260,7 @@ export class InspectorHud {
 
     controlsRow.appendChild(this.makeSep());
 
-    // [Persp 28° | Ortho]
-    this.perspOrthoBtn = this.makePill('Persp 28° | Ortho', () => {
-      const next = this.orchestrator.getStats().projection === 'persp' ? 'ortho' : 'persp';
-      this.orchestrator.setProjection(next, true);
-    });
-    controlsRow.appendChild(this.perspOrthoBtn);
-
-    // Pitch slider 35°-75° + [60°] reset
-    const sliderWrap = document.createElement('label');
-    sliderWrap.className = 'brambles-slider-wrap';
-    const sliderLabel = document.createElement('span');
-    sliderLabel.textContent = 'Pitch';
-    this.pitchSlider = document.createElement('input');
-    this.pitchSlider.type = 'range';
-    this.pitchSlider.min = '35';
-    this.pitchSlider.max = '75';
-    this.pitchSlider.step = '0.5';
-    this.pitchSlider.value = '60';
-    this.pitchValEl = document.createElement('span');
-    this.pitchValEl.className = 'brambles-pitch-val';
-    this.pitchValEl.textContent = '60°';
-    this.pitchSlider.addEventListener('input', () => {
-      const deg = Number(this.pitchSlider.value);
-      this.orchestrator.setPitch(deg, true, true);
-    });
-    const reset60Btn = this.makePill('60°', () => {
-      this.orchestrator.setPitch(60, false, true);
-    });
-    sliderWrap.append(sliderLabel, this.pitchSlider, this.pitchValEl);
-
-    // Day/Night Iteration Bar right beside Pitch: [⏸/▶] + Time scrubber + Dawn / Noon / Sunset / Night
+    // Day/Night Iteration Bar: [⏸/▶] + Time scrubber + Dawn / Noon / Sunset / Night
     const dayNightGroup = document.createElement('div');
     dayNightGroup.className = 'brambles-daynight-group';
 
@@ -344,7 +305,7 @@ export class InspectorHud {
       dayNightGroup.appendChild(btn);
     }
 
-    controlsRow.append(sliderWrap, reset60Btn, dayNightGroup);
+    controlsRow.appendChild(dayNightGroup);
 
     controlsRow.appendChild(this.makeSep());
 
@@ -500,13 +461,6 @@ export class InspectorHud {
         btn.classList.toggle('is-active', stats.zoomPreset === p);
       }
     }
-
-    this.perspOrthoBtn.textContent =
-      stats.projection === 'persp' ? 'Persp 28° · Ortho' : 'Persp 28° · [Ortho]';
-    this.perspOrthoBtn.classList.toggle('is-active', stats.projection === 'ortho');
-
-    this.pitchSlider.value = String(stats.pitchDeg);
-    this.pitchValEl.textContent = `${Math.round(stats.pitchDeg)}°`;
 
     this.dayNightPlayBtn.textContent = stats.dayNightPlaying ? '⏸' : '▶';
     this.dayNightPlayBtn.classList.toggle('is-active', stats.dayNightPlaying);

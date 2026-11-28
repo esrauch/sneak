@@ -118,7 +118,7 @@ describe('buildBramblesBuildings (3D blocky architectural structures)', () => {
     expect(plaqueMesh!.count).toBeGreaterThanOrEqual(20);
 
     const beforeYaw = new Float32Array(plaqueMesh!.instanceMatrix.array);
-    billboards.setCameraAngles(60, THREE.MathUtils.degToRad(22));
+    billboards.setCameraYaw(THREE.MathUtils.degToRad(22));
     const afterYaw = plaqueMesh!.instanceMatrix.array;
 
     for (let i = 0; i < beforeYaw.length; i++) {

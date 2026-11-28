@@ -3,12 +3,7 @@ import { buildSpriteAtlas } from './art/sprites60';
 import { buildTerrainAtlas } from './art/terrainTiles';
 import { type BillboardsHandle, buildBramblesBillboards } from './billboards';
 import { type Buildings3DHandle, buildBramblesBuildings } from './buildings3d';
-import {
-  Camera60Controller,
-  type Camera60State,
-  type ProjectionMode,
-  type ZoomPreset,
-} from './camera60';
+import { Camera60Controller, type Camera60State, type ZoomPreset } from './camera60';
 import { type DayNightSample, evaluateDayNightCycle, formatTimeOfDay } from './dayNight';
 import { loadBramblesData } from './mapLoader';
 import { type OverlaysHandle, buildBramblesOverlays } from './overlays';
@@ -67,7 +62,6 @@ export interface BramblesRenderStats {
   snowBlend: number;
   snowCover: number;
   lightningFlash: number;
-  projection: ProjectionMode;
   zoomPreset: ZoomPreset | null;
   span: number;
   targetWx: number;
@@ -274,8 +268,8 @@ export class BramblesSceneOrchestrator {
     }
 
     this.cameraCtrl = new Camera60Controller(map, this.heightfield, this.renderer.domElement, {
-      onAnglesChange: (pitchDeg, yawRad) => {
-        this.billboards.setCameraAngles(pitchDeg, yawRad);
+      onYawChange: (yawRad) => {
+        this.billboards.setCameraYaw(yawRad);
         this.shadowForceDirty = true;
       },
       onStateChange: (_state: Camera60State) => {
@@ -440,20 +434,6 @@ export class BramblesSceneOrchestrator {
     }
   }
 
-  public setProjection(mode: ProjectionMode, renderImmediate = false): void {
-    this.cameraCtrl.setProjection(mode);
-    if (renderImmediate) {
-      this.renderOnce();
-    }
-  }
-
-  public setPitch(deg: number, snapNear60 = false, renderImmediate = false): void {
-    this.cameraCtrl.setPitch(deg, snapNear60);
-    if (renderImmediate) {
-      this.renderOnce();
-    }
-  }
-
   public setTimeOfDay(hours: number): void {
     if (!Number.isFinite(hours)) return;
     this.timeOfDayHours = ((hours % 24) + 24) % 24;
@@ -581,7 +561,6 @@ export class BramblesSceneOrchestrator {
       snowBlend: Number(weatherState.snowBlend.toFixed(3)),
       snowCover: Number(weatherState.snowCover.toFixed(3)),
       lightningFlash: Number(weatherState.lightningFlash.toFixed(3)),
-      projection: camState.projection,
       zoomPreset: camState.zoomPreset,
       span: Number(camState.span.toFixed(1)),
       targetWx: Number(camState.targetWx.toFixed(1)),
@@ -611,7 +590,7 @@ export class BramblesSceneOrchestrator {
     this.overlays.update(this.elapsedSec);
     this.updateLightingForTarget();
 
-    this.renderer.render(this.scene, this.cameraCtrl.activeCamera);
+    this.renderer.render(this.scene, this.cameraCtrl.camera);
     this.lastDrawCalls = this.renderer.info.render.calls;
     this.lastTriangles = this.renderer.info.render.triangles;
 
@@ -632,7 +611,7 @@ export class BramblesSceneOrchestrator {
     this.billboards.update(this.elapsedSec);
     this.overlays.update(this.elapsedSec);
     this.updateLightingForTarget();
-    this.renderer.render(this.scene, this.cameraCtrl.activeCamera);
+    this.renderer.render(this.scene, this.cameraCtrl.camera);
     this.lastDrawCalls = this.renderer.info.render.calls;
     this.lastTriangles = this.renderer.info.render.triangles;
     this.emitStats();
@@ -902,13 +881,10 @@ export class BramblesSceneOrchestrator {
   private updateLightingForTarget(): void {
     const state = this.cameraCtrl.getState();
 
-    // 1. Cull instanced billboards & contact shadows + terrain crease LOD to visible camera ground rect
+    // 1. Cull instanced billboards & contact shadows + terrain crease LOD to visible 60° ortho camera ground rect
     const aspect = Math.max(0.4, this.viewportWidth / Math.max(1, this.viewportHeight));
-    const pitchScale =
-      Math.sin(THREE.MathUtils.degToRad(60)) /
-      Math.max(0.55, Math.sin(THREE.MathUtils.degToRad(state.pitchDeg)));
-    const rawHalfH = state.span * 0.68 * pitchScale + 12;
-    const rawHalfW = state.span * aspect * 0.62 + 12;
+    const rawHalfH = state.span * 0.58 + 12;
+    const rawHalfW = state.span * aspect * 0.55 + 12;
     const absCosY = Math.abs(Math.cos(state.yawRad));
     const absSinY = Math.abs(Math.sin(state.yawRad));
     const halfW = rawHalfW * absCosY + rawHalfH * absSinY;

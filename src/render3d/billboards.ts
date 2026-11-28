@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { NookLintelAnchor } from './buildings3d';
+import { CAMERA_PITCH_DEG } from './camera60';
 import {
   buildPatchedLightsFragmentBegin,
   type CelShaderPatchTarget,
@@ -36,7 +37,7 @@ export interface BillboardsHandle {
     intensity: number;
     distance: number;
   }>;
-  setCameraAngles(pitchDeg: number, yawRad: number): void;
+  setCameraYaw(yawRad: number): void;
   setSneakWorldPos(wx: number, wy: number): void;
   setCelShading(enabled: boolean): void;
   setSunDirection(sunDir: THREE.Vector3): void;
@@ -1643,7 +1644,7 @@ export function buildBramblesBillboards(
 
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const quat = new THREE.Quaternion();
-  let currentPitchDeg = Number.NaN;
+  const fixedBillboardTiltX = -(Math.PI / 2 - THREE.MathUtils.degToRad(CAMERA_PITCH_DEG));
   let currentYawRad = Number.NaN;
   let lastFrameParity = -1;
 
@@ -1792,24 +1793,22 @@ export function buildBramblesBillboards(
     }
   };
 
-  const setCameraAngles = (pitchDeg: number, yawRad: number): void => {
-    if (Math.abs(pitchDeg - currentPitchDeg) < 1e-5 && Math.abs(yawRad - currentYawRad) < 1e-5) {
+  const setCameraYaw = (yawRad: number): void => {
+    if (Math.abs(yawRad - currentYawRad) < 1e-5) {
       return;
     }
-    currentPitchDeg = pitchDeg;
     currentYawRad = yawRad;
     sharedCelUniforms.uCameraYaw.value = yawRad;
 
-    const pitchRad = THREE.MathUtils.degToRad(pitchDeg);
-    euler.set(-(Math.PI / 2 - pitchRad), yawRad, 0, 'YXZ');
+    euler.set(fixedBillboardTiltX, yawRad, 0, 'YXZ');
     quat.setFromEuler(euler);
 
     updateBatchMatricesForAngles(shadowBatch, quat);
     updateBatchMatricesForAngles(floraBatch, quat);
   };
 
-  // Initialize default 60° pitch, 0 yaw and default 1x Play window around ▲1 Old Oak / Sneak
-  setCameraAngles(60, 0);
+  // Initialize fixed 60° pitch, 0 yaw and default 1x Play window around ▲1 Old Oak / Sneak
+  setCameraYaw(0);
   updateVisibleWindow(
     sneakClampedLx - 38,
     sneakClampedLx + 38,
@@ -1929,7 +1928,7 @@ export function buildBramblesBillboards(
   return {
     group,
     pointLightPositions,
-    setCameraAngles,
+    setCameraYaw,
     setSneakWorldPos,
     setCelShading,
     setSunDirection,

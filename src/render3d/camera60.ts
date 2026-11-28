@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { type BramblesHeightfield, type BramblesMapData, worldToLocal } from './types';
 
 export type ZoomPreset = '1x' | '0.5x' | '0.25x' | 'map';
-export type ProjectionMode = 'persp' | 'ortho';
+
+export const CAMERA_PITCH_DEG = 60;
 
 export const ZOOM_PRESET_SPANS: Record<ZoomPreset, number> = {
   '1x': 26,
@@ -11,12 +12,12 @@ export const ZOOM_PRESET_SPANS: Record<ZoomPreset, number> = {
   map: 290,
 };
 
-const FOV_DEG = 28;
+const PITCH_RAD = THREE.MathUtils.degToRad(CAMERA_PITCH_DEG);
+const SIN_PITCH = Math.sin(PITCH_RAD);
+const COS_PITCH = Math.cos(PITCH_RAD);
+
 const MIN_SPAN = 14;
 const MAX_SPAN = 320;
-const MIN_PITCH_DEG = 35;
-const MAX_PITCH_DEG = 75;
-const DEFAULT_PITCH_DEG = 60;
 const MAX_YAW_RAD = THREE.MathUtils.degToRad(30);
 const FLY_DURATION_SEC = 0.35;
 
@@ -30,11 +31,10 @@ export interface Camera60State {
   yawRad: number;
   span: number;
   zoomPreset: ZoomPreset | null;
-  projection: ProjectionMode;
 }
 
 export interface Camera60Callbacks {
-  onAnglesChange?: (pitchDeg: number, yawRad: number) => void;
+  onYawChange?: (yawRad: number) => void;
   onStateChange?: (state: Camera60State) => void;
   onToggleHud?: () => void;
   onBookmarkShortcut?: (index: number) => void;
@@ -68,22 +68,19 @@ function closestZoomPreset(span: number): ZoomPreset | null {
 }
 
 export class Camera60Controller {
-  public readonly perspCamera: THREE.PerspectiveCamera;
-  public readonly orthoCamera: THREE.OrthographicCamera;
+  public readonly camera: THREE.OrthographicCamera;
 
   private readonly map: BramblesMapData;
   private readonly heightfield: BramblesHeightfield;
   private readonly domElement: HTMLElement;
   private readonly callbacks: Camera60Callbacks;
 
-  private projectionMode: ProjectionMode = 'persp';
   private aspect = 16 / 9;
 
   private targetLx: number;
   private targetLz: number;
   private targetY = 0;
 
-  private pitchDeg = DEFAULT_PITCH_DEG;
   private yawRad = 0;
   private desiredYawRad = 0;
 
@@ -118,8 +115,7 @@ export class Camera60Controller {
     this.domElement = domElement;
     this.callbacks = callbacks;
 
-    this.perspCamera = new THREE.PerspectiveCamera(FOV_DEG, this.aspect, 1, 1800);
-    this.orthoCamera = new THREE.OrthographicCamera(-20, 20, 12, -12, 0.5, 1800);
+    this.camera = new THREE.OrthographicCamera(-20, 20, 12, -12, 0.5, 1800);
 
     const initLocal = worldToLocal(map.window, 90, 562);
     this.targetLx = this.clampLx(initLocal.lx + 0.5);
@@ -134,20 +130,20 @@ export class Camera60Controller {
     this.onPointerMoveBound = (ev) => this.handlePointerMove(ev);
     this.onPointerUpBound = (ev) => this.handlePointerUp(ev);
 
-    window.addEventListener('keydown', this.onKeyDownBound);
-    window.addEventListener('keyup', this.onKeyUpBound);
-    window.addEventListener('blur', this.onBlurBound);
-    domElement.addEventListener('wheel', this.onWheelBound, { passive: false });
-    domElement.addEventListener('pointerdown', this.onPointerDownBound);
-    window.addEventListener('pointermove', this.onPointerMoveBound);
-    window.addEventListener('pointerup', this.onPointerUpBound);
-    window.addEventListener('pointercancel', this.onPointerUpBound);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', this.onKeyDownBound);
+      window.addEventListener('keyup', this.onKeyUpBound);
+      window.addEventListener('blur', this.onBlurBound);
+      window.addEventListener('pointermove', this.onPointerMoveBound);
+      window.addEventListener('pointerup', this.onPointerUpBound);
+      window.addEventListener('pointercancel', this.onPointerUpBound);
+    }
+    if (typeof domElement.addEventListener === 'function') {
+      domElement.addEventListener('wheel', this.onWheelBound, { passive: false });
+      domElement.addEventListener('pointerdown', this.onPointerDownBound);
+    }
 
     this.syncCameraTransforms();
-  }
-
-  public get activeCamera(): THREE.Camera {
-    return this.projectionMode === 'persp' ? this.perspCamera : this.orthoCamera;
   }
 
   public getState(): Camera60State {
@@ -157,11 +153,10 @@ export class Camera60Controller {
       targetY: this.targetY,
       targetWx: this.map.window.wx0 + this.targetLx,
       targetWy: this.map.window.wy0 + this.targetLz,
-      pitchDeg: this.pitchDeg,
+      pitchDeg: CAMERA_PITCH_DEG,
       yawRad: this.yawRad,
       span: this.span,
       zoomPreset: this.activePreset,
-      projection: this.projectionMode,
     };
   }
 
@@ -172,30 +167,11 @@ export class Camera60Controller {
     this.syncCameraTransforms();
   }
 
-  public setProjection(mode: ProjectionMode): void {
-    if (this.projectionMode === mode) return;
-    this.projectionMode = mode;
-    this.syncCameraTransforms();
-    this.notifyState();
-  }
-
-  public setPitch(deg: number, snapNear60 = false): void {
-    let clamped = THREE.MathUtils.clamp(deg, MIN_PITCH_DEG, MAX_PITCH_DEG);
-    if (snapNear60 && Math.abs(clamped - DEFAULT_PITCH_DEG) <= 1.2) {
-      clamped = DEFAULT_PITCH_DEG;
-    }
-    if (Math.abs(clamped - this.pitchDeg) < 1e-5) return;
-    this.pitchDeg = clamped;
-    this.syncCameraTransforms();
-    this.callbacks.onAnglesChange?.(this.pitchDeg, this.yawRad);
-    this.notifyState();
-  }
-
   public resetNorth(): void {
     this.desiredYawRad = 0;
     this.yawRad = 0;
     this.syncCameraTransforms();
-    this.callbacks.onAnglesChange?.(this.pitchDeg, this.yawRad);
+    this.callbacks.onYawChange?.(this.yawRad);
     this.notifyState();
   }
 
@@ -264,7 +240,7 @@ export class Camera60Controller {
   public update(dtSec: number): void {
     const dt = Math.min(0.1, Math.max(0, dtSec));
     let moved = false;
-    let anglesChanged = false;
+    let yawChanged = false;
 
     // 1. Eased 350ms fly-to animation
     if (this.fly !== null) {
@@ -340,7 +316,7 @@ export class Camera60Controller {
         this.yawRad = this.desiredYawRad;
       }
       moved = true;
-      anglesChanged = true;
+      yawChanged = true;
     }
 
     // Smooth ground height tracking so panning across cliffs doesn't pop vertically
@@ -354,22 +330,26 @@ export class Camera60Controller {
 
     if (moved) {
       this.syncCameraTransforms();
-      if (anglesChanged) {
-        this.callbacks.onAnglesChange?.(this.pitchDeg, this.yawRad);
+      if (yawChanged) {
+        this.callbacks.onYawChange?.(this.yawRad);
       }
       this.notifyState();
     }
   }
 
   public dispose(): void {
-    window.removeEventListener('keydown', this.onKeyDownBound);
-    window.removeEventListener('keyup', this.onKeyUpBound);
-    window.removeEventListener('blur', this.onBlurBound);
-    this.domElement.removeEventListener('wheel', this.onWheelBound);
-    this.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
-    window.removeEventListener('pointermove', this.onPointerMoveBound);
-    window.removeEventListener('pointerup', this.onPointerUpBound);
-    window.removeEventListener('pointercancel', this.onPointerUpBound);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.onKeyDownBound);
+      window.removeEventListener('keyup', this.onKeyUpBound);
+      window.removeEventListener('blur', this.onBlurBound);
+      window.removeEventListener('pointermove', this.onPointerMoveBound);
+      window.removeEventListener('pointerup', this.onPointerUpBound);
+      window.removeEventListener('pointercancel', this.onPointerUpBound);
+    }
+    if (typeof this.domElement.removeEventListener === 'function') {
+      this.domElement.removeEventListener('wheel', this.onWheelBound);
+      this.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
+    }
   }
 
   private clampLx(lx: number): number {
@@ -387,46 +367,28 @@ export class Camera60Controller {
   }
 
   private syncCameraTransforms(): void {
-    const pitchRad = THREE.MathUtils.degToRad(this.pitchDeg);
-    const sinPitch = Math.sin(pitchRad);
-    const cosPitch = Math.cos(pitchRad);
-
-    // View-plane vertical height so `span` ground tiles fit North-to-South at current pitch
-    const viewHeight = this.span * sinPitch;
-    const halfFovRad = THREE.MathUtils.degToRad(FOV_DEG * 0.5);
-    const distance = (viewHeight * 0.5) / Math.tan(halfFovRad);
-
-    const horizDist = distance * cosPitch;
-    const camX = this.targetLx + Math.sin(this.yawRad) * horizDist;
-    const camY = this.targetY + distance * sinPitch;
-    const camZ = this.targetLz + Math.cos(this.yawRad) * horizDist;
-
-    const near = Math.max(0.5, distance * 0.08);
-    const far = distance + 480;
-
-    this.perspCamera.fov = FOV_DEG;
-    this.perspCamera.aspect = this.aspect;
-    this.perspCamera.near = near;
-    this.perspCamera.far = far;
-    this.perspCamera.position.set(camX, camY, camZ);
-    this.perspCamera.up.set(0, 1, 0);
-    this.perspCamera.lookAt(this.targetLx, this.targetY, this.targetLz);
-    this.perspCamera.updateProjectionMatrix();
-    this.perspCamera.updateMatrixWorld();
-
+    // View-plane vertical height so `span` ground tiles fit North-to-South at fixed 60° pitch
+    const viewHeight = this.span * SIN_PITCH;
     const halfH = viewHeight * 0.5;
     const halfW = halfH * this.aspect;
-    this.orthoCamera.left = -halfW;
-    this.orthoCamera.right = halfW;
-    this.orthoCamera.top = halfH;
-    this.orthoCamera.bottom = -halfH;
-    this.orthoCamera.near = 0.5;
-    this.orthoCamera.far = distance + 550;
-    this.orthoCamera.position.set(camX, camY, camZ);
-    this.orthoCamera.up.set(0, 1, 0);
-    this.orthoCamera.lookAt(this.targetLx, this.targetY, this.targetLz);
-    this.orthoCamera.updateProjectionMatrix();
-    this.orthoCamera.updateMatrixWorld();
+
+    const distance = Math.max(120, this.span * 2.2);
+    const horizDist = distance * COS_PITCH;
+    const camX = this.targetLx + Math.sin(this.yawRad) * horizDist;
+    const camY = this.targetY + distance * SIN_PITCH;
+    const camZ = this.targetLz + Math.cos(this.yawRad) * horizDist;
+
+    this.camera.left = -halfW;
+    this.camera.right = halfW;
+    this.camera.top = halfH;
+    this.camera.bottom = -halfH;
+    this.camera.near = 0.5;
+    this.camera.far = distance + 550;
+    this.camera.position.set(camX, camY, camZ);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.targetLx, this.targetY, this.targetLz);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
   }
 
   private notifyState(): void {
@@ -522,9 +484,9 @@ export class Camera60Controller {
     this.lastPointerY = ev.clientY;
     if (dxPx === 0 && dyPx === 0) return;
 
-    const viewH = Math.max(1, this.domElement.clientHeight || window.innerHeight);
-    const pitchRad = THREE.MathUtils.degToRad(this.pitchDeg);
-    const viewHeightUnits = this.span * Math.sin(pitchRad);
+    const fallbackH = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const viewH = Math.max(1, this.domElement.clientHeight || fallbackH);
+    const viewHeightUnits = this.span * SIN_PITCH;
 
     // Dragging cursor right moves ground right -> camera target shifts left (-dx)
     // Dragging cursor down moves ground down -> camera target shifts North (-dy / sinPitch)

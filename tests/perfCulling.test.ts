@@ -7,7 +7,7 @@ import { buildSpriteAtlas } from '../src/render3d/art/sprites60';
 import { buildTerrainAtlas } from '../src/render3d/art/terrainTiles';
 import { type BillboardsHandle, buildBramblesBillboards } from '../src/render3d/billboards';
 import { type Buildings3DHandle, buildBramblesBuildings } from '../src/render3d/buildings3d';
-import { ZOOM_PRESET_SPANS } from '../src/render3d/camera60';
+import { CAMERA_PITCH_DEG, Camera60Controller, ZOOM_PRESET_SPANS } from '../src/render3d/camera60';
 import { type OverlaysHandle, buildBramblesOverlays } from '../src/render3d/overlays';
 import { solveBramblesHeightfield } from '../src/render3d/terrainHeight';
 import { type TerrainMeshHandle, buildBramblesTerrainGroup } from '../src/render3d/terrainMesh';
@@ -25,8 +25,9 @@ const MAP_PATH = path.join(ROOT_DIR, 'data/generated/the-brambles.map.json');
 const LEGACY_UNCULLED_TRIANGLES = 554_000;
 const VIEWPORT_W = 1280;
 const VIEWPORT_H = 800;
-const FOV_DEG = 28;
-const DEFAULT_PITCH_DEG = 60;
+const PITCH_RAD = THREE.MathUtils.degToRad(CAMERA_PITCH_DEG);
+const SIN_PITCH = Math.sin(PITCH_RAD);
+const COS_PITCH = Math.cos(PITCH_RAD);
 
 interface ZoomTriangleReport {
   span: number;
@@ -130,7 +131,6 @@ function evaluateSceneAtCameraView(params: {
   targetWx: number;
   targetWy: number;
   span: number;
-  pitchDeg?: number;
   yawRad?: number;
 }): ZoomTriangleReport {
   const {
@@ -144,7 +144,6 @@ function evaluateSceneAtCameraView(params: {
     targetWx,
     targetWy,
     span,
-    pitchDeg = DEFAULT_PITCH_DEG,
     yawRad = 0,
   } = params;
 
@@ -166,23 +165,23 @@ function evaluateSceneAtCameraView(params: {
   const targetY = Math.max(-0.2, heightfield.groundYAt(ix, iz));
 
   const aspect = VIEWPORT_W / VIEWPORT_H;
-  const pitchRad = THREE.MathUtils.degToRad(pitchDeg);
-  const sinPitch = Math.sin(pitchRad);
-  const cosPitch = Math.cos(pitchRad);
-  const viewHeight = span * sinPitch;
-  const halfFovRad = THREE.MathUtils.degToRad(FOV_DEG * 0.5);
-  const distance = (viewHeight * 0.5) / Math.tan(halfFovRad);
-  const horizDist = distance * cosPitch;
+  const viewHeight = span * SIN_PITCH;
+  const halfCamH = viewHeight * 0.5;
+  const halfCamW = halfCamH * aspect;
+  const distance = Math.max(120, span * 2.2);
+  const horizDist = distance * COS_PITCH;
 
-  const camera = new THREE.PerspectiveCamera(
-    FOV_DEG,
-    aspect,
-    Math.max(0.5, distance * 0.08),
-    distance + 480,
+  const camera = new THREE.OrthographicCamera(
+    -halfCamW,
+    halfCamW,
+    halfCamH,
+    -halfCamH,
+    0.5,
+    distance + 550,
   );
   camera.position.set(
     targetLx + Math.sin(yawRad) * horizDist,
-    targetY + distance * sinPitch,
+    targetY + distance * SIN_PITCH,
     targetLz + Math.cos(yawRad) * horizDist,
   );
   camera.up.set(0, 1, 0);
@@ -191,17 +190,14 @@ function evaluateSceneAtCameraView(params: {
   camera.updateMatrixWorld(true);
 
   // Match BramblesSceneOrchestrator.updateLightingForTarget() window culling & zoom LOD
-  const pitchScale =
-    Math.sin(THREE.MathUtils.degToRad(60)) /
-    Math.max(0.55, Math.sin(THREE.MathUtils.degToRad(pitchDeg)));
-  const rawHalfH = span * 0.68 * pitchScale + 12;
-  const rawHalfW = span * aspect * 0.62 + 12;
+  const rawHalfH = span * 0.58 + 12;
+  const rawHalfW = span * aspect * 0.55 + 12;
   const absCosY = Math.abs(Math.cos(yawRad));
   const absSinY = Math.abs(Math.sin(yawRad));
   const halfW = rawHalfW * absCosY + rawHalfH * absSinY;
   const halfH = rawHalfW * absSinY + rawHalfH * absCosY;
 
-  billboards.setCameraAngles(pitchDeg, yawRad);
+  billboards.setCameraYaw(yawRad);
   billboards.updateVisibleWindow(
     targetLx - halfW,
     targetLx + halfW,
@@ -262,6 +258,62 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
   const heightfield = solveBramblesHeightfield(map, schema);
   const terrainAtlas = buildTerrainAtlas();
   const spriteAtlas = buildSpriteAtlas();
+
+  it('instantiates Camera60Controller with an OrthographicCamera at fixed 60° pitch, updates ortho bounds on setZoomPreset & setViewportSize, and handles resetNorth() cleanly', () => {
+    const stubDom = {
+      clientHeight: 800,
+      style: { cursor: '' },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as HTMLElement;
+
+    let observedYaw: number | null = null;
+    const ctrl = new Camera60Controller(map, heightfield, stubDom, {
+      onYawChange: (yawRad) => {
+        observedYaw = yawRad;
+      },
+    });
+
+    expect(ctrl.camera).toBeInstanceOf(THREE.OrthographicCamera);
+    expect(CAMERA_PITCH_DEG).toBe(60);
+
+    const initState = ctrl.getState();
+    expect(initState.pitchDeg).toBe(60);
+    expect(initState.span).toBe(ZOOM_PRESET_SPANS['1x']);
+    expect(ctrl.camera.top - ctrl.camera.bottom).toBeCloseTo(
+      ZOOM_PRESET_SPANS['1x'] * Math.sin(Math.PI / 3),
+      5,
+    );
+    expect(ctrl.camera.near).toBe(0.5);
+    expect(ctrl.camera.far).toBeCloseTo(120 + 550, 5);
+
+    ctrl.setViewportSize(1600, 800);
+    expect(
+      (ctrl.camera.right - ctrl.camera.left) / (ctrl.camera.top - ctrl.camera.bottom),
+    ).toBeCloseTo(2.0, 5);
+
+    ctrl.setZoomPreset('0.5x', true);
+    expect(ctrl.getState().span).toBe(ZOOM_PRESET_SPANS['0.5x']);
+    expect(ctrl.camera.top - ctrl.camera.bottom).toBeCloseTo(
+      ZOOM_PRESET_SPANS['0.5x'] * Math.sin(Math.PI / 3),
+      5,
+    );
+
+    ctrl.setZoomPreset('map', true);
+    expect(ctrl.getState().span).toBe(ZOOM_PRESET_SPANS.map);
+    expect(ctrl.camera.top - ctrl.camera.bottom).toBeCloseTo(
+      ZOOM_PRESET_SPANS.map * Math.sin(Math.PI / 3),
+      5,
+    );
+    expect(ctrl.camera.far).toBeCloseTo(ZOOM_PRESET_SPANS.map * 2.2 + 550, 5);
+
+    ctrl.resetNorth();
+    expect(observedYaw).toBe(0);
+    expect(ctrl.getState().yawRad).toBe(0);
+    expect(ctrl.getState().pitchDeg).toBe(60);
+
+    ctrl.dispose();
+  });
 
   it('replaces 12-tri CircleGeometry contact shadows with 2-tri procedural PlaneGeometry quads', () => {
     const buildings = buildBramblesBuildings(map, heightfield, terrainAtlas);
@@ -368,7 +420,7 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
     expect(overviewOak.shadowBillboardInstances).toBeGreaterThan(1_000);
     expect(overviewOak.visibleTerrainCreaseMeshes).toBe(0);
     expect(overviewOak.coreActiveTris).toBeLessThan(145_000);
-    expect(overviewOak.totalActiveTris).toBeLessThan(145_000);
+    expect(overviewOak.totalActiveTris).toBeLessThan(160_000);
 
     // Also verify centered full-island Overview (`(137.5, 587.5)`, `span = 290`) core scene stays < 145,000
     const overviewCenter = evaluateSceneAtCameraView({

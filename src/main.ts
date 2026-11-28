@@ -5,15 +5,13 @@ import {
   BramblesSceneOrchestrator,
   type WeatherMode,
 } from './render3d/bramblesRenderer';
-import { type ProjectionMode, type ZoomPreset } from './render3d/camera60';
+import { type ZoomPreset } from './render3d/camera60';
 import { InspectorHud } from './ui/inspectorHud';
 
 export interface BramblesWindowApi {
   readonly bookmarks: readonly BookmarkSpec[];
   jumpToBookmark(idx: number): BookmarkSpec | null;
   setZoom(z: ZoomPreset | 'overview' | number): void;
-  setProjection(mode: ProjectionMode): void;
-  setPitch(deg: number): void;
   setTimeOfDay(hours: number): void;
   getTimeOfDay(): number;
   setDayNightPlaying(playing: boolean): void;
@@ -47,7 +45,7 @@ async function boot(): Promise<void> {
   loadingEl.style.cssText =
     'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;' +
     'color:#e8dfc4;font-size:14px;letter-spacing:0.04em;background:#121914;z-index:30;';
-  loadingEl.textContent = 'Building 1. The Brambles (60° Diorama)...';
+  loadingEl.textContent = 'Building 1. The Brambles (60° Ortho Diorama)...';
   appEl.appendChild(loadingEl);
 
   try {
@@ -59,8 +57,6 @@ async function boot(): Promise<void> {
       bookmarks: BRAMBLES_BOOKMARKS,
       jumpToBookmark: (idx: number) => orchestrator.flyToBookmark(idx, true),
       setZoom: (z: ZoomPreset | 'overview' | number) => orchestrator.setZoom(z, true),
-      setProjection: (mode: ProjectionMode) => orchestrator.setProjection(mode, true),
-      setPitch: (deg: number) => orchestrator.setPitch(deg, false, true),
       setTimeOfDay: (hours: number) => orchestrator.setTimeOfDay(hours),
       getTimeOfDay: () => orchestrator.getTimeOfDay(),
       setDayNightPlaying: (playing: boolean) => orchestrator.setDayNightPlaying(playing),
