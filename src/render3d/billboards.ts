@@ -41,6 +41,7 @@ export interface BillboardsHandle {
   setCelShading(enabled: boolean): void;
   setSunDirection(sunDir: THREE.Vector3): void;
   setDayNightSample(sample: DayNightSample): void;
+  setWindState(elapsedSec: number, windStrength: number): void;
   /** Culls instanced billboards & contact shadows to [minLx..maxLx, minLy..maxLy] + zoom LOD. */
   updateVisibleWindow(
     minLx: number,
@@ -63,6 +64,8 @@ export interface BillboardCelSharedUniforms {
   uCelShadowTint?: { value: THREE.Vector3 };
   uCelRimTint?: { value: THREE.Vector3 };
   uPointGlowScale?: { value: number };
+  uWindTime?: { value: number };
+  uWindStrength?: { value: number };
 }
 
 export interface BillboardCelRoleOptions {
@@ -368,14 +371,54 @@ function createCenterPivotedPlaqueGeometry(): THREE.PlaneGeometry {
   return geo;
 }
 
-function applyBillboardDepthUvPatch(material: THREE.MeshDepthMaterial, cacheKey: string): void {
+function applyBillboardDepthUvPatch(
+  material: THREE.MeshDepthMaterial,
+  windUniforms: { uWindTime: { value: number }; uWindStrength: { value: number } },
+  cacheKey: string,
+): void {
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniforms.uWindTime;
+    shader.uniforms.uWindStrength = windUniforms.uWindStrength;
+
+    const uvParsAnchor = '#include <uv_pars_vertex>';
+    const uvVertAnchor = '#include <uv_vertex>';
+    const beginVertAnchor = '#include <begin_vertex>';
+
+    if (
+      !shader.vertexShader.includes(uvParsAnchor) ||
+      !shader.vertexShader.includes(uvVertAnchor) ||
+      !shader.vertexShader.includes(beginVertAnchor)
+    ) {
+      throw new Error(
+        'Billboard MeshDepthMaterial vertexShader missing expected UV/begin #include anchors',
+      );
+    }
+
     shader.vertexShader = shader.vertexShader
-      .replace('#include <uv_pars_vertex>', '#include <uv_pars_vertex>\nattribute vec4 aUvRect;')
       .replace(
-        '#include <uv_vertex>',
-        '#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif',
+        uvParsAnchor,
+        `${uvParsAnchor}\nattribute vec4 aUvRect;\nuniform float uWindTime;\nuniform float uWindStrength;`,
+      )
+      .replace(
+        uvVertAnchor,
+        `${uvVertAnchor}\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+      )
+      .replace(
+        beginVertAnchor,
+        `${beginVertAnchor}
+#ifdef USE_INSTANCING
+  vec2 bbWindOriginXZ = vec2( instanceMatrix[ 3 ].x, instanceMatrix[ 3 ].z );
+#else
+  vec2 bbWindOriginXZ = vec2( modelMatrix[ 3 ].x, modelMatrix[ 3 ].z );
+#endif
+  float hFrac = clamp( position.y, 0.0, 1.0 );
+  float bend = hFrac * hFrac;
+  transformed.x += bend * uWindStrength * (
+    sin( uWindTime * 3.4 + bbWindOriginXZ.x * 0.55 + bbWindOriginXZ.y * 0.42 ) +
+    0.45 * sin( uWindTime * 6.7 + bbWindOriginXZ.x * 1.1 ) +
+    0.35
+  );`,
       );
   };
 }
@@ -422,17 +465,25 @@ export function applyBillboardCelShaderPatch(
     value: new THREE.Vector3(0.22, 0.28, 0.34),
   };
   shader.uniforms.uPointGlowScale = sharedUniforms.uPointGlowScale ?? { value: 1.0 };
+  shader.uniforms.uWindTime = sharedUniforms.uWindTime ?? { value: 0.0 };
+  shader.uniforms.uWindStrength = sharedUniforms.uWindStrength ?? { value: 0.0 };
+  shader.uniforms.uWindSwayMask = { value: role.yawFollow ? 1.0 : 0.0 };
   shader.uniforms.uIsFlora = { value: role.isFlora ? 1.0 : 0.0 };
   shader.uniforms.uYawFollow = { value: role.yawFollow ? 1.0 : 0.0 };
 
   const uvParsAnchor = '#include <uv_pars_vertex>';
   const uvVertAnchor = '#include <uv_vertex>';
+  const beginVertAnchor = '#include <begin_vertex>';
   const parsAnchor = '#include <lights_physical_pars_fragment>';
   const beginAnchor = '#include <lights_fragment_begin>';
 
-  if (!shader.vertexShader.includes(uvParsAnchor) || !shader.vertexShader.includes(uvVertAnchor)) {
+  if (
+    !shader.vertexShader.includes(uvParsAnchor) ||
+    !shader.vertexShader.includes(uvVertAnchor) ||
+    !shader.vertexShader.includes(beginVertAnchor)
+  ) {
     throw new Error(
-      'Billboard MeshStandardMaterial vertexShader missing expected UV #include anchors',
+      'Billboard MeshStandardMaterial vertexShader missing expected UV/begin #include anchors',
     );
   }
   if (!shader.fragmentShader.includes(parsAnchor) || !shader.fragmentShader.includes(beginAnchor)) {
@@ -442,10 +493,29 @@ export function applyBillboardCelShaderPatch(
   }
 
   shader.vertexShader = shader.vertexShader
-    .replace(uvParsAnchor, `${uvParsAnchor}\nattribute vec4 aUvRect;`)
+    .replace(
+      uvParsAnchor,
+      `${uvParsAnchor}\nattribute vec4 aUvRect;\nuniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindSwayMask;`,
+    )
     .replace(
       uvVertAnchor,
       `${uvVertAnchor}\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+    )
+    .replace(
+      beginVertAnchor,
+      `${beginVertAnchor}
+#ifdef USE_INSTANCING
+  vec2 bbWindOriginXZ = vec2( instanceMatrix[ 3 ].x, instanceMatrix[ 3 ].z );
+#else
+  vec2 bbWindOriginXZ = vec2( modelMatrix[ 3 ].x, modelMatrix[ 3 ].z );
+#endif
+  float hFrac = clamp( position.y, 0.0, 1.0 );
+  float bend = hFrac * hFrac * uWindSwayMask;
+  transformed.x += bend * uWindStrength * (
+    sin( uWindTime * 3.4 + bbWindOriginXZ.x * 0.55 + bbWindOriginXZ.y * 0.42 ) +
+    0.45 * sin( uWindTime * 6.7 + bbWindOriginXZ.x * 1.1 ) +
+    0.35
+  );`,
     );
 
   const patchedBegin = buildPatchedLightsFragmentBegin();
@@ -1069,34 +1139,58 @@ export function buildBramblesBillboards(
     uCelShadowTint: { value: new THREE.Vector3(0.43, 0.54, 0.72) },
     uCelRimTint: { value: new THREE.Vector3(0.22, 0.28, 0.34) },
     uPointGlowScale: { value: 1.0 },
+    uWindTime: { value: 0.0 },
+    uWindStrength: { value: 0.018 },
   };
 
   const shadowStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: true },
-    'brambles-billboard-cel-shadow-v3',
+    'brambles-billboard-cel-shadow-v4',
   );
   const floraStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: true, yawFollow: true },
-    'brambles-billboard-cel-flora-v3',
+    'brambles-billboard-cel-flora-v4',
   );
   const plaqueStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: false },
-    'brambles-billboard-cel-plaque-v3',
+    'brambles-billboard-cel-plaque-v4',
   );
 
-  const depthMat = new THREE.MeshDepthMaterial({
+  const shadowDepthMat = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
     map: spriteTex,
     alphaTest: 0.5,
     side: THREE.DoubleSide,
   });
-  applyBillboardDepthUvPatch(depthMat, 'brambles-billboard-depth-v1');
+  applyBillboardDepthUvPatch(
+    shadowDepthMat,
+    {
+      uWindTime: sharedCelUniforms.uWindTime,
+      uWindStrength: sharedCelUniforms.uWindStrength,
+    },
+    'brambles-billboard-depth-v2',
+  );
+
+  const plaqueDepthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: spriteTex,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+  });
+  applyBillboardDepthUvPatch(
+    plaqueDepthMat,
+    {
+      uWindTime: sharedCelUniforms.uWindTime,
+      uWindStrength: { value: 0.0 },
+    },
+    'brambles-billboard-plaque-depth-v2',
+  );
 
   const w = heightfield.width;
   const h = heightfield.height;
@@ -1443,7 +1537,7 @@ export function buildBramblesBillboards(
     shadowBuckets,
     unitBillboardGeo,
     shadowStandardMat,
-    depthMat,
+    shadowDepthMat,
     true,
   );
   shadowBatch.mesh.name = 'shadowCastingBillboards';
@@ -1460,7 +1554,11 @@ export function buildBramblesBillboards(
   unitBillboardGeo.dispose();
 
   // Build static 3D InstancedMesh for Nook Bomb Crest lintel plaques
-  const plaqueBatch = buildStaticLintelPlaqueBatch(lintelPlaques, plaqueStandardMat, depthMat);
+  const plaqueBatch = buildStaticLintelPlaqueBatch(
+    lintelPlaques,
+    plaqueStandardMat,
+    plaqueDepthMat,
+  );
 
   // Build 1 InstancedMesh of 2-triangle procedural oval contact-shadow quads (6x fewer tris than CircleGeometry(1, 12))
   const discGeo = new THREE.PlaneGeometry(2, 2);
@@ -1746,8 +1844,15 @@ export function buildBramblesBillboards(
     discMat.opacity = celEnabled ? sample.contactShadowOpacity : sample.contactShadowOpacity * 0.75;
   };
 
+  const setWindState = (elapsedSec: number, windStrength: number): void => {
+    sharedCelUniforms.uWindTime.value = Math.max(0, elapsedSec);
+    sharedCelUniforms.uWindStrength.value = Math.max(0, windStrength);
+  };
+
   const update = (elapsedSec: number): void => {
-    const parity = Math.floor(Math.max(0, elapsedSec) * 3) & 1;
+    const safeSec = Math.max(0, elapsedSec);
+    sharedCelUniforms.uWindTime.value = safeSec;
+    const parity = Math.floor(safeSec * 3) & 1;
     if (parity === lastFrameParity) return;
     lastFrameParity = parity;
     applyDynamicAnimFrame(shadowBatch, parity);
@@ -1763,7 +1868,8 @@ export function buildBramblesBillboards(
     shadowStandardMat.dispose();
     floraStandardMat.dispose();
     plaqueStandardMat.dispose();
-    depthMat.dispose();
+    shadowDepthMat.dispose();
+    plaqueDepthMat.dispose();
     discMat.dispose();
     spriteTex.dispose();
     normalTex.dispose();
@@ -1777,6 +1883,7 @@ export function buildBramblesBillboards(
     setCelShading,
     setSunDirection,
     setDayNightSample,
+    setWindState,
     updateVisibleWindow,
     update,
     dispose,

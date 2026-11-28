@@ -114,10 +114,17 @@ const HUD_STYLES = `
   padding: 5px 6px;
   font-size: 10.5px;
 }
-.brambles-daynight-group {
+.brambles-daynight-group,
+.brambles-weather-group {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+.brambles-pill-bolt.is-flashing {
+  background: linear-gradient(180deg, #dff6ff 0%, #74c9f7 100%);
+  border-color: #ffffff;
+  color: #0d1c29;
+  box-shadow: 0 0 12px rgba(132, 219, 255, 0.85);
 }
 .brambles-slider-wrap {
   display: inline-flex;
@@ -205,6 +212,9 @@ export class InspectorHud {
   private readonly timeSlider: HTMLInputElement;
   private readonly timeValEl: HTMLSpanElement;
   private readonly timePresetBtns: Array<{ preset: TimePresetSpec; btn: HTMLButtonElement }> = [];
+  private readonly clearWeatherBtn: HTMLButtonElement;
+  private readonly stormWeatherBtn: HTMLButtonElement;
+  private readonly boltBtn: HTMLButtonElement;
   private readonly celBtn: HTMLButtonElement;
   private readonly shadowsBtn: HTMLButtonElement;
   private readonly raysBtn: HTMLButtonElement;
@@ -233,7 +243,8 @@ export class InspectorHud {
     titleEl.textContent = '1. The Brambles — 60° Diorama';
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
-    subEl.textContent = 'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · C Cel';
+    subEl.textContent =
+      'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · X Storm · L Bolt · C Cel';
     titleGroup.append(titleEl, subEl);
 
     const controlsRow = document.createElement('div');
@@ -336,6 +347,34 @@ export class InspectorHud {
 
     controlsRow.appendChild(this.makeSep());
 
+    // Weather group: [☀ Clear] [⛈ Storm (X)] [⚡ Bolt (L)]
+    const weatherGroup = document.createElement('div');
+    weatherGroup.className = 'brambles-weather-group';
+
+    this.clearWeatherBtn = this.makePill('☀ Clear', () => {
+      this.orchestrator.setWeather('clear', false);
+    });
+    this.clearWeatherBtn.title = 'Clear Skies (X)';
+
+    this.stormWeatherBtn = this.makePill('⛈ Storm (X)', () => {
+      this.orchestrator.setWeather('storm', false);
+    });
+    this.stormWeatherBtn.title = 'Toggle Wind Waker Rain & Overcast Storm (X)';
+
+    this.boltBtn = this.makePill('⚡ Bolt (L)', () => {
+      if (this.orchestrator.getWeather() !== 'storm') {
+        this.orchestrator.setWeather('storm', false);
+      }
+      this.orchestrator.triggerLightning();
+    });
+    this.boltBtn.classList.add('brambles-pill-bolt');
+    this.boltBtn.title = 'Trigger Immediate Lightning Strike & Thunderclap Flash (L)';
+
+    weatherGroup.append(this.clearWeatherBtn, this.stormWeatherBtn, this.boltBtn);
+    controlsRow.appendChild(weatherGroup);
+
+    controlsRow.appendChild(this.makeSep());
+
     // Layer toggles: [Cel (C)], [Shadows], [Rays], [Sight Rings], [Hide HUD (H)]
     this.celBtn = this.makePill('Cel (C)', () => {
       this.orchestrator.setCelShading(!this.orchestrator.getStats().celShadingEnabled);
@@ -384,7 +423,8 @@ export class InspectorHud {
 
     const hintEl = document.createElement('span');
     hintEl.className = 'brambles-hint';
-    hintEl.textContent = 'Press T to Play/Pause Day-Night · C for Cel · H to toggle HUD';
+    hintEl.textContent =
+      'Press T for Day-Night · X for Storm · L for Lightning · C for Cel · H to toggle HUD';
     bottomBar.appendChild(hintEl);
 
     this.root.append(topBar, bottomBar);
@@ -466,6 +506,10 @@ export class InspectorHud {
         wrappedHourDistance(stats.timeOfDayHours, item.preset.hours) < 0.16;
       item.btn.classList.toggle('is-active', isNear);
     }
+
+    this.clearWeatherBtn.classList.toggle('is-active', stats.weatherMode === 'clear');
+    this.stormWeatherBtn.classList.toggle('is-active', stats.weatherMode === 'storm');
+    this.boltBtn.classList.toggle('is-flashing', stats.lightningFlash > 0.08);
 
     this.celBtn.classList.toggle('is-active', stats.celShadingEnabled);
     this.shadowsBtn.classList.toggle('is-active', stats.shadowsEnabled);

@@ -28,6 +28,7 @@ export interface TerrainMeshHandle {
   group: THREE.Group;
   setCelShading(enabled: boolean): void;
   setDayNightSample(sample: DayNightSample): void;
+  setWeatherState(waterSpeedScale: number, stormBlend: number): void;
   setZoomSpan(spanTiles: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
@@ -2536,6 +2537,9 @@ export function buildBramblesTerrainGroup(
   }
 
   let currentWaterFrame = 0;
+  let lastElapsedSec: number | null = null;
+  let accumWaterTime = 0;
+  let currentWaterSpeedScale = 1.0;
   let celEnabled = true;
   let zoomCreasesVisible = true;
 
@@ -2566,6 +2570,15 @@ export function buildBramblesTerrainGroup(
         sample.waterTint.b,
       );
     },
+    setWeatherState(waterSpeedScale: number, stormBlend: number): void {
+      currentWaterSpeedScale = Number.isFinite(waterSpeedScale)
+        ? Math.max(0, waterSpeedScale)
+        : 1.0;
+      const clampedStorm = Number.isFinite(stormBlend)
+        ? THREE.MathUtils.clamp(stormBlend, 0, 1)
+        : 0;
+      terrainMat.roughness = THREE.MathUtils.lerp(0.92, 0.56, clampedStorm);
+    },
     setZoomSpan(spanTiles: number): void {
       const showCreases = spanTiles <= OVERVIEW_CREASE_HIDE_SPAN;
       if (showCreases !== zoomCreasesVisible) {
@@ -2575,8 +2588,19 @@ export function buildBramblesTerrainGroup(
     },
     update(elapsedSec: number): void {
       const clampedSec = elapsedSec > 0 ? elapsedSec : 0;
-      waterUniforms.uWaterTime.value = clampedSec;
-      const nextFrame = Math.floor(clampedSec * WATER_FPS) % 3;
+      if (lastElapsedSec === null) {
+        accumWaterTime = clampedSec * currentWaterSpeedScale;
+      } else {
+        const dt = clampedSec - lastElapsedSec;
+        if (dt > 0) {
+          accumWaterTime += dt * currentWaterSpeedScale;
+        } else if (dt < 0) {
+          accumWaterTime = clampedSec * currentWaterSpeedScale;
+        }
+      }
+      lastElapsedSec = clampedSec;
+      waterUniforms.uWaterTime.value = accumWaterTime;
+      const nextFrame = Math.floor(accumWaterTime * WATER_FPS) % 3;
       if (nextFrame !== currentWaterFrame) {
         currentWaterFrame = nextFrame;
         for (let i = 0; i < waterSectors.length; i++) {

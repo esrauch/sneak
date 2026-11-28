@@ -21,6 +21,14 @@ import {
   type TileSchema,
   worldToLocal,
 } from './types';
+import {
+  type WeatherLightingState,
+  type WeatherMode,
+  type WeatherSystemHandle,
+  createBramblesWeatherSystem,
+} from './weather';
+
+export type { WeatherMode } from './weather';
 
 export interface BookmarkSpec {
   index: number;
@@ -54,6 +62,9 @@ export interface BramblesRenderStats {
   phaseLabel: 'Dawn' | 'Day' | 'Sunset' | 'Night';
   activeBody: 'sun' | 'moon';
   dayNightPlaying: boolean;
+  weatherMode: WeatherMode;
+  stormBlend: number;
+  lightningFlash: number;
   projection: ProjectionMode;
   zoomPreset: ZoomPreset | null;
   span: number;
@@ -86,6 +97,7 @@ export class BramblesSceneOrchestrator {
   public readonly buildings: Buildings3DHandle;
   public readonly billboards: BillboardsHandle;
   public readonly overlays: OverlaysHandle;
+  public readonly weather: WeatherSystemHandle;
 
   private readonly container: HTMLElement;
   private readonly skyBgColor = new THREE.Color(0x3b5447);
@@ -115,6 +127,8 @@ export class BramblesSceneOrchestrator {
   private dayNightPlaying = true;
   private readonly dayNightCycleSeconds = DEFAULT_DAY_NIGHT_CYCLE_SECONDS;
   private currentSample: DayNightSample;
+  private currentWeatherState: WeatherLightingState;
+  private wasLightningShadowActive = false;
   private sunElevationDeg = 36;
   private sunAzimuthDeg = 32;
   private celShadingEnabled = true;
@@ -233,13 +247,12 @@ export class BramblesSceneOrchestrator {
       this.buildings.nookLintels,
     );
     this.overlays = buildBramblesOverlays(map, this.heightfield);
+    this.weather = createBramblesWeatherSystem(this.heightfield);
 
-    this.currentSample = evaluateDayNightCycle(this.timeOfDayHours);
     this.terrain.setCelShading(this.celShadingEnabled);
     this.buildings.setCelShading(this.celShadingEnabled);
     this.billboards.setCelShading(this.celShadingEnabled);
     this.overlays.setCelShading(this.celShadingEnabled);
-    this.applyDayNightCycle(true);
     this.overlays.setRaysVisible(this.raysVisible);
     this.overlays.setDebugRingsVisible(this.sightRingsVisible);
 
@@ -247,6 +260,7 @@ export class BramblesSceneOrchestrator {
     this.scene.add(this.buildings.group);
     this.scene.add(this.billboards.group);
     this.scene.add(this.overlays.group);
+    this.scene.add(this.weather.group);
 
     // Pool of 4 PointLights dynamically assigned near camera target
     for (let i = 0; i < POINT_LIGHT_POOL_SIZE; i++) {
@@ -274,6 +288,19 @@ export class BramblesSceneOrchestrator {
     });
     this.cameraCtrl.setViewportSize(initW, initH);
 
+    const initCamState = this.cameraCtrl.getState();
+    const initBaseSample = evaluateDayNightCycle(this.timeOfDayHours);
+    this.currentWeatherState = this.weather.evaluate(
+      0,
+      0,
+      initBaseSample,
+      initCamState.targetLx,
+      initCamState.targetLz,
+      initCamState.span,
+    );
+    this.currentSample = this.currentWeatherState.effectiveDayNight;
+    this.syncWeatherAndLighting(0, true);
+
     // Ensure initial Sneak position at (90, 564) cleanly in front of ▲1 The Old Oak Watchtower
     this.sneakWx = 90;
     this.sneakWy = 564;
@@ -296,6 +323,12 @@ export class BramblesSceneOrchestrator {
       } else if (ev.code === 'KeyT' || ev.key === 't' || ev.key === 'T') {
         ev.preventDefault();
         this.setDayNightPlaying(!this.dayNightPlaying);
+      } else if (ev.code === 'KeyX' || ev.key === 'x' || ev.key === 'X') {
+        ev.preventDefault();
+        this.setWeather(this.getWeather() === 'storm' ? 'clear' : 'storm', false);
+      } else if (ev.code === 'KeyL' || ev.key === 'l' || ev.key === 'L') {
+        ev.preventDefault();
+        this.triggerLightning();
       } else if (
         (ev.code === 'Space' || ev.key === ' ') &&
         !(target instanceof HTMLButtonElement)
@@ -318,6 +351,9 @@ export class BramblesSceneOrchestrator {
               getTimeOfDay?: () => number;
               setDayNightPlaying?: (playing: boolean) => void;
               isDayNightPlaying?: () => boolean;
+              setWeather?: (mode: WeatherMode, instant?: boolean) => void;
+              getWeather?: () => WeatherMode;
+              triggerLightning?: () => void;
             };
           }
         ).__bramblesApp;
@@ -328,6 +364,10 @@ export class BramblesSceneOrchestrator {
           winApp.getTimeOfDay = () => this.getTimeOfDay();
           winApp.setDayNightPlaying = (playing: boolean) => this.setDayNightPlaying(playing);
           winApp.isDayNightPlaying = () => this.isDayNightPlaying();
+          winApp.setWeather = (mode: WeatherMode, instant = false) =>
+            this.setWeather(mode, instant);
+          winApp.getWeather = () => this.getWeather();
+          winApp.triggerLightning = () => this.triggerLightning();
         }
       });
     }
@@ -412,7 +452,7 @@ export class BramblesSceneOrchestrator {
   public setTimeOfDay(hours: number): void {
     if (!Number.isFinite(hours)) return;
     this.timeOfDayHours = ((hours % 24) + 24) % 24;
-    this.applyDayNightCycle(true);
+    this.syncWeatherAndLighting(0, true);
     this.renderOnce();
   }
 
@@ -424,13 +464,30 @@ export class BramblesSceneOrchestrator {
     if (this.dayNightPlaying === playing) return;
     this.dayNightPlaying = playing;
     if (!playing) {
-      this.applyDayNightCycle(true);
+      this.syncWeatherAndLighting(0, true);
     }
     this.renderOnce();
   }
 
   public isDayNightPlaying(): boolean {
     return this.dayNightPlaying;
+  }
+
+  public setWeather(mode: WeatherMode, instant = false): void {
+    this.weather.setMode(mode, instant);
+    this.renderOnce();
+  }
+
+  public getWeather(): WeatherMode {
+    return this.weather.getMode();
+  }
+
+  public triggerLightning(): void {
+    if (this.weather.getMode() !== 'storm') {
+      this.weather.setMode('storm', false);
+    }
+    this.weather.triggerLightning();
+    this.renderOnce();
   }
 
   public setSunAzimuth(deg: number): void {
@@ -443,7 +500,7 @@ export class BramblesSceneOrchestrator {
     this.dayNightPlaying = false;
     const clampedDayAz = THREE.MathUtils.clamp(wrapped, -60, 59.99);
     this.timeOfDayHours = 6 + ((clampedDayAz + 60) / 120) * 12;
-    this.applyDayNightCycle(true);
+    this.syncWeatherAndLighting(0, true);
     this.renderOnce();
   }
 
@@ -501,6 +558,7 @@ export class BramblesSceneOrchestrator {
   public getStats(): BramblesRenderStats {
     const camState = this.cameraCtrl.getState();
     const sample = this.currentSample;
+    const weatherState = this.currentWeatherState;
     return {
       fps: Math.round(this.fps),
       drawCalls: this.lastDrawCalls,
@@ -513,6 +571,9 @@ export class BramblesSceneOrchestrator {
       phaseLabel: sample.phaseLabel,
       activeBody: sample.activeBody,
       dayNightPlaying: this.dayNightPlaying,
+      weatherMode: weatherState.mode,
+      stormBlend: Number(weatherState.stormBlend.toFixed(3)),
+      lightningFlash: Number(weatherState.lightningFlash.toFixed(3)),
       projection: camState.projection,
       zoomPreset: camState.zoomPreset,
       span: Number(camState.span.toFixed(1)),
@@ -534,9 +595,9 @@ export class BramblesSceneOrchestrator {
     if (this.dayNightPlaying && dtSec > 0) {
       this.timeOfDayHours =
         (((this.timeOfDayHours + (dtSec * 24) / this.dayNightCycleSeconds) % 24) + 24) % 24;
-      this.applyDayNightCycle(false);
     }
     this.cameraCtrl.update(dtSec);
+    this.syncWeatherAndLighting(dtSec, false);
     this.terrain.update(this.elapsedSec);
     this.buildings.update(this.elapsedSec);
     this.billboards.update(this.elapsedSec);
@@ -558,6 +619,7 @@ export class BramblesSceneOrchestrator {
   }
 
   public renderOnce(): void {
+    this.syncWeatherAndLighting(0, false);
     this.terrain.update(this.elapsedSec);
     this.buildings.update(this.elapsedSec);
     this.billboards.update(this.elapsedSec);
@@ -577,6 +639,7 @@ export class BramblesSceneOrchestrator {
     this.buildings.dispose();
     this.billboards.dispose();
     this.overlays.dispose();
+    this.weather.dispose();
     this.renderer.dispose();
   }
 
@@ -589,12 +652,17 @@ export class BramblesSceneOrchestrator {
     return Math.min(rawDpr, 2);
   }
 
-  private applyDayNightCycle(exactShadow: boolean): void {
-    const sample = evaluateDayNightCycle(this.timeOfDayHours);
-    this.currentSample = sample;
-    this.sunAzimuthDeg = sample.azimuthDeg;
-    this.sunElevationDeg = sample.elevationDeg;
+  private updateLightBasisFromSunDir(): void {
+    this.lightRight.crossVectors(this.worldUpVec, this.sunDir);
+    if (this.lightRight.lengthSq() < 1e-6) {
+      this.lightRight.set(1, 0, 0);
+    } else {
+      this.lightRight.normalize();
+    }
+    this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
+  }
 
+  private applyDayNightSample(sample: DayNightSample): void {
     this.skyBgColor.setRGB(
       sample.skyBgSrgb.r,
       sample.skyBgSrgb.g,
@@ -635,21 +703,62 @@ export class BramblesSceneOrchestrator {
     this.buildings.setDayNightSample(sample);
     this.billboards.setDayNightSample(sample);
     this.overlays.setDayNightSample(sample);
+  }
 
-    // Mobile 60 FPS guard: quantize shadow-map directional vector to 0.4° azimuth steps while auto-playing
+  private syncWeatherAndLighting(dtSec: number, exactShadow: boolean): void {
+    const camState = this.cameraCtrl.getState();
+    const baseSample = evaluateDayNightCycle(this.timeOfDayHours);
+    const weatherState = this.weather.evaluate(
+      dtSec,
+      this.elapsedSec,
+      baseSample,
+      camState.targetLx,
+      camState.targetLz,
+      camState.span,
+    );
+    this.currentWeatherState = weatherState;
+
+    const sample = weatherState.effectiveDayNight;
+    this.currentSample = sample;
+    this.sunAzimuthDeg = baseSample.azimuthDeg;
+    this.sunElevationDeg = baseSample.elevationDeg;
+
+    this.applyDayNightSample(sample);
+    this.billboards.setWindState(this.elapsedSec, weatherState.windStrength);
+    this.terrain.setWeatherState(weatherState.waterSpeedScale, weatherState.stormBlend);
+
+    const lightningShadowActive = weatherState.lightningFlash > 0.15;
+    const lightningTransitioned = lightningShadowActive !== this.wasLightningShadowActive;
+    this.wasLightningShadowActive = lightningShadowActive;
+
+    // Mobile 60 FPS guard: quantize shadow-map directional vector to 0.4° azimuth steps while auto-playing,
+    // and update shadow map on lightning strike onset & end (~2 updates per strike every 6-8s).
     const shadowAzDeg =
       exactShadow || !this.dayNightPlaying
-        ? sample.azimuthDeg
-        : Math.round(sample.azimuthDeg * 2.5) / 2.5;
+        ? baseSample.azimuthDeg
+        : Math.round(baseSample.azimuthDeg * 2.5) / 2.5;
 
-    if (
+    if (lightningShadowActive) {
+      if (lightningTransitioned || exactShadow) {
+        this.sunDir
+          .set(
+            weatherState.lightningDir.x,
+            weatherState.lightningDir.y,
+            weatherState.lightningDir.z,
+          )
+          .normalize();
+        this.updateLightBasisFromSunDir();
+        this.shadowForceDirty = true;
+      }
+    } else if (
+      lightningTransitioned ||
       exactShadow ||
       !this.dayNightPlaying ||
       shadowAzDeg !== this.lastShadowQuantizedAzimuth ||
-      sample.activeBody !== this.lastShadowActiveBody
+      baseSample.activeBody !== this.lastShadowActiveBody
     ) {
       this.lastShadowQuantizedAzimuth = shadowAzDeg;
-      this.lastShadowActiveBody = sample.activeBody;
+      this.lastShadowActiveBody = baseSample.activeBody;
 
       const elRad = THREE.MathUtils.degToRad(this.sunElevationDeg);
       const azRad = THREE.MathUtils.degToRad(shadowAzDeg);
@@ -658,8 +767,7 @@ export class BramblesSceneOrchestrator {
       this.sunDir
         .set(cosEl * Math.sin(azRad), Math.sin(elRad), cosEl * Math.cos(azRad))
         .normalize();
-      this.lightRight.crossVectors(this.worldUpVec, this.sunDir).normalize();
-      this.lightUp.crossVectors(this.sunDir, this.lightRight).normalize();
+      this.updateLightBasisFromSunDir();
       this.shadowForceDirty = true;
     }
   }

@@ -3,6 +3,7 @@ import {
   type BookmarkSpec,
   type BramblesRenderStats,
   BramblesSceneOrchestrator,
+  type WeatherMode,
 } from './render3d/bramblesRenderer';
 import { type ProjectionMode, type ZoomPreset } from './render3d/camera60';
 import { InspectorHud } from './ui/inspectorHud';
@@ -17,6 +18,9 @@ export interface BramblesWindowApi {
   getTimeOfDay(): number;
   setDayNightPlaying(playing: boolean): void;
   isDayNightPlaying(): boolean;
+  setWeather(mode: WeatherMode, instant?: boolean): void;
+  getWeather(): WeatherMode;
+  triggerLightning(): void;
   setSunAzimuth(deg: number): void;
   getSunAzimuth(): number;
   setHudVisible(visible: boolean): void;
@@ -61,6 +65,9 @@ async function boot(): Promise<void> {
       getTimeOfDay: () => orchestrator.getTimeOfDay(),
       setDayNightPlaying: (playing: boolean) => orchestrator.setDayNightPlaying(playing),
       isDayNightPlaying: () => orchestrator.isDayNightPlaying(),
+      setWeather: (mode: WeatherMode, instant = false) => orchestrator.setWeather(mode, instant),
+      getWeather: () => orchestrator.getWeather(),
+      triggerLightning: () => orchestrator.triggerLightning(),
       setSunAzimuth: (deg: number) => orchestrator.setSunAzimuth(deg),
       getSunAzimuth: () => orchestrator.getSunAzimuth(),
       setHudVisible: (visible: boolean) => {
