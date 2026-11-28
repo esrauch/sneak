@@ -14,12 +14,12 @@ Clocktower finale of ***Sneak & Squeak***:
    upon completion. Solving all **`6` Bomb Nooks (`R1–R6`)** on **The Central
    Island** in Act 1 grants the full **7-Bomb Kit** and reveals/unlocks the
    entire surrounding Estate!
-3. **The `4` Outdoor Headwater Automaton Dams & `The Clocktower` (`4` Single-
+3. **The `6` Outdoor Headwater Automaton Dams & `The Clocktower` (`4` Single-
    Screen `22 × 26` Floors, `1F–4F`):** because **the seamless `484 × 728`
-   Estate overworld *is* the macro-dungeon** (`8` Zone Streams → `4` Great
-   Aqueducts → **The Clocktower Gate**; `OVERWORLD.md` §2.4), there are **no
-   separate 15–24-room legacy indoor dungeons and zero scrolling interiors
-   anywhere in the game**.
+   Estate overworld *is* the macro-dungeon** (`6` Biome Streams `Stream 1–6` →
+   **The Clocktower Gate**; `OVERWORLD.md` §2.4), there are **no separate
+   15–24-room legacy indoor dungeons and zero scrolling interiors anywhere in
+   the game**.
 
 [`GAME.md`](GAME.md), [`TECHNICAL.md`](TECHNICAL.md),
 [`OVERWORLD.md`](OVERWORLD.md), and

@@ -4,9 +4,9 @@ The companion to [`GAME.md`](GAME.md), [`TECHNICAL.md`](TECHNICAL.md),
 [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md),
 [`PUZZLE_MECHANICS.md`](PUZZLE_MECHANICS.md), and
 [`INSPIRATION.md`](INSPIRATION.md):
-one seamless **pure-2D orthographic sprite-based estate** (`zone: 'estate'`)
-measuring **`22 × 28` screen-equivalents (`484 × 728` tiles**, `16 × 23` cached
-`32 × 32` chunks, `~490` land screen-equivalents), containing **The Central
+one seamless **`60°` orthographic cel-shaded 3D + `2.5D` billboard estate**
+(`zone: 'estate'`) measuring **`22 × 28` screen-equivalents (`484 × 728`
+tiles**, `16 × 23` `32 × 32` terrain chunks, `~490` land screen-equivalents), containing **The Central
 Island (`The Garden`)** *Great Plateau* starter hub (`4`-room Cellar + all `6`
 Bomb Nooks `R1–R6`), the **`6` Outer Biomes** (**The Brambles, The Shore, The
 Cliffs, The Quarry, The Marsh, The Mountain**—each the dominant showcase for one
@@ -21,26 +21,28 @@ Gate**.
 
 ## 1. Core Overworld Rules
 
-1. **Pure 2D Orthographic Sprite Art & Delta-Tracked Pseudo-Elevation ONLY:**
-   - Rendered on **PixiJS WebGL** using cached `32 × 32`-tile albedo and
-     G-buffer `RenderTexture` chunks (`TECHNICAL.md` §2). **Zero 3D meshes,
-     zero 2.5D billboards, zero camera tilt, zero Three.js, and no stored
-     `0 / 1 / 2` tile-height grid.**
-   - Elevation uses flat `16 × 16` tiles where cliffs are simply **directional
-     one-way ledge tiles** (`ledgeS`, `ledgeE`, `ledgeW`, and un-hoppable
-     `ledgeN` rims): Sneak hops one-way down `S/E/W` ledges (`0.45 s` `hopZ` arc
-     over a grounded shadow), while **thrown/launched bombs track their relative
-     traversed cliff delta (`Δ`)** (`+1` crossing a ledge high → low, `-1`
-     crossing low → high, blocked if `Δ < 0`; `TECHNICAL.md` §3). Overhead spans
-     use local `lower` / `upper` bridge collision sub-layers.
+1. **`60°` Orthographic Three.js Cel-Shaded 3D + `2.5D` Billboards & Tile-Grid Elevation:**
+   - Rendered on **Three.js WebGL** (`src/render3d/`) using frustum-culled
+     greedy-meshed `32 × 32` terrain chunks, `64 × 64` water/building/overlay
+     sectors, and `16 × 16` compacted instanced billboard buckets
+     (`TECHNICAL.md` §2). **No stored `0 / 1 / 2` gameplay tile-height grid**
+     (visual terrain heights derive deterministically from cliff-ribbon & ramp
+     tiles).
+   - Gameplay elevation uses directional one-way ledge tiles (`ledgeS`,
+     `ledgeE`, `ledgeW`, and un-hoppable `ledgeN` rims): Sneak hops one-way down
+     `S/E/W` ledges (`0.45 s` `hopZ` arc over a grounded shadow), while
+     **thrown/launched bombs track their relative traversed cliff delta (`Δ`)**
+     (`+1` crossing a ledge high → low, `-1` crossing low → high, blocked if
+     `Δ < 0`; `TECHNICAL.md` §3). Overhead spans use local `lower` / `upper`
+     bridge collision sub-layers.
 2. **Pacing & Scale (`484 × 728` Tiles — `2×` Nook Density, `0.5×` Count & Size):**
    - At Sneak's `3.15 tiles/s` walking speed, crossing edge to edge takes
      **`~2.6 min` E–W × `~3.9 min` N–S** (`~2:3` portrait aspect ratio).
-   - Nearest Nooks sit **`~8.2` land screens (`~110–140` tiles, `~40 s`)**
+   - Nearest Nooks sit **`~45–65` tiles (median `~51` tiles, `~15–20 s`)**
      apart, with toybox stealth vignettes, world shortcuts, Lookouts, caves,
-     wells, and Lost Thimbles giving Sneak a reason to stop every `20–30 s`
-     without mounts or gliders (supplemented by puzzle-unlocked mine-cart lines,
-     rafts, and rideable Shell Tortoise ferries).
+     wells, and overworld Button micro-pockets giving Sneak a reason to stop
+     every `15–25 s` without mounts or gliders (supplemented by puzzle-unlocked
+     mine-cart lines, rafts, and rideable Shell Tortoise ferries).
 3. **Orthographic Zoom Camera, Beacons & Grandma's Map:**
    - **`1×` Play zoom (`22 × 26` tiles = `352 × 416 px`):** crisp integer-scaled
      pixel art for solving; always available.
@@ -136,11 +138,11 @@ trash mobs on a touchscreen:
 To keep the `~75–90` viewports of each biome magnetic between Nooks with **zero
 trash-mob combat**, four lightweight world-interaction layers populate the
 countryside:
-1. **Lean "Korok-Scale" `5-Second` Lost Beads (`~96` Total = `~16` per Biome):**
+1. **Lean "Korok-Scale" `5-Second` Button Micro-Puzzles (`Buttons Only` — `~16` per Biome):**
    Wordless perceptual anomalies solved in a single bomb toss as you walk past
    (missing pebble in a ring → `Rock`, jammed weathervane → `Wind`, unlit lamp →
-   `Fire`, buried tin cap → `Magnet`, unfrozen lily gap → `Ice`), stitched into
-   **Grandma's Patchwork Quilt** for cloak dyes and extra **Sewing Pin** slots.
+   `Fire`, buried tin cap → `Magnet`, unfrozen lily gap → `Ice`), awarding
+   **Buttons** directly (single currency everywhere).
 2. **Oversized Mouse-House Curios (`12–18` Total = `2–3` per Biome, Instant Tag & Haul):**
    Quirky off-road vignettes hiding Grandma's lost household relics (*Pocketwatch,
    Silver Thimble, Spectacles, Brass Compass, Music-Box Key, Porcelain Teacup*);

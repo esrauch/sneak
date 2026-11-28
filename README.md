@@ -1,9 +1,10 @@
 # Sneak & Squeak
 
-A pure-2D orthographic, sprite-based action-puzzle adventure for phones—an homage
-to classic handheld sprite Zeldas, *Breath of the Wild* / *Tears of the
-Kingdom*'s seamless discovery and shrines, and *Untitled Goose Game*'s toybox
-stealth mischief—built with **PixiJS WebGL**, TypeScript, and Vite.
+A `60°` orthographic, cel-shaded 3D + `2.5D` billboard action-puzzle adventure
+for phones—an homage to classic handheld Zeldas, *The Wind Waker*, *Breath of
+the Wild* / *Tears of the Kingdom*'s seamless discovery and shrines, and
+*Untitled Goose Game*'s toybox stealth mischief—built with **Three.js WebGL**,
+TypeScript, and Vite.
 
 You play **Sneak**, a small mouse whose **only active tools are bombs (`0`
 combat damage)**:
@@ -35,12 +36,14 @@ combat damage)**:
   Island (`R1–R6` Bomb Nooks) → `6` Outer Biomes structure, the 7-Bomb active
   kit, Grandma's 60-Button Satchel & Tunic stitching, and the `6`-Stream →
   `Clocktower Gate` hydraulic progression.
-- [`TECHNICAL.md`](TECHNICAL.md) — Pure-2D orthographic PixiJS sprite & chunked
-  `32 × 32` G-buffer architecture, sprite-Zelda pseudo-elevation (no stored
+- [`TECHNICAL.md`](TECHNICAL.md) — Three.js `60°` fixed-pitch orthographic
+  cel-shaded renderer (`src/render3d/`: greedy-meshed `32 × 32` terrain chunks,
+  `64 × 64` water/building/overlay sectors, `16 × 16` compacted instanced
+  billboard buckets, day/night & weather), tile-grid cliff rules (no stored
   `0/1/2` tile levels: directional one-way cliff tiles + relative traversal
   `delta` tracking on thrown bombs), declarative `HydrologyGraph` wavefront
-  (`12 tiles/s`), modular 4-family sprite & procedural 2D animation budget, zoom
-  camera & Grandma's Map, and deterministic `60 Hz` / Puzzle Lab simulation.
+  (`12 tiles/s`), zoom camera & Grandma's Map, and deterministic `60 Hz` /
+  Puzzle Lab simulation.
 - [`OVERWORLD.md`](OVERWORLD.md) — **The Central Island** (*Great Plateau* hub
   with `R1–R6` Bomb Nooks) + **The Unblocked Estate Ring Road** + the **`6`
   Outer Biomes** (**The Brambles, The Shore, The Cliffs, The Quarry, The Marsh,

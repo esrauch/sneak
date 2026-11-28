@@ -29,6 +29,10 @@ const FOLLOW_REATTACH_DURATION_SEC = 0.3;
 const FOLLOW_REATTACH_MIN_DIST = 1.5;
 const TAP_SLOP_PX = 6;
 
+/** Half-width / half-height of the follow deadzone box as a fraction of visible ground span. */
+export const FOLLOW_DEADZONE_FRAC_X = 0.11;
+export const FOLLOW_DEADZONE_FRAC_Y = 0.11;
+
 export interface Camera60State {
   mode: CameraControlMode;
   targetLx: number;
@@ -237,6 +241,13 @@ export class Camera60Controller {
     }
   }
 
+  public getFollowDeadzoneHalfExtents(): { halfW: number; halfH: number } {
+    const visibleGroundW = this.span * SIN_PITCH * this.aspect;
+    const halfW = Math.min(this.span * 0.18, visibleGroundW * FOLLOW_DEADZONE_FRAC_X);
+    const halfH = this.span * FOLLOW_DEADZONE_FRAC_Y;
+    return { halfW, halfH };
+  }
+
   public getState(): Camera60State {
     return {
       mode: this.mode,
@@ -370,7 +381,7 @@ export class Camera60Controller {
       }
     }
 
-    // 2. Follow tracking vs Free-Cam WASD / Arrow panning
+    // 2. Follow deadzone box tracking vs Free-Cam WASD / Arrow panning
     if (this.mode === 'follow') {
       if (this.fly === null) {
         const dx = this.followLx - this.targetLx;
@@ -382,22 +393,42 @@ export class Camera60Controller {
           this.targetY = this.followGroundY;
           moved = true;
         } else if (dist > 0) {
-          if (dist < FOLLOW_SNAP_MIN_DIST) {
-            this.targetLx = this.followLx;
-            this.targetLz = this.followLz;
-          } else {
-            const blend = 1 - Math.exp(-FOLLOW_LAMBDA * dt);
-            this.targetLx += dx * blend;
-            this.targetLz += dz * blend;
-            if (
-              Math.hypot(this.followLx - this.targetLx, this.followLz - this.targetLz) <
-              FOLLOW_SNAP_MIN_DIST
-            ) {
-              this.targetLx = this.followLx;
-              this.targetLz = this.followLz;
-            }
+          const sinY = Math.sin(this.yawRad);
+          const cosY = Math.cos(this.yawRad);
+          // Camera screen-space axes on ground plane:
+          // Right = (cosY, -sinY), Forward = (-sinY, -cosY)
+          const offRight = dx * cosY - dz * sinY;
+          const offForward = -dx * sinY - dz * cosY;
+          const { halfW, halfH } = this.getFollowDeadzoneHalfExtents();
+
+          let excessRight = 0;
+          if (offRight > halfW) {
+            excessRight = offRight - halfW;
+          } else if (offRight < -halfW) {
+            excessRight = offRight + halfW;
           }
-          moved = true;
+
+          let excessForward = 0;
+          if (offForward > halfH) {
+            excessForward = offForward - halfH;
+          } else if (offForward < -halfH) {
+            excessForward = offForward + halfH;
+          }
+
+          const excessDist = Math.hypot(excessRight, excessForward);
+          if (excessDist > 0) {
+            const pushDx = excessRight * cosY - excessForward * sinY;
+            const pushDz = -excessRight * sinY - excessForward * cosY;
+            if (excessDist < FOLLOW_SNAP_MIN_DIST) {
+              this.targetLx = this.clampLx(this.targetLx + pushDx);
+              this.targetLz = this.clampLz(this.targetLz + pushDz);
+            } else {
+              const blend = 1 - Math.exp(-FOLLOW_LAMBDA * dt);
+              this.targetLx = this.clampLx(this.targetLx + pushDx * blend);
+              this.targetLz = this.clampLz(this.targetLz + pushDz * blend);
+            }
+            moved = true;
+          }
         }
       }
     } else {

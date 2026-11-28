@@ -1,8 +1,9 @@
 # Sneak & Squeak: Technical Architecture
 
-This document specifies the **pure-2D orthographic sprite-based PixiJS WebGL
-renderer**, **`32 × 32`-tile chunked G-buffer cache**, **sprite-Zelda fake
-elevation engine**, **height-capped orthographic camera & Grandma's Map**, and
+This document specifies the **`60°` fixed-pitch orthographic Three.js WebGL
+cel-shaded renderer (`src/render3d/`)**, **greedy-meshed `32 × 32` terrain
+chunks & `16 × 16` compacted billboard buckets**, **tile-grid cliff & delta
+elevation rules**, **orthographic zoom camera & Grandma's Map**, and
 **deterministic `60 Hz` / Puzzle Lab simulation stack** for ***Sneak & Squeak***
 ([`GAME.md`](GAME.md), [`OVERWORLD.md`](OVERWORLD.md),
 [`NOOKS_AND_DUNGEONS.md`](NOOKS_AND_DUNGEONS.md),
@@ -12,24 +13,22 @@ elevation engine**, **height-capped orthographic camera & Grandma's Map**, and
 
 ## 1. Core Technical Decisions
 
-1. **Pure 2D Orthographic Sprite-Based Rendering on PixiJS WebGL:**
-   - **Zero 3D meshes, zero 2.5D billboard sprites, zero camera tilt, and zero
-     Three.js.**
-   - Every terrain tile (`16 × 16 px`), multi-tile landmark (`2 × 2` braziers/
-     stairs, `4 × 4` canopy trees), character sprite (**Sneak**, **Grandma**,
-     **Squeak**), bomb, contraption, and Immortal Warden is rendered in a
-     strictly orthographic 2D pixel grid on **PixiJS WebGL**.
-   - A custom WebGL post-processing / lighting pass combines crisp `15`-bit
-     `RGB555` Game Boy Color pixel art (`1px` ink outlines, `4` colours per
-     `8 × 8` BG quarter-tile, `5–6` colours + transparent per OBJ sprite) with a
-     per-pixel auxiliary **G-buffer** (normal vectors, material reflectivity/
-     water masks, emissive masks, and derived elevation height) for normal-
-     mapped point lights, directional & height-aware contact shadows, water
-     mirror reflections, and emissive-only bloom.
+1. **`60°` Fixed-Pitch Orthographic Three.js WebGL Renderer (`src/render3d/`):**
+   - Renders the tile grid with a locked **`60°` pitch `OrthographicCamera`**
+     (`camera60.ts`) combining **greedy-meshed 3D blocky terrain & architectural
+     landmarks** (`terrainMesh.ts`, `buildings3d.ts`), **baked-normal `2.5D`
+     instanced billboards** (`billboards.ts`, `48 × 48` upressed character
+     sprites & gouache props), and a unified **binary 2-tone *Wind Waker* cel
+     shader** (`celMaterial.ts`) with `24 h` day/night lighting (`dayNight.ts`),
+     rain/snow/lightning weather (`weather.ts`), and 3-part animated water &
+     waterfall shaders.
+   - Gameplay remains strictly anchored to the discrete tile grid (no stored
+     `0 / 1 / 2` gameplay height levels; visual terrain heights are derived
+     deterministically from cliff-ribbon & ramp tiles in `terrainHeight.ts`).
 2. **Headless Deterministic `60 Hz` Simulation (`src/game/`):**
    - All game state, tile queries, movement, bomb physics, Warden sensory state
      machines, water sluices, lasers, and persistence diffs run in pure
-     TypeScript with **zero dependency on PixiJS or the DOM**, allowing instant
+     TypeScript with **zero dependency on Three.js or the DOM**, allowing instant
      headless Vitest verification and direct parity with the discrete **Puzzle
      Lab** (`tools/puzzle-lab/`).
 
@@ -69,20 +68,28 @@ elevation engine**, **height-capped orthographic camera & Grandma's Map**, and
     wells/grates cast `1:1` daylight shafts onto the exact `(x, y)` tiles below
     as organic soft hints!
 
-### 2.2 `32 × 32`-Tile Chunked PixiJS Cache (`chunkedGbc.ts` + `hdView.ts`)
-- The `484 × 728`-tile Estate partitions into **`16 × 23` chunks of `32 × 32`
-  tiles** (`512 × 512 px` per chunk).
-- Each chunk bakes its static terrain **albedo** and auxiliary **G-buffer**
-  lazily with a **`1–2`-tile border halo** so `8 × 8` blob autotiling and
-  derived sprite-Zelda cliff edges join seamlessly across chunk boundaries.
-- Cached chunk textures are **dirty-invalidated only when a tile inside that
-  chunk changes state** (`brokenTiles`, `burnedTiles`, `openedDoors`,
+### 2.2 Chunked Three.js Scene Architecture (`src/render3d/`)
+- **Terrain (`terrainMesh.ts`):** partitions the map into frustum-culled
+  **`32 × 32`-tile greedy-meshed chunks** with `1px` cel crease lines (hidden at
+  Overview zoom) and **`64 × 64`-tile water sectors** (running a 3-part *Wind
+  Waker* shader with near-shore surf, open-water Voronoi lace skipped within
+  `3.5` tiles of shore, and 3D waterfalls). Chunks re-mesh only when a tile
+  inside that chunk changes state (`brokenTiles`, `burnedTiles`, `openedDoors`,
   `frozenTiles`, `crystalColor`, or latched world drawbridges).
-- Dynamic actors (Sneak, live bombs, rolling logs, Immortal Wardens, sight
-  bands, acoustic rings, canopy crowns, point lights, and shadow casters) are
-  culled to the camera's visible tile rectangle (`+2`-tile margin), keeping
-  Play, Survey, and Wide zoom rendering under `< 2 ms/frame` at `60 fps` on
-  mobile GPUs.
+- **Buildings & Overlays (`buildings3d.ts`, `overlays.ts`):** static 3D blocky
+  structures, zipline posts/ropes, and laser beams are merged into frustum-culled
+  **`64 × 64` sector meshes** with `matrixAutoUpdate = false`.
+- **Billboards & Contact Shadows (`billboards.ts`):** upright sprites, ground
+  flora, and 2-tri procedural oval contact shadows are stored in **`16 × 16`-tile
+  spatial buckets** compacted on demand into `InstancedMesh` buffers with zoom
+  LOD (culling flora & contact shadows at Overview zoom) and coalesced UV range
+  uploads for `3 Hz` ambient animations.
+- **Shadows & Camera (`bramblesRenderer.ts`, `camera60.ts`):** on-demand
+  orthographic shadow map (`2048 × 2048` desktop, `1024 × 1024` mobile) snapped
+  to a coarse `16`-texel light-space grid to avoid per-frame redraws while
+  walking, paired with a screen-aligned **follow deadzone box** (`±11%` of
+  visible ground span) so small player reversals leave the camera completely
+  stationary.
 - On the simulation side, `WeakMap`-cached spatial indices (`RoomTileIndex`)
   pre-index switches, braziers, gates, water basins, and active chunk actors so
   each `60 Hz` `tick()` across the `484 × 728` Estate runs in `< 0.5 ms`.
@@ -159,17 +166,18 @@ governed by **where Sneak stands** (standard ground vs. **Overlook** tiles vs.
      Lookouts)**, already-discovered Nook icons, player-placed **Sewing Pins**
      (`red`, `blue`, `gold`, `green`), and Sneak's stitched **Red Thread** route
      history. **BotW Tower Rule:** climbing a biome's **Lookout (`▲0–▲6`)** inks
-     only terrain, streams, and the Ring Road (never unfound Nooks/Beads/Curios),
-     inviting players to pan at `0.25×` Wide zoom from the tower and place their
-     own **Sewing Pins**.
+     only terrain, streams, and the Ring Road (never unfound Nooks, Buttons, or
+     Curios), inviting players to pan at `0.25×` Wide zoom from the tower and
+     place their own **Sewing Pins**.
 2. **Pure Continuous Scrolling Outdoors vs. Fixed Single-Screen Indoors:**
    - **Indoors (`Nooks`, `Clocktower`, `Proving Grounds`):** fixed `22 × 26`
      viewport with zero scrolling.
    - **Outdoors (`zone: 'estate'` & `zone: 'underworld'`):** **100% continuous
      camera scrolling** across the `484 × 728` world—there are **no flip-screen
      boxes, no `22 × 26` camera locks, and no invisible boundary-reset rects**.
-   - **Active Simulation Horizon & Transit Payloads:** While PixiJS rendering
-     culls sprites to `cameraViewport + 2 tiles` (`< 2 ms`), headless `60 Hz`
+   - **Active Simulation Horizon & Transit Payloads:** While Three.js rendering
+     culls terrain chunks, sector meshes, and `16 × 16` billboard buckets to
+     `cameraViewport + 5 tiles`, headless `60 Hz`
      simulation ticks an active horizon around Sneak (`~5 × 5` `32 × 32` chunks)
      plus all live `HydrologyGraph` wavefronts, long-raycast Lasers, and moving
      **Mine Carts / Pack-Otters / Boulders**. Bombs cradled inside a moving
@@ -279,7 +287,7 @@ than twitchy (`INSPIRATION.md` Part I):
      zero metadata `unlock_kits` shortcut), raytraces
      **initial-unsolved → solved Laser + Mirror relays** and locked Twin
      Courtyard `G` gates, validates the **Payoff-First `HydrologyGraph` DAG**,
-     proves all `16` Lost Beads via bounded `7×7` local tile ablation, and
+     proves all `16` micro-puzzle Button caches via bounded `7×7` local tile ablation, and
      enforces **Check 10** (`>= 85` toybox prop tiles across `>= 10` types,
      creature-hardware Wardens including `shell_tortoise` ferries, and `>= 8`
      zero-leak outbound `'i'`/`'z'` return shortcuts).

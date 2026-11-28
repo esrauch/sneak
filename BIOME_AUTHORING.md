@@ -102,8 +102,9 @@ Authored last at `1×` (`22 × 26`) resolution across individual patches:
      off-road woods/trails remain peaceful *BotW*-style exploration; **Immortal
      Wardens** guard specific courtyards, bridges, ruins, and `★` Dam approaches.
    - **30-Second Curiosity Layer per Biome:**
-     - **`~16` `5-Second` Lost Beads** (`1` every `~4–5` viewports: pebble
-       rings, weathervanes, unlit lamps, buried tin caps, lily rings).
+     - **`~16` `5-Second` Button Micro-Puzzles** (`1` every `~4–5` viewports:
+       pebble rings, weathervanes, unlit lamps, buried tin caps, lily rings;
+       single currency: **Buttons only**).
      - **`2–3` Instant-Haul Mouse-House Curio Trophies** tucked behind quirky
        off-road vignettes.
      - **`1–2` Shy "Blupee" Golden Dormice** (`Decoy Bomb` charms them into
@@ -194,8 +195,9 @@ screen without flip-screen hacks, four engine & UX rules govern the overworld:
      transit**, and its terminal detonation countdown only resumes upon hitting
      a track bumper, obstruction, or burrow!
 3. **Decoupled Render Culling vs. Active Simulation Horizon:**
-   - PixiJS WebGL rendering culls dynamic sprites strictly to `cameraViewport +
-     2 tiles` (`< 2 ms/frame` at `60 fps`).
+   - Three.js WebGL rendering (`src/render3d/`) culls terrain chunks, sector
+     meshes, and `16 × 16` instanced billboard buckets to `cameraViewport + 5
+     tiles` (`60 fps` on mobile GPUs).
    - Headless `60 Hz` simulation ticks an **active `~5 × 5`-chunk (`160 × 160`
      tile) horizon around Sneak** *plus* all live `HydrologyGraph` wavefronts,
      long-raycast **Unified Lasers**, and moving **Mine Carts / Boulders /
@@ -260,8 +262,8 @@ Mountain**) will be authored and certified in five repeatable steps:
      unsolved mirror/periscope state and locked Twin Courtyard `G` gates) and
      verifies the `'S'` Y-sluice DAG starts with a dry `'a'` trunk + `'q'` Raft
      Dock before `★` Dam clearance.
-   - **Check 9–10 (Lost Beads, Toybox Prop Density, Creature Roles & Shortcuts):**
-     proves via local tile ablation that all `16` Lost Beads sit behind single-
+   - **Check 9–10 (Button Micro-Puzzles, Toybox Prop Density, Creature Roles & Shortcuts):**
+     proves via local tile ablation that all `16` overworld Button micro-puzzles sit behind single-
      bomb micro-puzzles (`>= 4` bomb types), enforces `>= 85` interactive toybox
      prop tiles (`>= 10` prop types) + `>= 3` creature-hardware Wardens
      (`shell_tortoise`, `gatekeeper_beetle`, `charger_boar`), and certifies

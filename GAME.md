@@ -1,13 +1,14 @@
 # Sneak & Squeak: Game Design
 
 A micro demake of, and homage to, the classic sprite-based handheld Zeldas,
-*Breath of the Wild* / *Tears of the Kingdom*'s seamless open-world discovery
-and physics shrines, and *Untitled Goose Game*'s mischievous clockwork stealth:
-a portrait action-puzzle adventure rendered as **pure 2D orthographic sprite
-pixel art on PixiJS**, where **your only active tool is bombs (`0` combat
-damage)**, **the seamless overworld is a toybox stealth & contraption
-playground**, and **every Nook is a pure, single-screen Rube Goldberg puzzle
-box**.
+*The Wind Waker*, *Breath of the Wild* / *Tears of the Kingdom*'s seamless
+open-world discovery and physics shrines, and *Untitled Goose Game*'s
+mischievous clockwork stealth: a portrait action-puzzle adventure rendered as
+**`60°` fixed-pitch orthographic cel-shaded 3D terrain & blocky landmarks with
+`2.5D` baked-normal billboard sprites on Three.js WebGL**, where **your only
+active tool is bombs (`0` combat damage)**, **the seamless overworld is a toybox
+stealth & contraption playground**, and **every Nook is a pure, single-screen
+Rube Goldberg puzzle box**.
 
 ---
 
@@ -18,7 +19,7 @@ box**.
 | **Clockwork stealth overworld + pure puzzle Nooks** | Bombs deal **`0` HP damage** to creatures, and there are **no erratic chasing trash mobs** anywhere. Across **The Estate**, **the seamless overworld *is* the macro-dungeon**: you sneak past or manipulate **Immortal Wardens** (pushing them **out of the way** or **into a functional spot**, like **riding a Shell Tortoise as a moving platform**; §1.3) while blocking, unblocking, and redirecting **`6` Biome Streams (`N = 6`)** that spin **Waterwheel Gates** to unlock territories and all feed into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate**. Inside the **`60` Nooks** and **`4`-floor Clocktower**, stealth patrols vanish completely in favor of **pure single-screen Rube Goldberg logic puzzles**. |
 | **Zero hearts anywhere** | **No health bar, no Heart Pieces, no Heart Containers.** Your own bomb blasts **never hurt you** (just a crisp `1`-tile knockback hop). Hazards (pits `^`, lava, deep water `~`, spikes `!`, flame jets, lasers) and startled overworld Wardens pop/shoo **Sneak** back to the last safe ledge, bush, or threshold (`0.35 s`). Boss hits reset the current 1-of-3 puzzle phase rather than killing you. |
 | **Seamless `484 × 728` Surface + `1:1` Coordinate-Registered Underworld, Fixed `22 × 26` Nooks & Clocktower** | The **Mouse House & The Cellar** (`zone: 'cellar'`, `4` rooms) keep cozy `11 × 13`-tile (`176 × 208 px`) screens inside **The Central Island** tutorial plateau. Outside, **The Estate** (`zone: 'estate'`) is **one seamless `22 × 28`-screen surface (`484 × 728` tiles**, `16 × 23` cached `32 × 32` chunks, `~490` land screen-equivalents) paired with a **`1:1` coordinate-registered `484 × 728` Underworld layer (`zone: 'underworld'`, sparsely populated across `~25–30` carved screen-equivalents: `The Grand Cistern` + `6` Regional Bypass Caves & Siphons)**. Cave mouths, wells, sinkholes, and blowholes traverse `surface ↔ underworld` at the **exact same `(x, y)` coordinate**, so walking near a cavern wall or zooming to `0.5×` Survey lets you glimpse neighboring unreached cave chambers and surface skylight shafts as soft spatial hints (`OVERWORLD.md` §2.5). **Every Nook (`60` total) and every floor of `The Clocktower` (`1F–4F`) remains strictly `1` fixed `22 × 26` screen (`14 × 18` interior, zero scrolling).** |
-| **Pure 2D orthographic sprite art & delta-tracked pseudo-elevation ONLY** | **Zero 3D meshes, zero 2.5D billboards, zero camera tilt, zero Three.js, and no stored `0 / 1 / 2` tile-height grid.** Elevation uses the authentic Game Boy Color Zelda tile illusion (`TECHNICAL.md` §3): flat `16 × 16` tiles where cliffs are simply **directional one-way ledge tiles** (`S / E / W` hop-down edges and solid `N` rims), overhead bridges use local `lower` / `upper` collision sub-layers, and **thrown/launched bombs track only their relative traversed cliff delta (`Δ`)** as they cross ledge tiles (§1.2). |
+| **`60°` orthographic Three.js cel-shaded 3D + `2.5D` billboards over a discrete tile grid** | **No stored `0 / 1 / 2` gameplay tile-height grid.** Visual terrain heights are derived deterministically from cliff-ribbon & ramp tiles (`src/render3d/terrainHeight.ts`), while gameplay elevation keeps the authentic Game Boy Color Zelda tile rules (`TECHNICAL.md` §3): cliffs are **directional one-way ledge tiles** (`S / E / W` hop-down edges and solid `N` rims), overhead bridges use local `lower` / `upper` collision sub-layers, and **thrown/launched bombs track only their relative traversed cliff delta (`Δ`)** as they cross ledge tiles (§1.2). |
 | **4-Room Cellar → Central Island (`R1–R6` Bomb Nooks) → Unblocked Ring Road & 6 Sealed-Border Outer Biomes** | **Act 0:** Complete the **`4`-room Cellar** under the Mouse House to get the starter **Bomb**. **Act 1 (*Great Plateau* structure):** Emerge onto the moat-ringed **Central Island (`The Garden`)**, which holds all **`6` Bomb Nooks (`R1–R6`: Fire, Decoy, Wind, Magnet, Ice, Rock)**. Completing all `6` Bomb Nooks gives Sneak the **entire 7-Bomb Kit upfront**, activates the **Central Overlook**, and drops the `5` feeder bridges onto **The Estate Ring Road**—a slightly winding, **completely unblocked cobblestone loop** that is **the ONLY surface path between the `6` Outer Biomes** (all other surface biome borders are hard-split by **raised `2+`-tier elevation ridge walls standing UP from both sides**—relying on neither bottomless chasms nor `Ice`-freezable water, and crossed secretly underground only via the `1:1` Underworld caves!), with **every biome's Lookout (`▲1–▲6`) sitting directly on the Ring Road** (`OVERWORLD.md` §3)! |
 | **Bomb-only active kit (`7` bombs, sharp non-overlapping jobs) + Passive Tunics** | **Firm rule:** every active switch, mechanism, route, creature, and boss is actuated with bombs (**Bomb, Fire Bomb, Decoy Bomb, Wind Bomb, Magnet Bomb, Ice Bomb, Rock Bomb**). **Plain `Bomb` strictly breaks (`%`) and shoves (`1` tile)—it never lures creatures** (luring belongs strictly to **Decoy Bomb** and **overworld lure props** like Hanging Brass Bells, berries/acorns, water taps, and snuffed torches). Details of secondary/off-label bomb interactions outside the starter set remain open to tuning during prototyping, and Grandma stitches **passive Tunics / Outfits** that unlock environmental/physical gating (like *BotW*'s fire/ice armor or *Ocarina*'s Iron Boots; §4.8). |
 | **6 Biome Streams (`N = 6`) → The Clocktower Gate** | **No separate 15–24-room legacy indoor dungeons or abstract key items.** Instead, Squeak dammed each of the **`6` Outer Biomes' Streams (`Stream 1–6`)** with a regional **Headwater Automaton Dam (`★1–★6`)**. Blocking, unblocking, and redirecting each stream (via Y-junction bypass sluices that divert water *out* of local hazards and *into* the stone aqueduct trunks) opens territories and sends all **`6` Streams** pouring into the **Six Hydraulic Waterwheel Latches** of **The Clocktower Gate** (`OVERWORLD.md` §2.4). |
@@ -29,7 +30,7 @@ box**.
 | **Bottomless Bomb Satchel** | Limited only by how many bombs can be live at once (`2`, upgraded by Grandma to `3`, then `4`). Never grind bushes for ammo; never soft-lock. |
 | **Saving** | **Autosave on Nook/Clocktower transitions, pickups, Lookout inking, pins, and per-chunk world diffs** (`brokenTiles`, `burnedTiles`, permanently latched world drawbridges/shortcuts, and permanently tamed/socketed overworld Wardens), while indoor Nooks reset room-local props cleanly on doorway exit. |
 | **Phone first** | Portrait (`~2:3` estate aspect ratio), touch, a thumb on each side above a dedicated control band plus topbar Zoom/Map pill and pinch-zoom on `#stage`. Designed for five-minute sessions. |
-| **Look** | Pure-2D Game Boy Color sprite & tile pixel art in the *Oracle of Ages* / *Link's Awakening DX* / *The Minish Cap* tradition (`16 × 16` tiles, `1px` ink outlines, `RGB555` palettes) lit on **PixiJS WebGL** via cached `32 × 32`-tile albedo & G-buffer `RenderTexture` chunks, normal-mapped point lights, directional shadows, water reflections, and emissive-only bloom (`TECHNICAL.md`). |
+| **Look** | *Wind Waker* binary 2-tone cel-shaded 3D terrain & blocky architecture paired with crisp `48 × 48` upressed / `32 × 32` gouache `2.5D` baked-normal billboard sprites (`1px` ink outlines, `RGB555` Zelda palettes) rendered on **Three.js WebGL** (`src/render3d/`) with a locked `60°` orthographic camera, `24 h` day/night cycle, rain/snow/lightning weather, and 3-part animated water & waterfall shaders (`TECHNICAL.md`). |
 
 ---
 
@@ -70,9 +71,9 @@ box**.
     `484 × 728` tiles** (`16 × 23` chunks of `32 × 32` tiles; `616`
     screen-equivalents total, `~490` of land).
   - Walking edge to edge at `3.15 tiles/s` takes **`~2.6 min` E–W × `~3.9 min`
-    N–S**; nearest Nooks sit **`~40 s` (`~110–140` tiles)** apart, with outdoor
-    toybox vignettes, shortcuts, Lost Thimbles, and Lookout climbs spaced so
-    Sneak hits a point of interest every `20–30 s`.
+    N–S**; nearest Nooks sit **`~45–65` tiles (median `~51` tiles, `~15–20 s`)**
+    apart, with outdoor toybox vignettes, shortcuts, Button micro-pockets, and
+    Lookout climbs spaced so Sneak hits a point of interest every `15–25 s`.
 - **Orthographic zoom & Lookout vistas (`TECHNICAL.md` §4):**
   Standing on an overlook or Lookout top lets Sneak see farther via discrete 2D
   orthographic zoom steps:
@@ -88,7 +89,7 @@ box**.
     total: Mouse House + `▲0–▲6` Lookouts)**, discovered Nook icons, colored
     **Sewing Pins**, and Sneak's **Red Thread**. **BotW Cartography Rule:**
     climbing a Lookout (`▲0–▲6`) inks that biome's terrain, streams, and Ring
-    Road **without auto-marking unfound Nooks, Beads, or Curios**—instead, you
+    Road **without auto-marking unfound Nooks, Buttons, or Curios**—instead, you
     pan at `0.25×` Wide zoom from the tower to spot smoke plumes, ruins, and
     glints yourself and tap to drop **Sewing Pins**!
   - **Pure Continuous Scrolling Outdoors (Zero Flip-Screens):** the `484 × 728`
@@ -349,7 +350,8 @@ Gate** in the north (`OVERWORLD.md`):
   patch** on its centre tile.
 - **Primary:** lights torches and braziers (`T`: permanent, timed, or ordered
   `I → II → III`), burns brambles (`B`), and ignites dry-grass / powder fuse
-  lines (`,`).
+  lines (`,`, burning at **`4.0 tiles/s`** so Sneak can race ahead with `3.15
+  tiles/s` walk + roll).
 - **Overworld & puzzle interactions:** burning outdoor dry grass raises a **`5 s`
   line-of-sight smoke screen** that blinds Perched Watchers and temporarily
   shutters Lasers; burns wooden crates (`W`) and hanging-cage ropes; melts
@@ -376,11 +378,11 @@ Gate** in the north (`OVERWORLD.md`):
   **`5 s` lingering whirlwind vortex** is catapulted `3–4` tiles downwind across
   wide chasms or walls.
 - **Secondary & off-label:** standing on or beside a Wind Bomb when it pops
-  **blast-jumps Sneak `2` tiles horizontally** across flat gaps/pits (`^`,
-  **never upward across a cliff**—only environmental updrafts `V`, Spring Pads
-  `J`, `L` pillars, `m` mouseholes, and ramps climb cliffs); blows sand piles
-  clear, spins wind-vane switches, and propels rafts and frozen ice cubes (never
-  open flight).
+  **blast-jumps Sneak across `1–2` pit (`^`) tiles** (landing `2–3` tiles away)
+  in **all `4` cardinal directions** on flat ground (**never upward across a
+  cliff**—only environmental updrafts `V`, Spring Pads `J`, `L` pillars, `m`
+  mouseholes, and ramps climb cliffs); blows sand piles clear, spins wind-vane
+  switches, and propels rafts and frozen ice cubes (never open flight).
 
 ### 4.5 `4.` Magnet Bomb (`R4` The Magnet Nook — Central Island): Pulls Metal & Rails
 - **Fuse and shape:** `3 s` magnetic hum, ending in a non-destructive
@@ -397,13 +399,14 @@ Gate** in the north (`OVERWORLD.md`):
 - **Fuse and shape:** `2.6 s`, a `3 × 3` ice nova.
 - **Primary: phase-change liquids & stop currents.** Freezes deep water (`~`),
   waterfalls (`|`), and moving currents (`1–4`) into walkable ice, freezes
-  shallow water (`;`) into **slick curling frost**, and crusts molten slag/lava
-  into **glazed crust**.
+  shallow water (`;`) into **slick curling frost (`12 tiles/s` slide speed)**,
+  and crusts molten slag/lava into **glazed crust**.
 - **Interactions:** snuffs flame jets, braziers (`T`), and warm updraft vents;
   frost-coats wooden crates (`W`) with `1`-hit thermal armor so they skim across
-  `'g'` grates; freezes creatures for `8 s` into kickable **sliding ice cubes**;
-  and encases Sneak in **Self-Cryo (`Ice-Sneak`)** to slide over spikes (`!`)
-  and absorb one fire/laser hit.
+  `'g'` grates; encases **creatures and crates for `8 s`** into kickable
+  **sliding ice cubes**; and encases **Sneak for `3 s`** in **Self-Cryo
+  (`Ice-Sneak`)** to slide across up to **`6` `!` spike tiles** (launched only
+  from `;` slick frost or a `V` updraft) and absorb one fire/laser hit.
 
 ### 4.7 `6.` Rock Bomb (`R6` The Rock Nook — Central Island): Creates One Solid Block
 - **Fuse and shape:** `2 s`; turns its centre tile into **one solid stone Rock
@@ -477,14 +480,12 @@ and [`OVERWORLD.md`](OVERWORLD.md).
        and Live Bombs **`3 → 4`** (`10`).
      - **All `60` Buttons Collected Bonus:** Unlocks the **Golden Thread Cape**
        & opens the secret Cellar mousehole to the **Developer Proving Grounds**.
-2. **Lean "Korok-Scale" Lost Beads (`~96` Total = `~16` per Outer Biome):**
+2. **Lean "Korok-Scale" Overworld Button Micro-Puzzles (`Buttons Only` — No Separate Bead/Thimble Currency):**
    - `5–10 second` wordless perceptual anomalies tucked every `2–3` viewports
      across the Estate (missing pebble in a ring → `Rock`, jammed weathervane →
      `Wind`, unlit lantern → `Fire`, buried tin cap → `Magnet`, unfrozen lily
-     gap → `Ice`, shy critter → `Decoy`).
-   - Stitched into **Grandma's Patchwork Quilt** inside the Mouse House to
-     unlock **cloak dye colors** and extra **Sewing Pin** slots on Grandma's Map
-     (only ~half needed for all Pin upgrades).
+     gap → `Ice`, shy critter → `Decoy`) award **Buttons** directly—keeping
+     **Grandma's Sewing Buttons** as the single unified currency everywhere.
 3. **Mouse-House Curio Trophies (`12–18` Total = `2–3` per Outer Biome):**
    - Iconic oversized toybox/household relics (*Grandma's Pocketwatch, Silver
      Thimble, Spectacles, Brass Compass, Music-Box Key, Porcelain Teacup*) at

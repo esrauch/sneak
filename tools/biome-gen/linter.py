@@ -38,8 +38,10 @@ WARDEN_ARCHETYPE_COUNTERS: dict[str, set[str]] = {
     "dozing_toad": {"bomb", "fire", "decoy"},
     "gatekeeper_beetle": {"decoy", "ice", "bomb"},
     "charger_boar": {"decoy", "ice", "bomb", "rock"},
+    "iron_hulk": {"magnet", "ice", "decoy"},
     "shell_tortoise": {"decoy", "magnet", "ice", "bomb"},
     "pack_otter": {"decoy", "ice"},
+    "cave_crab": {"fire", "decoy", "ice"},
     "strict_gatekeeper": {"decoy"},
 }
 
@@ -715,11 +717,11 @@ def bfs_reachable_for_kit(
                 # 5. Bounded spike crossing (`!`):
                 #    - `Self-Cryo` (`ice`) slides across wide spike fields (up to 6 tiles) ONLY when launched
                 #      from freezable `;` shallow water (slick frost) or an environmental `V` updraft/gust vent!
-                #    - Otherwise, `rock` crosses 1-2 `!` tiles (1 active Rock block + step/roll) and
+                #    - Otherwise, `rock` plugs 1 `!` tile (single active Rock stepping stone) and
                 #      empty-handed `B = Roll` crosses 1 `!` tile (unless disabled by `cloak:gale`).
                 if nch == ch_spike:
                     cryo_slide = has_ice and cur_ch in (vocab.ch("shallow_water"), vocab.ch("updraft_vent"))
-                    max_spikes = 6 if cryo_slide else (2 if has_rock else (1 if can_roll else 0))
+                    max_spikes = 6 if cryo_slide else (1 if (has_rock or can_roll) else 0)
                     for sp_cnt in range(1, max_spikes + 1):
                         jump_len = sp_cnt + 1
                         all_sp = all(

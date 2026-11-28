@@ -362,16 +362,33 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
       const ctrl = new Camera60Controller(map, heightfield, stubDom);
       expect(ctrl.getMode()).toBe('follow');
 
-      // 1. Snap follow target & verify smooth tracking toward a nearby Sneak step
+      // 1. Snap follow target & verify deadzone box behavior:
+      //    - Moving inside the deadzone box does NOT move the camera
+      //    - Pushing past the right edge drags the camera right (keeping Sneak on the edge)
+      //    - Reversing left does NOT move the camera until Sneak traverses the full box width
       ctrl.setFollowTarget(90.5, 118.5, 0.35, true);
       expect(ctrl.getState().targetLx).toBeCloseTo(90.5, 5);
       expect(ctrl.getState().targetLz).toBeCloseTo(118.5, 5);
 
-      ctrl.setFollowTarget(94.5, 120.5, 0.65, false);
+      const { halfW, halfH } = ctrl.getFollowDeadzoneHalfExtents();
+      expect(halfW).toBeGreaterThan(2);
+      expect(halfH).toBeGreaterThan(2);
+
+      // Inside box -> camera stays completely stationary
+      ctrl.setFollowTarget(90.5 + halfW * 0.6, 118.5 + halfH * 0.5, 0.35, false);
+      for (let step = 0; step < 15; step++) {
+        ctrl.update(1 / 60);
+      }
+      expect(ctrl.getState().targetLx).toBeCloseTo(90.5, 5);
+      expect(ctrl.getState().targetLz).toBeCloseTo(118.5, 5);
+
+      // Push 3 tiles past right edge -> camera slides right by 3 tiles (to 93.5), NOT to Sneak's center
+      const pushRightLx = 90.5 + halfW + 3.0;
+      ctrl.setFollowTarget(pushRightLx, 118.5, 0.65, false);
       ctrl.update(1 / 60);
       const afterOneTick = ctrl.getState();
       expect(afterOneTick.targetLx).toBeGreaterThan(90.5);
-      expect(afterOneTick.targetLx).toBeLessThan(94.5);
+      expect(afterOneTick.targetLx).toBeLessThan(93.5);
 
       // WASD is suppressed while in 'follow' mode
       emitWin('keydown', {
@@ -383,13 +400,29 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
         target: null,
         preventDefault: () => undefined,
       });
-      for (let step = 0; step < 45; step++) {
+      for (let step = 0; step < 60; step++) {
         ctrl.update(1 / 60);
       }
       emitWin('keyup', { code: 'KeyW' });
-      expect(ctrl.getState().targetLx).toBeCloseTo(94.5, 2);
-      expect(ctrl.getState().targetLz).toBeCloseTo(120.5, 2);
+      expect(ctrl.getState().targetLx).toBeCloseTo(93.5, 2);
+      expect(ctrl.getState().targetLz).toBeCloseTo(118.5, 2);
       expect(ctrl.getState().targetY).toBeCloseTo(0.65, 2);
+
+      // Flip back left inside the box (still > 93.5 - halfW) -> camera does NOT move
+      ctrl.setFollowTarget(93.5 - halfW * 0.8, 118.5, 0.65, false);
+      for (let step = 0; step < 20; step++) {
+        ctrl.update(1 / 60);
+      }
+      expect(ctrl.getState().targetLx).toBeCloseTo(93.5, 2);
+
+      // Keep walking left past the left edge of the box -> camera now moves left
+      const pushLeftLx = 93.5 - halfW - 2.0;
+      ctrl.setFollowTarget(pushLeftLx, 120.5, 0.65, false);
+      for (let step = 0; step < 60; step++) {
+        ctrl.update(1 / 60);
+      }
+      expect(ctrl.getState().targetLx).toBeCloseTo(91.5, 2);
+      const settledCamLx = ctrl.getState().targetLx;
 
       // 2. Casual click / sub-6px jitter does NOT detach from 'follow'
       const pointerDown = domListeners.get('pointerdown');
@@ -407,11 +440,11 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
       expect(ctrl.getMode()).toBe('freecam');
       expect(ctrl.getState().mode).toBe('freecam');
       expect(stubDom.style.cursor).toBe('grabbing');
-      expect(ctrl.getState().targetLx).toBeLessThan(94.5);
+      expect(ctrl.getState().targetLx).toBeLessThan(settledCamLx);
       emitWin('pointerup', { pointerId: 2 });
       expect(stubDom.style.cursor).toBe('grab');
 
-      // 4. WASD pans freely in 'freecam' while Sneak's follow target stays parked at (94.5, 120.5)
+      // 4. WASD pans freely in 'freecam' while Sneak's follow target stays parked at (pushLeftLx, 120.5)
       const beforePanLz = ctrl.getState().targetLz;
       emitWin('keydown', {
         code: 'KeyW',
@@ -429,7 +462,7 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
       const pannedState = ctrl.getState();
       expect(pannedState.targetLz).toBeLessThan(beforePanLz - 2);
 
-      // 5. setMode('follow') smoothly eases back across 0.30s onto (followLx, followLz)
+      // 5. setMode('follow') smoothly eases back across 0.30s onto (pushLeftLx, 120.5)
       ctrl.setMode('follow');
       expect(ctrl.getMode()).toBe('follow');
       expect(stubDom.style.cursor).toBe('default');
@@ -441,7 +474,7 @@ describe('Mobile 60 FPS Frustum Culling, Bucket Compaction & Zoom LOD (275x283 B
       for (let step = 0; step < 20; step++) {
         ctrl.update(1 / 60);
       }
-      expect(ctrl.getState().targetLx).toBeCloseTo(94.5, 2);
+      expect(ctrl.getState().targetLx).toBeCloseTo(pushLeftLx, 2);
       expect(ctrl.getState().targetLz).toBeCloseTo(120.5, 2);
 
       ctrl.dispose();
