@@ -85,28 +85,25 @@ them.
 
 ---
 
-## Phase 1: One Mechanics Spec, Shared by Game and Tools
+## Phase 1: One Mechanics Spec, Shared by Game and Tools (Done)
 
-The movement rules already exist twice and are not checked against each
-other: once in the Python linter's reachability search, and once in
-TypeScript `player3d.ts`. Every new mechanic would widen that gap.
-
-- [ ] **1.1 `data/schemas/mechanics.json`:** one versioned file holding every
+- [x] **1.1 `data/schemas/mechanics.json`:** one versioned file holding every
       number from Phase 0.2:
   - movement: walk/roll/hop/vault timings, roll gap, step heights;
   - each bomb's fuse, shape, and radius;
   - ice/fire/smoke/decoy durations, frost and fuse-line speeds;
   - Rock rules, Wind jump span, Self-Cryo slide length and launch tiles;
   - Warden sight bands, lure radii, shoo-back time.
-- [ ] **1.2 Load it on both sides:**
-  - TypeScript reads it at build time with a typed loader.
-  - `tools/biome-gen/tiles.py` reads it so the linter's search uses the same
+- [x] **1.2 Load it on both sides:**
+  - TypeScript reads it at build time via [`src/game/mechanics.ts`](src/game/mechanics.ts)
+    (wired into [`src/render3d/player3d.ts`](src/render3d/player3d.ts)).
+  - [`tools/biome-gen/tiles.py`](tools/biome-gen/tiles.py) loads `MECHANICS` so
+    [`tools/biome-gen/linter.py`](tools/biome-gen/linter.py) uses the exact same
     numbers.
-  - No mechanic constant stays hard-coded in either codebase.
-- [ ] **1.3 Movement parity test:** run the TypeScript sim and the Python
-      reachability search over the same fixture maps (ledge lips, spikes,
-      pits, `J`/`V`, `m`). Assert both agree on which tiles are reachable.
-      Run it in CI via `npm run check`.
+- [x] **1.3 Movement parity test:** [`tests/movementParity.test.ts`](tests/movementParity.test.ts)
+      runs the TypeScript sim and the Python reachability search over the same
+      fixture maps (ledge lips, spikes, pits, `J`/`V`, `m`), asserting 100%
+      agreement in CI via `npm run check`.
 
 ---
 

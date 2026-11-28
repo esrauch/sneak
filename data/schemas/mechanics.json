@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "sim": {
+    "fixedHz": 60,
+    "maxFrameSteps": 6
+  },
+  "movement": {
+    "walkSpeedTilesPerSec": 3.15,
+    "shallowWaterSpeedScale": 0.88,
+    "chuteDriftSpeedTilesPerSec": 0.45,
+    "playerRadius": 0.16,
+    "boundMargin": 0.18,
+    "maxStepUp": 0.24,
+    "maxStepDown": 0.26,
+    "cornerSlideMax": 0.42,
+    "aimMinInput": 0.22,
+    "walkMinInput": 0.42,
+    "inputBufferSec": 0.13,
+    "rollSpeedTilesPerSec": 8.0,
+    "rollDurationSec": 0.25,
+    "rollRecoverySec": 0.35,
+    "rollApexY": 0.22,
+    "rollIframeStartSec": 0.05,
+    "rollIframeEndSec": 0.2,
+    "rollMaxGapTiles": 1,
+    "rollMaxSubstepDt": 0.025,
+    "ledgeHopDurationSec": 0.45,
+    "ledgeHopMaxFaceRows": 3,
+    "vaultDurationSec": 0.5,
+    "vaultMaxFaceRows": 2,
+    "mouseholeDurationSec": 0.32,
+    "mouseholeMaxTunnelSteps": 5,
+    "shooBackDurationSec": 0.35,
+    "safePoseMargin": 0.28,
+    "landingSquashDurationSec": 0.12,
+    "movingLatchDurationSec": 0.05,
+    "gravityY": 24.0
+  },
+  "bombs": {
+    "maxLiveBase": 2,
+    "maxLiveUpgrades": [3, 4],
+    "chainShoveFuseClampSec": 0.35,
+    "carryWalkSpeedScale": 0.5,
+    "kit": {
+      "bomb": {
+        "fuseSec": 3.0,
+        "shape": "plus",
+        "radiusTiles": 1,
+        "upgradedRadiusTiles": 2,
+        "shoveTiles": 1
+      },
+      "fire": {
+        "fuseSec": 2.6,
+        "shape": "burst",
+        "radiusTiles": 1,
+        "hearthDurationSec": 5.0,
+        "smokeDurationSec": 5.0,
+        "heatGrateUpdraftSec": 5.0,
+        "crateBurnSec": 1.8
+      },
+      "decoy": {
+        "fuseSec": 5.0,
+        "shape": "ring",
+        "lureDurationSec": 5.0,
+        "dazeRadiusTiles": 1.5,
+        "dazeDurationSec": 5.0
+      },
+      "wind": {
+        "fuseSec": 1.6,
+        "shape": "box3x3",
+        "radiusTiles": 1,
+        "vortexDurationSec": 5.0,
+        "catapultMinTiles": 3,
+        "catapultMaxTiles": 4,
+        "blastJumpMinPits": 1,
+        "blastJumpMaxPits": 2,
+        "blastJumpDirections": ["n", "s", "e", "w"],
+        "blastJumpClimbsCliffs": false
+      },
+      "magnet": {
+        "fuseSec": 3.0,
+        "shape": "cardinal_lines",
+        "pullRangeTiles": 3,
+        "pullStepMinTiles": 1,
+        "pullStepMaxTiles": 2,
+        "pulseRadiusTiles": 2
+      },
+      "ice": {
+        "fuseSec": 2.6,
+        "shape": "box3x3",
+        "radiusTiles": 1,
+        "encaseSneakSec": 3.0,
+        "encaseCreatureSec": 8.0,
+        "encaseCrateSec": 8.0,
+        "selfCryoMaxSpikeTiles": 6,
+        "selfCryoLaunchTileIds": ["shallow_water", "updraft_vent"]
+      },
+      "rock": {
+        "fuseSec": 2.0,
+        "shape": "single_tile",
+        "radiusTiles": 0,
+        "maxActiveBlocks": 1,
+        "spikePlugTiles": 1
+      }
+    }
+  },
+  "surfaces": {
+    "fuseBurnSpeedTilesPerSec": 4.0,
+    "frostSlideSpeedTilesPerSec": 12.0,
+    "glazeSlideSpeedTilesPerSec": 12.0,
+    "hydrologyWavefrontSpeedTilesPerSec": 12.0,
+    "aqueductRaftSpeedTilesPerSec": 6.5
+  },
+  "wardens": {
+    "innerSightRadiusTiles": 2.2,
+    "defaultOuterSightRadiusTiles": 7.5,
+    "brambleCloakSightReductionTiles": 1.0,
+    "curiosityBeatSec": 1.5,
+    "shooBackDurationSec": 0.35,
+    "archetypes": {
+      "shell_tortoise": {
+        "counters": ["decoy", "magnet", "ice", "bomb"],
+        "friendlyFerry": true,
+        "sleepsUntilDisturbed": false
+      },
+      "gatekeeper_beetle": {
+        "counters": ["decoy", "ice", "bomb"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "dozing_toad": {
+        "counters": ["bomb", "fire", "decoy"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": true
+      },
+      "watcher_owl": {
+        "counters": ["fire", "decoy", "rock"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "charger_boar": {
+        "counters": ["decoy", "ice", "bomb", "rock"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "iron_hulk": {
+        "counters": ["magnet", "ice", "decoy"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "pack_otter": {
+        "counters": ["decoy", "ice"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "cave_crab": {
+        "counters": ["fire", "decoy", "ice"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      },
+      "strict_gatekeeper": {
+        "counters": ["decoy"],
+        "friendlyFerry": false,
+        "sleepsUntilDisturbed": false
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { MECHANICS } from '../game/mechanics';
 import {
   type BramblesHeightfield,
   type BramblesMapData,
@@ -9,35 +10,37 @@ import {
   worldToLocal,
 } from './types';
 
-export const PLAYER_WALK_SPEED = 3.15;
-export const PLAYER_ROLL_SPEED = 8.0;
-export const PLAYER_ROLL_DURATION = 0.25;
-export const PLAYER_ROLL_RECOVERY = 0.35;
-export const PLAYER_HOP_DURATION = 0.45;
-export const PLAYER_RADIUS = 0.16;
+const MV = MECHANICS.movement;
 
-const FIXED_DT = 1 / 60;
-const MAX_FRAME_STEPS = 6;
-const INPUT_BUFFER_WINDOW = 0.13;
-const AIM_MIN_INPUT = 0.22;
-const WALK_MIN_INPUT = 0.42;
-const SHALLOW_WATER_SPEED_SCALE = 0.88;
-const CHUTE_DRIFT_SPEED = 0.45;
-const ROLL_MAX_SUBSTEP_DT = 0.025;
-const ROLL_APEX_Y = 0.22;
-const ROLL_IFRAME_START = 0.05;
-const ROLL_IFRAME_END = 0.2;
-const LANDING_SQUASH_DURATION = 0.12;
-const MOVING_LATCH_DURATION = 0.05;
-const BOUND_MARGIN = 0.18;
-const MAX_STEP_UP = 0.24;
-const MAX_STEP_DOWN = 0.26;
-const CORNER_SLIDE_MAX = 0.42;
-const GRAVITY_Y = 24.0;
-const VAULT_DURATION = 0.5;
-const MOUSEHOLE_DURATION = 0.32;
-const SHOO_BACK_DURATION = 0.35;
-const SAFE_POSE_MARGIN = 0.28;
+export const PLAYER_WALK_SPEED = MV.walkSpeedTilesPerSec;
+export const PLAYER_ROLL_SPEED = MV.rollSpeedTilesPerSec;
+export const PLAYER_ROLL_DURATION = MV.rollDurationSec;
+export const PLAYER_ROLL_RECOVERY = MV.rollRecoverySec;
+export const PLAYER_HOP_DURATION = MV.ledgeHopDurationSec;
+export const PLAYER_RADIUS = MV.playerRadius;
+
+const FIXED_DT = 1 / MECHANICS.sim.fixedHz;
+const MAX_FRAME_STEPS = MECHANICS.sim.maxFrameSteps;
+const INPUT_BUFFER_WINDOW = MV.inputBufferSec;
+const AIM_MIN_INPUT = MV.aimMinInput;
+const WALK_MIN_INPUT = MV.walkMinInput;
+const SHALLOW_WATER_SPEED_SCALE = MV.shallowWaterSpeedScale;
+const CHUTE_DRIFT_SPEED = MV.chuteDriftSpeedTilesPerSec;
+const ROLL_MAX_SUBSTEP_DT = MV.rollMaxSubstepDt;
+const ROLL_APEX_Y = MV.rollApexY;
+const ROLL_IFRAME_START = MV.rollIframeStartSec;
+const ROLL_IFRAME_END = MV.rollIframeEndSec;
+const LANDING_SQUASH_DURATION = MV.landingSquashDurationSec;
+const MOVING_LATCH_DURATION = MV.movingLatchDurationSec;
+const BOUND_MARGIN = MV.boundMargin;
+const MAX_STEP_UP = MV.maxStepUp;
+const MAX_STEP_DOWN = MV.maxStepDown;
+const CORNER_SLIDE_MAX = MV.cornerSlideMax;
+const GRAVITY_Y = MV.gravityY;
+const VAULT_DURATION = MV.vaultDurationSec;
+const MOUSEHOLE_DURATION = MV.mouseholeDurationSec;
+const SHOO_BACK_DURATION = MV.shooBackDurationSec;
+const SAFE_POSE_MARGIN = MV.safePoseMargin;
 
 const S_HOP_LIPS = new Set(['_', '{', '}', '<', '>']);
 const W_HOP_LIPS = new Set(['[', '/', '{', '(', ')']);
@@ -698,7 +701,7 @@ export class Player3DController {
     }
 
     let fCnt = 0;
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < MV.ledgeHopMaxFaceRows; k++) {
       const fx = tx + dx * (baseStep + k);
       const fz = tz + dz * (baseStep + k);
       if (fx < 0 || fx >= this.width || fz < 0 || fz >= this.height) {
@@ -755,7 +758,7 @@ export class Player3DController {
       dz === -1 ? S_HOP_LIPS : dz === 1 ? N_VAULT_LIPS : dx === 1 ? W_HOP_LIPS : E_HOP_LIPS;
 
     let fCnt = 0;
-    for (let step = 1; step <= 2; step++) {
+    for (let step = 1; step <= MV.vaultMaxFaceRows; step++) {
       const fx = tx + dx * step;
       const fz = tz + dz * step;
       if (fx < 0 || fx >= this.width || fz < 0 || fz >= this.height) {
@@ -823,7 +826,7 @@ export class Player3DController {
       return false;
     }
 
-    for (let step = 2; step <= 5; step++) {
+    for (let step = 2; step <= MV.mouseholeMaxTunnelSteps; step++) {
       const ex = tx + dx * step;
       const ez = tz + dz * step;
       if (ex < 0 || ex >= this.width || ez < 0 || ez >= this.height) {

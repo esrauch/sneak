@@ -1,7 +1,8 @@
-"""Schema-driven tile vocabulary and serializable BiomeMap data model.
+"""Schema-driven tile vocabulary, shared mechanics spec, and serializable BiomeMap data model.
 
-Loads `data/schemas/tiles.json` as the single source of truth shared between the
-Python biome generator/linter and the future TypeScript PixiJS runtime.
+Loads `data/schemas/tiles.json` and `data/schemas/mechanics.json` as the single
+sources of truth shared between the Python biome generator/linter and the
+TypeScript runtime.
 """
 
 from __future__ import annotations
@@ -10,6 +11,80 @@ from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 from typing import Any
+
+
+DEFAULT_MECHANICS_PATH = Path(__file__).resolve().parents[2] / "data" / "schemas" / "mechanics.json"
+
+
+@dataclass(frozen=True)
+class MechanicsSpec:
+    """Validated Python view over `data/schemas/mechanics.json`."""
+
+    version: int
+    raw: dict[str, Any]
+    walk_speed: float
+    roll_max_gap_tiles: int
+    ledge_hop_max_face_rows: int
+    vault_max_face_rows: int
+    mousehole_max_tunnel_steps: int
+    wind_blast_jump_min_pits: int
+    wind_blast_jump_max_pits: int
+    ice_self_cryo_max_spike_tiles: int
+    ice_self_cryo_launch_tile_ids: tuple[str, ...]
+    rock_spike_plug_tiles: int
+    warden_inner_sight_radius: float
+    warden_default_outer_sight_radius: float
+    warden_bramble_cloak_reduction: float
+    warden_archetype_counters: dict[str, set[str]]
+    warden_friendly_ferry_archetypes: frozenset[str]
+    warden_sleeping_archetypes: frozenset[str]
+
+
+def load_mechanics_spec(schema_path: str | Path | None = None) -> MechanicsSpec:
+    """Load and validate `data/schemas/mechanics.json`."""
+    p = Path(schema_path) if schema_path is not None else DEFAULT_MECHANICS_PATH
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    version = int(raw["version"])
+    if version != 1:
+        raise ValueError(f"Unsupported mechanics.json version: {version}")
+
+    mv = raw["movement"]
+    kit = raw["bombs"]["kit"]
+    wardens = raw["wardens"]
+
+    counters: dict[str, set[str]] = {}
+    friendly: set[str] = set()
+    sleeping: set[str] = set()
+    for arch_id, spec in wardens["archetypes"].items():
+        counters[arch_id] = set(spec["counters"])
+        if spec.get("friendlyFerry"):
+            friendly.add(arch_id)
+        if spec.get("sleepsUntilDisturbed"):
+            sleeping.add(arch_id)
+
+    return MechanicsSpec(
+        version=version,
+        raw=raw,
+        walk_speed=float(mv["walkSpeedTilesPerSec"]),
+        roll_max_gap_tiles=int(mv["rollMaxGapTiles"]),
+        ledge_hop_max_face_rows=int(mv["ledgeHopMaxFaceRows"]),
+        vault_max_face_rows=int(mv["vaultMaxFaceRows"]),
+        mousehole_max_tunnel_steps=int(mv["mouseholeMaxTunnelSteps"]),
+        wind_blast_jump_min_pits=int(kit["wind"]["blastJumpMinPits"]),
+        wind_blast_jump_max_pits=int(kit["wind"]["blastJumpMaxPits"]),
+        ice_self_cryo_max_spike_tiles=int(kit["ice"]["selfCryoMaxSpikeTiles"]),
+        ice_self_cryo_launch_tile_ids=tuple(kit["ice"]["selfCryoLaunchTileIds"]),
+        rock_spike_plug_tiles=int(kit["rock"]["spikePlugTiles"]),
+        warden_inner_sight_radius=float(wardens["innerSightRadiusTiles"]),
+        warden_default_outer_sight_radius=float(wardens["defaultOuterSightRadiusTiles"]),
+        warden_bramble_cloak_reduction=float(wardens["brambleCloakSightReductionTiles"]),
+        warden_archetype_counters=counters,
+        warden_friendly_ferry_archetypes=frozenset(friendly),
+        warden_sleeping_archetypes=frozenset(sleeping),
+    )
+
+
+MECHANICS = load_mechanics_spec()
 
 
 @dataclass(frozen=True)

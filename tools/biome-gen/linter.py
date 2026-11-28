@@ -27,23 +27,13 @@ import re
 from typing import Any
 
 from generator import DIR_DELTAS, reflect_dir
-from tiles import BiomeMap, TileVocab
+from tiles import MECHANICS, BiomeMap, TileVocab
 
 ALL_7_BOMBS: set[str] = {"bomb", "fire", "decoy", "wind", "magnet", "ice", "rock"}
 ALL_CLOAKS: set[str] = {"cloak:bramble", "cloak:frost", "cloak:cinder", "cloak:gale"}
 FULL_KIT: set[str] = ALL_7_BOMBS | ALL_CLOAKS
 
-WARDEN_ARCHETYPE_COUNTERS: dict[str, set[str]] = {
-    "watcher_owl": {"fire", "decoy", "rock"},
-    "dozing_toad": {"bomb", "fire", "decoy"},
-    "gatekeeper_beetle": {"decoy", "ice", "bomb"},
-    "charger_boar": {"decoy", "ice", "bomb", "rock"},
-    "iron_hulk": {"magnet", "ice", "decoy"},
-    "shell_tortoise": {"decoy", "magnet", "ice", "bomb"},
-    "pack_otter": {"decoy", "ice"},
-    "cave_crab": {"fire", "decoy", "ice"},
-    "strict_gatekeeper": {"decoy"},
-}
+WARDEN_ARCHETYPE_COUNTERS: dict[str, set[str]] = MECHANICS.warden_archetype_counters
 
 
 def _has_optical_los(bmap: BiomeMap, vocab: TileVocab, x0: int, y0: int, x1: int, y1: int) -> bool:
@@ -76,7 +66,7 @@ def compute_warden_shoo_tiles(bmap: BiomeMap, vocab: TileVocab, kit: set[str]) -
         if wm.kind != "warden":
             continue
         arch = wm.meta.get("archetype", "watcher_owl")
-        if arch == "shell_tortoise":
+        if arch in MECHANICS.warden_friendly_ferry_archetypes:
             continue
         custom_counters = wm.meta.get("counter_items")
         counters = set(custom_counters) if custom_counters else WARDEN_ARCHETYPE_COUNTERS.get(arch, {"decoy", "ice"})
@@ -85,11 +75,13 @@ def compute_warden_shoo_tiles(bmap: BiomeMap, vocab: TileVocab, kit: set[str]) -
             continue
 
         rad = float(wm.meta.get("radius", 12))
-        inner_r = 2.2
-        if arch == "dozing_toad":
+        inner_r = MECHANICS.warden_inner_sight_radius
+        if arch in MECHANICS.warden_sleeping_archetypes:
             outer_r = inner_r
         else:
-            outer_r = min(rad, 7.5) - (1.0 if "cloak:bramble" in kit else 0.0)
+            outer_r = min(rad, MECHANICS.warden_default_outer_sight_radius) - (
+                MECHANICS.warden_bramble_cloak_reduction if "cloak:bramble" in kit else 0.0
+            )
 
         scan = int(math.ceil(outer_r)) + 1
         for dy in range(-scan, scan + 1):
@@ -595,7 +587,13 @@ def bfs_reachable_for_kit(
         vocab.ch("ledge_cap_n"),
         vocab.ch("ledge_cap_s"),
     }
-    all_cliff_tunnel = vocab.cliff_lip_and_cap_chars | {ch_face}
+    all_cliff_tunnel = vocab.cliff_lip_and_cap_chars | {
+        ch_face,
+        vocab.ch("rock_wall"),
+        vocab.ch("ridge_crest"),
+        vocab.ch("canopy_solid"),
+        vocab.ch("cracked"),
+    }
 
     valid_starts = {
         pt for pt in raw_starts if bmap.in_bounds(*pt) and pt not in (blocked or set())
@@ -663,7 +661,7 @@ def bfs_reachable_for_kit(
                     try_enqueue(x + dx * 2, y + dy * 2)
                     continue
 
-                # 2. Full `1-3` row `S / E / W` one-way cliff ledge hop (`TECHNICAL.md` §3.2)
+                # 2. Full `1-N` row `S / E / W` one-way cliff ledge hop (`mechanics.json`)
                 is_drop_lip = (
                     (dy == 1 and nch in s_lips)
                     or (dx == -1 and nch in w_lips)
@@ -671,20 +669,24 @@ def bfs_reachable_for_kit(
                 )
                 if is_drop_lip:
                     f_cnt = 0
-                    for step in range(2, 6):
+                    for step in range(2, MECHANICS.ledge_hop_max_face_rows + 3):
                         fx, fy = x + dx * step, y + dy * step
                         if bmap.in_bounds(fx, fy) and bmap.grid[fy][fx] == ch_face:
                             f_cnt += 1
                         else:
                             break
-                    if f_cnt <= 3:
+                    if f_cnt <= MECHANICS.ledge_hop_max_face_rows:
                         lx_land = x + dx * (2 + f_cnt)
                         ly_land = y + dy * (2 + f_cnt)
                         try_enqueue(lx_land, ly_land)
 
-                # 3. `Wind Bomb`: horizontal 1-2 tile `^` pit jump ONLY (never climbs up cliffs!)
+                # 3. `Wind Bomb`: cardinal pit jump ONLY (never climbs up cliffs; `mechanics.json`)
                 if has_wind and nch == ch_pit:
-                    for jump_len in (2, 3):
+                    for pit_cnt in range(
+                        MECHANICS.wind_blast_jump_min_pits,
+                        MECHANICS.wind_blast_jump_max_pits + 1,
+                    ):
+                        jump_len = pit_cnt + 1
                         all_pit = all(
                             bmap.in_bounds(x + dx * s, y + dy * s)
                             and (x + dx * s, y + dy * s) not in eff_blocked
@@ -703,7 +705,7 @@ def bfs_reachable_for_kit(
                     if nch in opp_lips:
                         try_enqueue(x + dx * 2, y + dy * 2)
                     elif nch == ch_face:
-                        for f_cnt in (1, 2):
+                        for f_cnt in range(1, MECHANICS.vault_max_face_rows + 1):
                             lip_x, lip_y = x + dx * (1 + f_cnt), y + dy * (1 + f_cnt)
                             all_face = all(
                                 bmap.in_bounds(x + dx * s, y + dy * s)
@@ -714,14 +716,17 @@ def bfs_reachable_for_kit(
                             if all_face and bmap.in_bounds(lip_x, lip_y) and (lip_x, lip_y) not in eff_blocked and bmap.grid[lip_y][lip_x] in opp_lips:
                                 try_enqueue(x + dx * (2 + f_cnt), y + dy * (2 + f_cnt))
 
-                # 5. Bounded spike crossing (`!`):
-                #    - `Self-Cryo` (`ice`) slides across wide spike fields (up to 6 tiles) ONLY when launched
-                #      from freezable `;` shallow water (slick frost) or an environmental `V` updraft/gust vent!
-                #    - Otherwise, `rock` plugs 1 `!` tile (single active Rock stepping stone) and
-                #      empty-handed `B = Roll` crosses 1 `!` tile (unless disabled by `cloak:gale`).
+                # 5. Bounded spike crossing (`!`) from `mechanics.json`:
                 if nch == ch_spike:
-                    cryo_slide = has_ice and cur_ch in (vocab.ch("shallow_water"), vocab.ch("updraft_vent"))
-                    max_spikes = 6 if cryo_slide else (1 if (has_rock or can_roll) else 0)
+                    cryo_launch_chars = {vocab.ch(tid) for tid in MECHANICS.ice_self_cryo_launch_tile_ids}
+                    cryo_slide = has_ice and cur_ch in cryo_launch_chars
+                    if cryo_slide:
+                        max_spikes = MECHANICS.ice_self_cryo_max_spike_tiles
+                    else:
+                        max_spikes = max(
+                            MECHANICS.rock_spike_plug_tiles if has_rock else 0,
+                            MECHANICS.roll_max_gap_tiles if can_roll else 0,
+                        )
                     for sp_cnt in range(1, max_spikes + 1):
                         jump_len = sp_cnt + 1
                         all_sp = all(
@@ -735,7 +740,7 @@ def bfs_reachable_for_kit(
 
                 # 6. Empty-handed Mousehole (`m`) tunnel (`0` items required!)
                 if nch == ch_mouse:
-                    for step in range(2, 6):
+                    for step in range(2, MECHANICS.mousehole_max_tunnel_steps + 1):
                         tx, ty = x + dx * step, y + dy * step
                         if not bmap.in_bounds(tx, ty) or (tx, ty) in eff_blocked:
                             break
