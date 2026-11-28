@@ -9,12 +9,15 @@ import { applyBillboardCelShaderPatch, buildBramblesBillboards } from '../src/re
 import { buildBramblesBuildings } from '../src/render3d/buildings3d';
 import {
   buildCelCreaseLines,
+  type CelUniforms,
   createCelCreaseMaterial,
   createCelStandardMaterial,
   createDefaultCelUniforms,
   isMaterialCelEnabled,
   setMaterialCelEnabled,
+  updateCelUniformsSnowCover,
   updateMaterialCelDayNight,
+  updateMaterialCelSnowCover,
 } from '../src/render3d/celMaterial';
 import { evaluateDayNightCycle } from '../src/render3d/dayNight';
 import { buildBramblesOverlays } from '../src/render3d/overlays';
@@ -110,7 +113,26 @@ function resolveAllShaderChunks(glsl: string): string {
       expect(chunk).toBeDefined();
       return chunk ?? '';
     });
-  return step(step(glsl));
+  return step(step(step(glsl)));
+}
+
+function countDeclarations(glsl: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  const re = /^\s*(uniform|varying|attribute)\s+(?:highp\s+|mediump\s+|lowp\s+)?\w+\s+(\w+)/gm;
+  for (const m of glsl.matchAll(re)) {
+    const key = `${m[1]}:${m[2]}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function expectNoDuplicateDeclarations(glsl: string, baseGlsl: string): void {
+  const baseCounts = countDeclarations(resolveAllShaderChunks(baseGlsl));
+  const counts = countDeclarations(glsl);
+  for (const [key, count] of counts.entries()) {
+    const maxAllowed = Math.max(1, baseCounts.get(key) ?? 0);
+    expect(count, `Duplicate GLSL declaration: ${key}`).toBeLessThanOrEqual(maxAllowed);
+  }
 }
 
 describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, water & ink)', () => {
@@ -153,14 +175,20 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
 
     expect(mockShader.uniforms.uCelEnabled?.value).toBe(1.0);
     expect(mockShader.uniforms.uPointGlowScale?.value).toBe(1.0);
+    expect(mockShader.uniforms.uSnowCover?.value).toBe(0.0);
     expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).x).toBeCloseTo(1.07, 2);
     expect((mockShader.uniforms.uCelShadowTint?.value as THREE.Vector3).z).toBeCloseTo(0.72, 2);
     expect((mockShader.uniforms.uCelRimTint?.value as THREE.Vector3).z).toBeCloseTo(0.34, 2);
+    expect(mockShader.vertexShader).toContain('varying vec3 vCelWorldPos;');
+    expect(mockShader.vertexShader).toContain('varying vec3 vCelWorldNormal;');
     expect(mockShader.fragmentShader).toContain('uniform float uCelEnabled;');
     expect(mockShader.fragmentShader).toContain('uniform vec3 uCelSunTint;');
     expect(mockShader.fragmentShader).toContain('uniform vec3 uCelShadowTint;');
     expect(mockShader.fragmentShader).toContain('uniform vec3 uCelRimTint;');
     expect(mockShader.fragmentShader).toContain('uniform float uPointGlowScale;');
+    expect(mockShader.fragmentShader).toContain('uniform float uSnowCover;');
+    expect(mockShader.fragmentShader).toContain('celEvaluateGouacheSnowMask');
+    expect(mockShader.fragmentShader).toContain('vec3( 0.76, 0.83, 0.92 )');
     expect(mockShader.fragmentShader).toContain('RE_Direct_BramblesCel');
     expect(mockShader.fragmentShader).toContain('celDirUnshadowedColor = directionalLight.color;');
     expect(mockShader.fragmentShader).not.toContain('bandMid');
@@ -168,9 +196,23 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
     expect(mockShader.fragmentShader).not.toContain('const vec3 bandSun');
     expect(mockShader.fragmentShader).toContain('vec3 bandShadow = uCelShadowTint;');
     expect(mockShader.fragmentShader).toContain('vec3 bandSun = uCelSunTint;');
+    expect(mockShader.fragmentShader).toContain(
+      'vec3 celShade = mix( bandShadow, bandSun, sunBand );',
+    );
+    expect(mockShader.fragmentShader).toContain(
+      'reflectedLight.indirectDiffuse += material.diffuseColor * uCelShadowTint;',
+    );
     expect(mockShader.fragmentShader).toContain('rimBand');
     expect(mockShader.fragmentShader).toContain('smoothstep( 0.46, 0.54, shadowLevel )');
     expect(mockShader.fragmentShader).not.toContain('#include <lights_fragment_begin>');
+
+    // Live gouache snow accumulation updates without shader recompilation
+    updateMaterialCelSnowCover(mat, 0.72);
+    expect(mockShader.uniforms.uSnowCover?.value).toBeCloseTo(0.72, 4);
+    updateMaterialCelSnowCover(mat, 1.5);
+    expect(mockShader.uniforms.uSnowCover?.value).toBe(1.0);
+    updateMaterialCelSnowCover(mat, -0.2);
+    expect(mockShader.uniforms.uSnowCover?.value).toBe(0.0);
 
     // Live Day -> Sunset -> Night uniform updates without shader recompilation
     const sunsetSample = evaluateDayNightCycle(17.2);
@@ -188,12 +230,23 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
     expect((mockShader.uniforms.uCelSunTint?.value as THREE.Vector3).z).toBeCloseTo(0.66, 2);
     expect(mockShader.uniforms.uPointGlowScale?.value).toBeCloseTo(2.25, 3);
 
-    const defaultUniforms = createDefaultCelUniforms({ celEnabled: false, pointGlowScale: 1.5 });
+    const defaultUniforms = createDefaultCelUniforms({
+      celEnabled: false,
+      pointGlowScale: 1.5,
+      snowCover: 0.35,
+    });
     expect(defaultUniforms.uCelEnabled.value).toBe(0.0);
     expect(defaultUniforms.uPointGlowScale.value).toBe(1.5);
+    expect(defaultUniforms.uSnowCover.value).toBeCloseTo(0.35, 4);
+    updateCelUniformsSnowCover(defaultUniforms, 0.9);
+    expect(defaultUniforms.uSnowCover.value).toBeCloseTo(0.9, 4);
 
+    const resolvedVert = resolveAllShaderChunks(mockShader.vertexShader);
+    expect(resolvedVert).not.toContain('#include');
+    expectNoDuplicateDeclarations(resolvedVert, THREE.ShaderLib.standard.vertexShader);
     const resolvedFrag = resolveAllShaderChunks(mockShader.fragmentShader);
     expect(resolvedFrag).not.toContain('#include');
+    expectNoDuplicateDeclarations(resolvedFrag, THREE.ShaderLib.standard.fragmentShader);
 
     const lineMat = createCelCreaseMaterial();
     expect(lineMat.color.getHex()).toBe(0x2d2019);
@@ -245,8 +298,14 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
     expect(bbShader.fragmentShader).toContain('RE_Direct_BramblesBillboardCel');
     expect(bbShader.fragmentShader).toContain('uNormalMap');
     expect(bbShader.fragmentShader).toContain('uSunDirWorld');
-    expect(resolveAllShaderChunks(bbShader.vertexShader)).not.toContain('#include');
-    expect(resolveAllShaderChunks(bbShader.fragmentShader)).not.toContain('#include');
+    expect(bbShader.fragmentShader).toContain('applyBillboardSnowAlbedo');
+    expect(bbShader.uniforms.uSnowCover?.value).toBe(0.0);
+    const resolvedBbVert = resolveAllShaderChunks(bbShader.vertexShader);
+    const resolvedBbFrag = resolveAllShaderChunks(bbShader.fragmentShader);
+    expect(resolvedBbVert).not.toContain('#include');
+    expect(resolvedBbFrag).not.toContain('#include');
+    expectNoDuplicateDeclarations(resolvedBbVert, THREE.ShaderLib.standard.vertexShader);
+    expectNoDuplicateDeclarations(resolvedBbFrag, THREE.ShaderLib.standard.fragmentShader);
 
     const waterShader = {
       uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
@@ -261,8 +320,14 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
 
     expect(waterShader.vertexShader).toContain('attribute float aIsShallow;');
     expect(waterShader.fragmentShader).toContain('evaluateWindWakerWaterLinear');
-    expect(resolveAllShaderChunks(waterShader.vertexShader)).not.toContain('#include');
-    expect(resolveAllShaderChunks(waterShader.fragmentShader)).not.toContain('#include');
+    expect(waterShader.fragmentShader).toContain('uniform float uWaterSnowCover;');
+    expect(waterShader.uniforms.uWaterSnowCover?.value).toBe(0.0);
+    const resolvedWaterVert = resolveAllShaderChunks(waterShader.vertexShader);
+    const resolvedWaterFrag = resolveAllShaderChunks(waterShader.fragmentShader);
+    expect(resolvedWaterVert).not.toContain('#include');
+    expect(resolvedWaterFrag).not.toContain('#include');
+    expectNoDuplicateDeclarations(resolvedWaterVert, THREE.ShaderLib.standard.vertexShader);
+    expectNoDuplicateDeclarations(resolvedWaterFrag, THREE.ShaderLib.standard.fragmentShader);
 
     dummyNormalTex.dispose();
   });
@@ -346,6 +411,39 @@ describe('celMaterial (Binary 2-Tone Wind Waker cel shader, billboard normals, w
     expect(isMaterialCelEnabled(shadowBillboards!.material as THREE.Material)).toBe(true);
     expect(isMaterialCelEnabled(floraBillboards!.material as THREE.Material)).toBe(true);
     expect(isMaterialCelEnabled(lintelPlaques!.material as THREE.Material)).toBe(true);
+
+    // Live snow cover propagation across terrain, static buildings (glow mesh stays snow-free), water & billboards
+    terrain.setWeatherState(0.55, 0, 0.85);
+    buildings.setSnowCover(0.85);
+    billboards.setSnowCover(0.85);
+
+    const terrainStdMat = firstChunk!.material as THREE.MeshStandardMaterial;
+    expect(terrainStdMat.roughness).toBeCloseTo(THREE.MathUtils.lerp(0.92, 0.86, 0.85), 4);
+    expect((terrainStdMat.userData.celUniforms as CelUniforms).uSnowCover.value).toBeCloseTo(
+      0.85,
+      4,
+    );
+
+    const waterUniforms = (waterMesh!.material as THREE.Material).userData.celUniforms as
+      (CelUniforms & { uWaterSnowCover: { value: number } }) | undefined;
+    expect(waterUniforms?.uSnowCover.value).toBe(0.0);
+    expect(waterUniforms?.uWaterSnowCover.value).toBeCloseTo(0.85, 4);
+
+    const staticBldgUniforms = (buildingStaticMesh!.material as THREE.Material).userData
+      .celUniforms as CelUniforms;
+    expect(staticBldgUniforms.uSnowCover.value).toBeCloseTo(0.85, 4);
+
+    const glowMesh = buildings.group.getObjectByName('BramblesBuildingsGlowMesh') as
+      THREE.Mesh | undefined;
+    expect(glowMesh).toBeDefined();
+    expect(
+      ((glowMesh!.material as THREE.Material).userData.celUniforms as CelUniforms).uSnowCover.value,
+    ).toBe(0.0);
+
+    expect(
+      ((shadowBillboards!.material as THREE.Material).userData.celUniforms as CelUniforms)
+        .uSnowCover.value,
+    ).toBeCloseTo(0.85, 4);
 
     terrain.dispose();
     buildings.dispose();

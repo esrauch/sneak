@@ -10,6 +10,7 @@ import {
   createDefaultCelUniforms,
   setMaterialCelEnabled,
   updateMaterialCelDayNight,
+  updateMaterialCelSnowCover,
 } from './celMaterial';
 import type { DayNightSample } from './dayNight';
 import {
@@ -28,7 +29,7 @@ export interface TerrainMeshHandle {
   group: THREE.Group;
   setCelShading(enabled: boolean): void;
   setDayNightSample(sample: DayNightSample): void;
-  setWeatherState(waterSpeedScale: number, stormBlend: number): void;
+  setWeatherState(waterSpeedScale: number, stormBlend: number, snowCover?: number): void;
   setZoomSpan(spanTiles: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
@@ -47,11 +48,13 @@ const SHORE_CHAMFER_PASSES = 8;
 export interface WaterCelUniforms extends CelUniforms {
   uWaterTime: { value: number };
   uWaterDayNightTint: { value: THREE.Vector3 };
+  uWaterSnowCover: { value: number };
 }
 
 export type WaterCelUniformsInput = CelUniformsInput & {
   uWaterTime: { value: number };
   uWaterDayNightTint?: { value: THREE.Vector3 };
+  uWaterSnowCover?: { value: number };
 };
 
 export interface HydrologyNodeSpec {
@@ -94,6 +97,7 @@ export interface BramblesWaterFields {
 const WATER_CEL_PARS_FRAGMENT = /* glsl */ `
 uniform float uWaterTime;
 uniform vec3 uWaterDayNightTint;
+uniform float uWaterSnowCover;
 varying float vIsShallow;
 varying vec2 vWaterFlow;
 varying float vShoreDist;
@@ -211,6 +215,15 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 
 	// Regimes 1 & 2: Horizontal Surface Water (Calm Ponds, Flowing Rivers & Near-Shore Surf)
 	vec2 p = vWaterWorldPos.xz;
+	if ( uWaterSnowCover > 0.005 && vWaterMode < 1.5 ) {
+		float wSnow = clamp( uWaterSnowCover, 0.0, 1.0 );
+		vec3 glacierDeepLin = pow( vec3( 0.13, 0.46, 0.82 ), vec3( 2.2 ) );
+		vec3 glacierReefLin = pow( vec3( 0.26, 0.64, 0.90 ), vec3( 2.2 ) );
+		vec3 glacierLagoonLin = pow( vec3( 0.48, 0.80, 0.95 ), vec3( 2.2 ) );
+		deepLin = mix( deepLin, glacierDeepLin, wSnow * 0.45 );
+		midReefLin = mix( midReefLin, glacierReefLin, wSnow * 0.48 );
+		lagoonLin = mix( lagoonLin, glacierLagoonLin, wSnow * 0.52 );
+	}
 
 	// 2. Near-shore 2-step lagoon-aqua shallow rim + rhythmic double-band Wind Waker surf
 	float shoreWobble = 0.055 * sin( p.x * 2.2 + p.y * 1.9 + uWaterTime * 1.5 )
@@ -285,10 +298,18 @@ vec3 evaluateWindWakerWaterLinear( inout float ioAlpha ) {
 
 	vec3 surfaceCol = mix( pondCol, riverCol, riverMix );
 
-	// Near-shore lapping surf (vShoreDist < 1.45): outer cel foam lip + inward-rolling secondary surf ring
+	// Near-shore lapping surf (vShoreDist < 1.45): outer cel foam lip + frosted ice-slush rim + secondary surf ring
 	if ( vShoreDist < 1.45 ) {
-		float lipThresh = 0.19 + 0.045 * sin( uWaterTime * 2.0 + p.x * 1.4 + p.y * 1.6 );
+		float wSnow = ( uWaterSnowCover > 0.005 && vWaterMode < 1.5 ) ? clamp( uWaterSnowCover, 0.0, 1.0 ) : 0.0;
+		float lipThresh = 0.19 + 0.07 * wSnow + mix( 0.045, 0.026, wSnow ) * sin( uWaterTime * 2.0 + p.x * 1.4 + p.y * 1.6 );
 		float outerLipFoam = 1.0 - smoothstep( lipThresh - shoreAa, lipThresh + shoreAa, dShore );
+
+		if ( wSnow > 0.0 ) {
+			float frostLimit = 0.19 + 0.24 * uWaterSnowCover + 0.032 * sin( p.x * 3.1 - p.y * 2.7 );
+			float frostRimMask = 1.0 - smoothstep( frostLimit - shoreAa, frostLimit + shoreAa, dShore );
+			vec3 frostSlushLin = pow( vec3( 0.82, 0.93, 0.99 ), vec3( 2.2 ) );
+			surfaceCol = mix( surfaceCol, frostSlushLin, frostRimMask * wSnow * 0.88 );
+		}
 
 		float ringArg = dShore * 1.25 + uWaterTime * 0.42;
 		float ringCoord = fract( ringArg );
@@ -316,6 +337,7 @@ export function applyWaterCelShaderPatch(
   shader.uniforms.uWaterDayNightTint = waterUniforms.uWaterDayNightTint ?? {
     value: new THREE.Vector3(1, 1, 1),
   };
+  shader.uniforms.uWaterSnowCover = waterUniforms.uWaterSnowCover ?? { value: 0.0 };
 
   const vertCommonAnchor = '#include <common>';
   const vertBeginAnchor = '#include <begin_vertex>';
@@ -1936,7 +1958,7 @@ export function buildBramblesTerrainGroup(
     metalness: 0.02,
   });
   const terrainCelUniforms = (terrainMat.userData as { celUniforms?: CelUniforms }).celUniforms;
-  terrainMat.customProgramCacheKey = () => 'brambles-terrain-tiled-cel-v2';
+  terrainMat.customProgramCacheKey = () => 'brambles-terrain-tiled-cel-v3';
   terrainMat.onBeforeCompile = (shader) => {
     if (terrainCelUniforms) {
       applyCelShaderPatch(shader, terrainCelUniforms);
@@ -1959,9 +1981,10 @@ export function buildBramblesTerrainGroup(
     ...createDefaultCelUniforms(),
     uWaterTime: { value: 0.0 },
     uWaterDayNightTint: { value: new THREE.Vector3(1, 1, 1) },
+    uWaterSnowCover: { value: 0.0 },
   };
   (waterMat.userData as { celUniforms?: CelUniforms }).celUniforms = waterUniforms;
-  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v5';
+  waterMat.customProgramCacheKey = () => 'brambles-water-cel-v6';
   waterMat.onBeforeCompile = (shader) => {
     applyWaterCelShaderPatch(shader, waterUniforms);
   };
@@ -2570,14 +2593,18 @@ export function buildBramblesTerrainGroup(
         sample.waterTint.b,
       );
     },
-    setWeatherState(waterSpeedScale: number, stormBlend: number): void {
+    setWeatherState(waterSpeedScale: number, stormBlend: number, snowCover = 0): void {
       currentWaterSpeedScale = Number.isFinite(waterSpeedScale)
         ? Math.max(0, waterSpeedScale)
         : 1.0;
       const clampedStorm = Number.isFinite(stormBlend)
         ? THREE.MathUtils.clamp(stormBlend, 0, 1)
         : 0;
-      terrainMat.roughness = THREE.MathUtils.lerp(0.92, 0.56, clampedStorm);
+      const clampedSnow = Number.isFinite(snowCover) ? THREE.MathUtils.clamp(snowCover, 0, 1) : 0;
+      updateMaterialCelSnowCover(terrainMat, clampedSnow);
+      waterUniforms.uWaterSnowCover.value = clampedSnow;
+      const stormRoughness = THREE.MathUtils.lerp(0.92, 0.56, clampedStorm);
+      terrainMat.roughness = THREE.MathUtils.lerp(stormRoughness, 0.86, clampedSnow);
     },
     setZoomSpan(spanTiles: number): void {
       const showCreases = spanTiles <= OVERVIEW_CREASE_HIDE_SPAN;

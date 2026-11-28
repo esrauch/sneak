@@ -5,6 +5,7 @@ import {
   createCelStandardMaterial,
   setMaterialCelEnabled,
   updateMaterialCelDayNight,
+  updateMaterialCelSnowCover,
 } from './celMaterial';
 import type { DayNightSample } from './dayNight';
 import {
@@ -34,6 +35,7 @@ export interface Buildings3DHandle {
   nookLintels: NookLintelAnchor[];
   setCelShading(enabled: boolean): void;
   setDayNightSample(sample: DayNightSample): void;
+  setSnowCover(snowCover: number): void;
   update(elapsedSec: number): void;
   dispose(): void;
 }
@@ -3005,6 +3007,9 @@ export function buildBramblesBuildings(
       currentPointGlowScale = sample.pointGlowScale;
       emissiveMat.emissiveIntensity =
         (0.42 + 0.08 * Math.sin(lastElapsedSec * 3.4)) * currentPointGlowScale;
+    },
+    setSnowCover(snowCover: number): void {
+      updateMaterialCelSnowCover(staticMat, snowCover);
     },
     update(elapsedSec: number): void {
       const t = Math.max(0, elapsedSec);

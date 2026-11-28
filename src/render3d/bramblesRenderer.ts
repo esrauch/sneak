@@ -64,6 +64,8 @@ export interface BramblesRenderStats {
   dayNightPlaying: boolean;
   weatherMode: WeatherMode;
   stormBlend: number;
+  snowBlend: number;
+  snowCover: number;
   lightningFlash: number;
   projection: ProjectionMode;
   zoomPreset: ZoomPreset | null;
@@ -326,6 +328,9 @@ export class BramblesSceneOrchestrator {
       } else if (ev.code === 'KeyX' || ev.key === 'x' || ev.key === 'X') {
         ev.preventDefault();
         this.setWeather(this.getWeather() === 'storm' ? 'clear' : 'storm', false);
+      } else if (ev.code === 'KeyB' || ev.key === 'b' || ev.key === 'B') {
+        ev.preventDefault();
+        this.setWeather(this.getWeather() === 'snow' ? 'clear' : 'snow', false);
       } else if (ev.code === 'KeyL' || ev.key === 'l' || ev.key === 'L') {
         ev.preventDefault();
         this.triggerLightning();
@@ -573,6 +578,8 @@ export class BramblesSceneOrchestrator {
       dayNightPlaying: this.dayNightPlaying,
       weatherMode: weatherState.mode,
       stormBlend: Number(weatherState.stormBlend.toFixed(3)),
+      snowBlend: Number(weatherState.snowBlend.toFixed(3)),
+      snowCover: Number(weatherState.snowCover.toFixed(3)),
       lightningFlash: Number(weatherState.lightningFlash.toFixed(3)),
       projection: camState.projection,
       zoomPreset: camState.zoomPreset,
@@ -725,7 +732,13 @@ export class BramblesSceneOrchestrator {
 
     this.applyDayNightSample(sample);
     this.billboards.setWindState(this.elapsedSec, weatherState.windStrength);
-    this.terrain.setWeatherState(weatherState.waterSpeedScale, weatherState.stormBlend);
+    this.billboards.setSnowCover(weatherState.snowCover);
+    this.buildings.setSnowCover(weatherState.snowCover);
+    this.terrain.setWeatherState(
+      weatherState.waterSpeedScale,
+      weatherState.stormBlend,
+      weatherState.snowCover,
+    );
 
     const lightningShadowActive = weatherState.lightningFlash > 0.15;
     const lightningTransitioned = lightningShadowActive !== this.wasLightningShadowActive;

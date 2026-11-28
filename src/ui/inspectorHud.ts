@@ -214,6 +214,7 @@ export class InspectorHud {
   private readonly timePresetBtns: Array<{ preset: TimePresetSpec; btn: HTMLButtonElement }> = [];
   private readonly clearWeatherBtn: HTMLButtonElement;
   private readonly stormWeatherBtn: HTMLButtonElement;
+  private readonly snowWeatherBtn: HTMLButtonElement;
   private readonly boltBtn: HTMLButtonElement;
   private readonly celBtn: HTMLButtonElement;
   private readonly shadowsBtn: HTMLButtonElement;
@@ -244,7 +245,7 @@ export class InspectorHud {
     const subEl = document.createElement('span');
     subEl.className = 'brambles-hud-subtitle';
     subEl.textContent =
-      'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · X Storm · L Bolt · C Cel';
+      'WASD/Drag Pan · Wheel Zoom · Q/E Peek · R North · T Cycle · X Storm · B Snow · L Bolt · C Cel';
     titleGroup.append(titleEl, subEl);
 
     const controlsRow = document.createElement('div');
@@ -347,19 +348,30 @@ export class InspectorHud {
 
     controlsRow.appendChild(this.makeSep());
 
-    // Weather group: [☀ Clear] [⛈ Storm (X)] [⚡ Bolt (L)]
+    // Weather group: [☀ Clear] [⛈ Storm (X)] [❄ Snow (B)] [⚡ Bolt (L)]
     const weatherGroup = document.createElement('div');
     weatherGroup.className = 'brambles-weather-group';
 
     this.clearWeatherBtn = this.makePill('☀ Clear', () => {
       this.orchestrator.setWeather('clear', false);
     });
-    this.clearWeatherBtn.title = 'Clear Skies (X)';
+    this.clearWeatherBtn.title = 'Clear Skies';
 
     this.stormWeatherBtn = this.makePill('⛈ Storm (X)', () => {
-      this.orchestrator.setWeather('storm', false);
+      this.orchestrator.setWeather(
+        this.orchestrator.getWeather() === 'storm' ? 'clear' : 'storm',
+        false,
+      );
     });
     this.stormWeatherBtn.title = 'Toggle Wind Waker Rain & Overcast Storm (X)';
+
+    this.snowWeatherBtn = this.makePill('❄ Snow (B)', () => {
+      this.orchestrator.setWeather(
+        this.orchestrator.getWeather() === 'snow' ? 'clear' : 'snow',
+        false,
+      );
+    });
+    this.snowWeatherBtn.title = 'Toggle Wind Waker Snow Storm & Gouache Snowcaps (B)';
 
     this.boltBtn = this.makePill('⚡ Bolt (L)', () => {
       if (this.orchestrator.getWeather() !== 'storm') {
@@ -370,7 +382,12 @@ export class InspectorHud {
     this.boltBtn.classList.add('brambles-pill-bolt');
     this.boltBtn.title = 'Trigger Immediate Lightning Strike & Thunderclap Flash (L)';
 
-    weatherGroup.append(this.clearWeatherBtn, this.stormWeatherBtn, this.boltBtn);
+    weatherGroup.append(
+      this.clearWeatherBtn,
+      this.stormWeatherBtn,
+      this.snowWeatherBtn,
+      this.boltBtn,
+    );
     controlsRow.appendChild(weatherGroup);
 
     controlsRow.appendChild(this.makeSep());
@@ -424,7 +441,7 @@ export class InspectorHud {
     const hintEl = document.createElement('span');
     hintEl.className = 'brambles-hint';
     hintEl.textContent =
-      'Press T for Day-Night · X for Storm · L for Lightning · C for Cel · H to toggle HUD';
+      'Press T for Day-Night · X for Storm · B for Snow · L for Lightning · C for Cel · H to toggle HUD';
     bottomBar.appendChild(hintEl);
 
     this.root.append(topBar, bottomBar);
@@ -509,6 +526,7 @@ export class InspectorHud {
 
     this.clearWeatherBtn.classList.toggle('is-active', stats.weatherMode === 'clear');
     this.stormWeatherBtn.classList.toggle('is-active', stats.weatherMode === 'storm');
+    this.snowWeatherBtn.classList.toggle('is-active', stats.weatherMode === 'snow');
     this.boltBtn.classList.toggle('is-flashing', stats.lightningFlash > 0.08);
 
     this.celBtn.classList.toggle('is-active', stats.celShadingEnabled);

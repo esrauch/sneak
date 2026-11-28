@@ -9,6 +9,7 @@ export interface CelUniforms {
   uCelShadowTint: { value: THREE.Vector3 };
   uCelRimTint: { value: THREE.Vector3 };
   uPointGlowScale: { value: number };
+  uSnowCover: { value: number };
 }
 
 export type CelUniformsInput = Pick<CelUniforms, 'uCelEnabled' | 'uSunIntensity'> &
@@ -27,6 +28,7 @@ export interface CelStandardMaterialOptions {
   celShadowTint?: RgbVec3;
   celRimTint?: RgbVec3;
   pointGlowScale?: number;
+  snowCover?: number;
 }
 
 export interface CelCreaseOptions {
@@ -53,10 +55,33 @@ uniform vec3 uCelSunTint;
 uniform vec3 uCelShadowTint;
 uniform vec3 uCelRimTint;
 uniform float uPointGlowScale;
+uniform float uSnowCover;
+varying vec3 vCelWorldPos;
+varying vec3 vCelWorldNormal;
 int celLightKind = 0;
 vec3 celDirUnshadowedColor = vec3( 1.0 );
 float celDirHandled = 0.0;
 #include <lights_physical_pars_fragment>
+
+float celSnowGyroid( const in vec2 q ) {
+	return ( cos( q.x ) + cos( -0.5 * q.x + 0.8660254 * q.y ) + cos( -0.5 * q.x - 0.8660254 * q.y ) ) * 0.3333333;
+}
+
+float celEvaluateGouacheSnowMask( const in vec3 worldPos, const in vec3 worldNormal, const in float snowCover ) {
+	float upness = normalize( worldNormal ).y;
+	if ( upness <= 0.36 ) {
+		return 0.0;
+	}
+	vec2 sp = worldPos.xz;
+	float gMacro = celSnowGyroid( sp * 0.42 + vec2( 1.7, -2.3 ) );
+	float gMeso = celSnowGyroid( sp * 1.18 + vec2( -3.1, 0.9 ) );
+	float driftNoise = clamp( 0.5 + 0.32 * gMacro + 0.18 * gMeso, 0.0, 1.0 );
+	float slopeCatch = smoothstep( 0.36, 0.58, upness ) * mix( 0.76, 1.0, smoothstep( 0.58, 0.88, upness ) );
+	float patchField = slopeCatch * ( 0.62 + 0.38 * driftNoise );
+	float thresh = mix( 1.02, 0.22, clamp( snowCover, 0.0, 1.0 ) );
+	float aa = clamp( fwidth( patchField ), 0.012, 0.055 );
+	return smoothstep( thresh - aa, thresh + aa, patchField ) * step( 0.36, upness );
+}
 
 float celPeak3( const in vec3 c ) {
 	return max( c.r, max( c.g, c.b ) );
@@ -189,6 +214,7 @@ export function createDefaultCelUniforms(options: CelStandardMaterialOptions = {
     uCelShadowTint: { value: new THREE.Vector3(shadowTint.r, shadowTint.g, shadowTint.b) },
     uCelRimTint: { value: new THREE.Vector3(rimTint.r, rimTint.g, rimTint.b) },
     uPointGlowScale: { value: options.pointGlowScale ?? 1.0 },
+    uSnowCover: { value: options.snowCover ?? 0.0 },
   };
 }
 
@@ -236,6 +262,7 @@ export function applyCelShaderPatch(
     shader.uniforms.uCelShadowTint = celUniforms.uCelShadowTint;
     shader.uniforms.uCelRimTint = celUniforms.uCelRimTint;
     shader.uniforms.uPointGlowScale = celUniforms.uPointGlowScale;
+    shader.uniforms.uSnowCover = celUniforms.uSnowCover ?? { value: 0.0 };
   } else {
     const fallback = createDefaultCelUniforms({
       celEnabled: celUniforms.uCelEnabled.value > 0.5,
@@ -245,19 +272,54 @@ export function applyCelShaderPatch(
     shader.uniforms.uCelShadowTint = celUniforms.uCelShadowTint ?? fallback.uCelShadowTint;
     shader.uniforms.uCelRimTint = celUniforms.uCelRimTint ?? fallback.uCelRimTint;
     shader.uniforms.uPointGlowScale = celUniforms.uPointGlowScale ?? fallback.uPointGlowScale;
+    shader.uniforms.uSnowCover = celUniforms.uSnowCover ?? fallback.uSnowCover;
   }
 
+  const vertCommonAnchor = '#include <common>';
+  const vertBeginAnchor = '#include <begin_vertex>';
   const parsAnchor = '#include <lights_physical_pars_fragment>';
   const beginAnchor = '#include <lights_fragment_begin>';
+  const colorFragAnchor = '#include <color_fragment>';
 
-  if (!shader.fragmentShader.includes(parsAnchor) || !shader.fragmentShader.includes(beginAnchor)) {
+  if (
+    !shader.vertexShader.includes(vertCommonAnchor) ||
+    !shader.vertexShader.includes(vertBeginAnchor)
+  ) {
     throw new Error(
-      'MeshStandardMaterial fragmentShader missing expected Three.js r174 light #include anchors',
+      'MeshStandardMaterial vertexShader missing expected Three.js r174 common/begin #include anchors',
     );
   }
 
+  if (
+    !shader.fragmentShader.includes(parsAnchor) ||
+    !shader.fragmentShader.includes(beginAnchor) ||
+    !shader.fragmentShader.includes(colorFragAnchor)
+  ) {
+    throw new Error(
+      'MeshStandardMaterial fragmentShader missing expected Three.js r174 light/color #include anchors',
+    );
+  }
+
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      vertCommonAnchor,
+      `${vertCommonAnchor}\nvarying vec3 vCelWorldPos;\nvarying vec3 vCelWorldNormal;`,
+    )
+    .replace(
+      vertBeginAnchor,
+      `${vertBeginAnchor}\n\tvCelWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvCelWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`,
+    );
+
   const patchedBegin = buildPatchedLightsFragmentBegin();
   shader.fragmentShader = shader.fragmentShader
+    .replace(
+      colorFragAnchor,
+      `${colorFragAnchor}
+	if ( uCelEnabled > 0.5 && uSnowCover > 0.005 ) {
+		float snowMask = celEvaluateGouacheSnowMask( vCelWorldPos, vCelWorldNormal, uSnowCover );
+		diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.76, 0.83, 0.92 ), snowMask * 0.84 );
+	}`,
+    )
     .replace(parsAnchor, CEL_PARS_INJECTION)
     .replace(beginAnchor, patchedBegin);
 }
@@ -272,7 +334,7 @@ export function createCelStandardMaterial(
   const mat = new THREE.MeshStandardMaterial(params);
   const celUniforms = createDefaultCelUniforms(options);
   (mat.userData as CelMaterialUserData).celUniforms = celUniforms;
-  mat.customProgramCacheKey = () => 'brambles-cel-standard-v3';
+  mat.customProgramCacheKey = () => 'brambles-cel-standard-v4';
   mat.onBeforeCompile = (shader) => {
     applyCelShaderPatch(shader, celUniforms);
   };
@@ -317,6 +379,26 @@ export function updateMaterialCelDayNight(mat: THREE.Material, sample: DayNightS
   const celUniforms = (mat.userData as CelMaterialUserData).celUniforms;
   if (celUniforms) {
     updateCelUniformsDayNight(celUniforms, sample);
+  }
+}
+
+/**
+ * Updates 0..1 Wind Waker gouache snow accumulation (`uSnowCover`) live on a `CelUniforms` bundle.
+ */
+export function updateCelUniformsSnowCover(celUniforms: CelUniforms, snowCover: number): void {
+  celUniforms.uSnowCover.value = Number.isFinite(snowCover)
+    ? THREE.MathUtils.clamp(snowCover, 0, 1)
+    : 0.0;
+}
+
+/**
+ * Updates 0..1 Wind Waker gouache snow accumulation (`uSnowCover`) live on a cel-patched material
+ * without recompiling WebGL shaders.
+ */
+export function updateMaterialCelSnowCover(mat: THREE.Material, snowCover: number): void {
+  const celUniforms = (mat.userData as CelMaterialUserData).celUniforms;
+  if (celUniforms) {
+    updateCelUniformsSnowCover(celUniforms, snowCover);
   }
 }
 

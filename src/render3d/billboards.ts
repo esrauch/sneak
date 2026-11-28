@@ -42,6 +42,7 @@ export interface BillboardsHandle {
   setSunDirection(sunDir: THREE.Vector3): void;
   setDayNightSample(sample: DayNightSample): void;
   setWindState(elapsedSec: number, windStrength: number): void;
+  setSnowCover(snowCover: number): void;
   /** Culls instanced billboards & contact shadows to [minLx..maxLx, minLy..maxLy] + zoom LOD. */
   updateVisibleWindow(
     minLx: number,
@@ -66,6 +67,7 @@ export interface BillboardCelSharedUniforms {
   uPointGlowScale?: { value: number };
   uWindTime?: { value: number };
   uWindStrength?: { value: number };
+  uSnowCover?: { value: number };
 }
 
 export interface BillboardCelRoleOptions {
@@ -176,8 +178,10 @@ uniform vec3 uCelSunTint;
 uniform vec3 uCelShadowTint;
 uniform vec3 uCelRimTint;
 uniform float uPointGlowScale;
+uniform float uSnowCover;
 uniform float uIsFlora;
 uniform float uYawFollow;
+varying vec2 vBbQuadUv;
 int celLightKind = 0;
 vec3 celDirUnshadowedColor = vec3( 1.0 );
 float celDirHandled = 0.0;
@@ -193,6 +197,35 @@ vec2 billboardSampleUv() {
 #else
 	return vec2( 0.5 );
 #endif
+}
+
+vec3 applyBillboardSnowAlbedo( const in vec3 baseColor ) {
+	if ( uCelEnabled < 0.5 || uSnowCover <= 0.005 ) {
+		return baseColor;
+	}
+	if ( uYawFollow < 0.5 && uIsFlora < 0.5 ) {
+		return baseColor;
+	}
+	vec4 nSample = texture2D( uNormalMap, billboardSampleUv() );
+	if ( nSample.a < 0.5 ) {
+		return baseColor;
+	}
+	vec3 localN = normalize( nSample.xyz * 2.0 - 1.0 );
+	float cover = clamp( uSnowCover, 0.0, 1.0 );
+	float snowMask = 0.0;
+	if ( uIsFlora > 0.5 ) {
+		float floraWave = 0.5 + 0.5 * sin( vBbQuadUv.x * 9.4 );
+		float floraField = 0.52 + 0.30 * ( 1.0 - vBbQuadUv.y ) + 0.18 * floraWave;
+		float floraThresh = mix( 1.02, 0.36, cover );
+		float floraAa = clamp( fwidth( floraField ), 0.018, 0.08 );
+		snowMask = smoothstep( floraThresh - floraAa, floraThresh + floraAa, floraField );
+	} else if ( localN.y > 0.48 ) {
+		float crownField = localN.y + 0.06 * sin( localN.x * 5.0 );
+		float crownThresh = mix( 0.98, 0.52, cover );
+		float crownAa = clamp( max( fwidth( crownField ), 0.025 ), 0.02, 0.065 );
+		snowMask = smoothstep( crownThresh - crownAa, crownThresh + crownAa, crownField ) * step( 0.48, localN.y );
+	}
+	return mix( baseColor, vec3( 0.78, 0.85, 0.94 ), snowMask * 0.82 );
 }
 
 void RE_Direct_BramblesBillboardCel(
@@ -467,6 +500,7 @@ export function applyBillboardCelShaderPatch(
   shader.uniforms.uPointGlowScale = sharedUniforms.uPointGlowScale ?? { value: 1.0 };
   shader.uniforms.uWindTime = sharedUniforms.uWindTime ?? { value: 0.0 };
   shader.uniforms.uWindStrength = sharedUniforms.uWindStrength ?? { value: 0.0 };
+  shader.uniforms.uSnowCover = sharedUniforms.uSnowCover ?? { value: 0.0 };
   shader.uniforms.uWindSwayMask = { value: role.yawFollow ? 1.0 : 0.0 };
   shader.uniforms.uIsFlora = { value: role.isFlora ? 1.0 : 0.0 };
   shader.uniforms.uYawFollow = { value: role.yawFollow ? 1.0 : 0.0 };
@@ -476,6 +510,7 @@ export function applyBillboardCelShaderPatch(
   const beginVertAnchor = '#include <begin_vertex>';
   const parsAnchor = '#include <lights_physical_pars_fragment>';
   const beginAnchor = '#include <lights_fragment_begin>';
+  const colorFragAnchor = '#include <color_fragment>';
 
   if (
     !shader.vertexShader.includes(uvParsAnchor) ||
@@ -486,20 +521,24 @@ export function applyBillboardCelShaderPatch(
       'Billboard MeshStandardMaterial vertexShader missing expected UV/begin #include anchors',
     );
   }
-  if (!shader.fragmentShader.includes(parsAnchor) || !shader.fragmentShader.includes(beginAnchor)) {
+  if (
+    !shader.fragmentShader.includes(parsAnchor) ||
+    !shader.fragmentShader.includes(beginAnchor) ||
+    !shader.fragmentShader.includes(colorFragAnchor)
+  ) {
     throw new Error(
-      'Billboard MeshStandardMaterial fragmentShader missing expected Three.js r174 light #include anchors',
+      'Billboard MeshStandardMaterial fragmentShader missing expected Three.js r174 light/color #include anchors',
     );
   }
 
   shader.vertexShader = shader.vertexShader
     .replace(
       uvParsAnchor,
-      `${uvParsAnchor}\nattribute vec4 aUvRect;\nuniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindSwayMask;`,
+      `${uvParsAnchor}\nattribute vec4 aUvRect;\nvarying vec2 vBbQuadUv;\nuniform float uWindTime;\nuniform float uWindStrength;\nuniform float uWindSwayMask;`,
     )
     .replace(
       uvVertAnchor,
-      `${uvVertAnchor}\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
+      `${uvVertAnchor}\n  vBbQuadUv = uv;\n#ifdef USE_MAP\n  vMapUv = aUvRect.xy + uv * aUvRect.zw;\n#endif`,
     )
     .replace(
       beginVertAnchor,
@@ -520,6 +559,10 @@ export function applyBillboardCelShaderPatch(
 
   const patchedBegin = buildPatchedLightsFragmentBegin();
   shader.fragmentShader = shader.fragmentShader
+    .replace(
+      colorFragAnchor,
+      `${colorFragAnchor}\n\tdiffuseColor.rgb = applyBillboardSnowAlbedo( diffuseColor.rgb );`,
+    )
     .replace(parsAnchor, BILLBOARD_CEL_PARS_INJECTION)
     .replace(beginAnchor, patchedBegin);
 }
@@ -544,6 +587,7 @@ function createBillboardCelStandardMaterial(
     uCelShadowTint: sharedUniforms.uCelShadowTint,
     uCelRimTint: sharedUniforms.uCelRimTint,
     uPointGlowScale: sharedUniforms.uPointGlowScale,
+    uSnowCover: sharedUniforms.uSnowCover,
   };
   mat.customProgramCacheKey = () => cacheKey;
   mat.onBeforeCompile = (shader) => {
@@ -1141,25 +1185,26 @@ export function buildBramblesBillboards(
     uPointGlowScale: { value: 1.0 },
     uWindTime: { value: 0.0 },
     uWindStrength: { value: 0.018 },
+    uSnowCover: { value: 0.0 },
   };
 
   const shadowStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: true },
-    'brambles-billboard-cel-shadow-v4',
+    'brambles-billboard-cel-shadow-v5',
   );
   const floraStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: true, yawFollow: true },
-    'brambles-billboard-cel-flora-v4',
+    'brambles-billboard-cel-flora-v5',
   );
   const plaqueStandardMat = createBillboardCelStandardMaterial(
     spriteTex,
     sharedCelUniforms,
     { isFlora: false, yawFollow: false },
-    'brambles-billboard-cel-plaque-v4',
+    'brambles-billboard-cel-plaque-v5',
   );
 
   const shadowDepthMat = new THREE.MeshDepthMaterial({
@@ -1849,6 +1894,12 @@ export function buildBramblesBillboards(
     sharedCelUniforms.uWindStrength.value = Math.max(0, windStrength);
   };
 
+  const setSnowCover = (snowCover: number): void => {
+    sharedCelUniforms.uSnowCover.value = Number.isFinite(snowCover)
+      ? THREE.MathUtils.clamp(snowCover, 0, 1)
+      : 0.0;
+  };
+
   const update = (elapsedSec: number): void => {
     const safeSec = Math.max(0, elapsedSec);
     sharedCelUniforms.uWindTime.value = safeSec;
@@ -1884,6 +1935,7 @@ export function buildBramblesBillboards(
     setSunDirection,
     setDayNightSample,
     setWindState,
+    setSnowCover,
     updateVisibleWindow,
     update,
     dispose,
